@@ -124,13 +124,22 @@ test("Focused Authentication & Role Isolation Security Suite", async (suite) => 
   await suite.test("3. requireAuth accepts legitimate matching role sessions", async () => {
     const adminAuth = requireAuth("admin");
     const adminCookie = makeCookie(`admin_${crypto.randomBytes(8).toString("hex")}`);
-    axios.get = async () => ({ data: { logged_in: true, current_user_id: 1, roles: ["administrator"], email: "admin@mumbaicollection.in" } });
+    axios.get = async () => ({
+      data: {
+        logged_in: true,
+        current_user_id: 1,
+        roles: ["administrator"],
+        email: "admin@mumbaicollection.in",
+        session_panel: "admin",
+      },
+    });
 
     setSessionCache(adminCookie, {
       userId: 1,
       name: "Store Administrator",
       roles: ["administrator"],
       email: "admin@mumbaicollection.in",
+      sessionPanel: "admin",
       timestamp: Date.now(),
     });
 

@@ -65,6 +65,7 @@ test("/auth/me avoids WooCommerce customer lookup for staff and keeps it for cus
       roles: [context === "admin" ? "administrator" : "employee"],
       name: "Panel User",
       email: "panel@example.com",
+      session_panel: context,
     };
 
     const { statusCode, body } = await runMe({

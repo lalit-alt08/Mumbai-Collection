@@ -49,6 +49,7 @@ export const login = async (req, res) => {
     const response = await wp.post("/wp-json/mumbai-auth/v1/login", {
       email,
       password,
+      panel: context,
     });
 
     const data = response.data;
@@ -77,6 +78,7 @@ export const login = async (req, res) => {
       user: data.user,
       context,
       session_version: sessionVersion,
+      session_panel: data.session_panel || context,
       expires_at: computedExpiresAt ? Math.floor(computedExpiresAt / 1000) : (data.expires_at ? Number(data.expires_at) : null),
       server_now: data.server_now ? Number(data.server_now) : Math.floor(Date.now() / 1000),
     });
@@ -231,6 +233,7 @@ export const register = async (req, res) => {
         const loginResponse = await wp.post("/wp-json/mumbai-auth/v1/login", {
           email,
           password: effectivePassword,
+          panel: context,
         });
         const loginData = loginResponse.data;
         if (loginData?.success && loginData.session && loginData.cookie_name) {
@@ -347,7 +350,7 @@ export const me = async (req, res) => {
       });
     }
 
-    const session = await getSessionValidation(wpAuth);
+    const session = await getSessionValidation(wpAuth, context);
     if (!session.valid) {
       if (["AUTH_UNAVAILABLE", "AUTH_TIMEOUT"].includes(session.error)) {
         return res.status(503).json({
@@ -356,6 +359,14 @@ export const me = async (req, res) => {
           logged_in: false,
           user: null,
           message: "Authentication service temporarily unavailable.",
+        });
+      }
+      if (session.error === "SESSION_PANEL_MISMATCH") {
+        return res.status(isOptionalProbe ? 200 : 403).json({
+          success: false,
+          logged_in: false,
+          user: null,
+          message: getContextAccessMessage(context),
         });
       }
 

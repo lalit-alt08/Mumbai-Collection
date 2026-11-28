@@ -18,7 +18,13 @@ import mediaRoutes from "./routes/mediaRoutes.js";
 import storeHoursRoutes from "./routes/storeHoursRoutes.js";
 import paymentRoutes from "./routes/paymentRoutes.js";
 import { generateSitemapXml } from "./routes/storeRoutes.js";
-import { verifyCsrf, isOriginAllowed } from "./middlewares/csrfMiddleware.js";
+import {
+  verifyCsrf,
+  isOriginAllowed,
+  isOriginAllowedForPanel,
+  resolveRequestPanelScope,
+  getOriginsForPanel,
+} from "./middlewares/csrfMiddleware.js";
 import { storeLimiter, catalogLimiter } from "./middlewares/rateLimiter.js";
 import pinoHttp from "pino-http";
 import crypto from "crypto";
@@ -95,81 +101,61 @@ app.use(
   })
 );
 
-const rawAllowedOrigins = [
-  ...String(process.env.CUSTOMER_ORIGIN || "http://localhost:5173").split(","),
-  ...String(process.env.ADMIN_ORIGIN || "http://localhost:5174").split(","),
-  ...String(process.env.EMPLOYEE_ORIGIN || "http://localhost:5175").split(","),
-  ...String(process.env.CLIENT_ORIGIN || "").split(","),
-  ...String(process.env.FRONTEND_URL || "").split(","),
-  ...String(process.env.ALLOWED_ORIGINS || "").split(","),
-]
-  .map((s) => s.trim().replace(/\/$/, ""))
-  .filter(Boolean);
-
-const expandedOrigins = new Set(rawAllowedOrigins);
-for (const originStr of rawAllowedOrigins) {
-  try {
-    const url = new URL(originStr);
-    if (url.hostname.startsWith("www.")) {
-      url.hostname = url.hostname.slice(4);
-      expandedOrigins.add(url.origin);
-    } else if (
-      !url.hostname.startsWith("admin.") &&
-      !url.hostname.startsWith("employee.") &&
-      url.hostname.includes(".") &&
-      !["localhost", "127.0.0.1"].includes(url.hostname)
-    ) {
-      url.hostname = `www.${url.hostname}`;
-      expandedOrigins.add(url.origin);
-    }
-  } catch (_) {}
-}
-
-const allowedOrigins = [...expandedOrigins];
+const allowedOrigins = getOriginsForPanel(null);
 
 app.use(cookieParser());
 
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Allow requests with no origin (like mobile apps, curl, or server-to-server) or verified allowed origins
-      if (!origin || isOriginAllowed(origin, allowedOrigins)) {
-        return callback(null, true);
-      }
-      logger.warn({ origin }, "Blocked unauthorized CORS origin");
-      return callback(new Error(`CORS origin not allowed: ${origin}`));
-    },
-    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: [
-      "Content-Type",
-      "Authorization",
-      "X-Mumbai-Panel",
-      "X-Idempotency-Key",
-      "X-Mumbai-Expected-Total",
-      "Idempotency-Key",
-      "X-Requested-With",
-      "Nonce",
-      "nonce",
-      "Cart-Token",
-      "cart-token",
-      "Cache-Control",
-      "Pragma",
-    ],
-    exposedHeaders: [
-      "Nonce",
-      "nonce",
-      "Cart-Token",
-      "cart-token",
-      "Retry-After",
-      "retry-after",
-      "Content-Range",
-      "Accept-Ranges",
-      "Content-Length",
-    ],
-    credentials: true,
-    maxAge: 86400,
-  })
-);
+const corsOptionsDelegate = (req, callback) => {
+  const origin = req.headers?.origin;
+  const panelScope = resolveRequestPanelScope(req);
+  const allowed =
+    !origin ||
+    (panelScope
+      ? isOriginAllowedForPanel(origin, panelScope, panelScope === "customer" ? allowedOrigins : [])
+      : isOriginAllowed(origin, allowedOrigins));
+
+  if (allowed) {
+    return callback(null, {
+      origin: true,
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: [
+        "Content-Type",
+        "Authorization",
+        "X-Mumbai-Panel",
+        "X-Idempotency-Key",
+        "X-Mumbai-Expected-Total",
+        "Idempotency-Key",
+        "X-Requested-With",
+        "Nonce",
+        "nonce",
+        "Cart-Token",
+        "cart-token",
+        "Cache-Control",
+        "Pragma",
+      ],
+      exposedHeaders: [
+        "Nonce",
+        "nonce",
+        "Cart-Token",
+        "cart-token",
+        "Retry-After",
+        "retry-after",
+        "Content-Range",
+        "Accept-Ranges",
+        "Content-Length",
+      ],
+      credentials: true,
+      maxAge: 86400,
+    });
+  }
+
+  logger.warn({ origin, panelScope }, "Blocked unauthorized CORS origin");
+  const err = new Error(`CORS origin not allowed: ${origin}`);
+  err.status = 403;
+  return callback(err);
+};
+
+app.use(cors(corsOptionsDelegate));
 
 app.use(
   [

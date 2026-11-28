@@ -64,13 +64,14 @@ export const AdminAuthProvider = ({ children }) => {
     authSeqRef.current += 1;
     try {
       const res = await logoutAdmin(options);
+      const isPending =
+        res?.success !== true ||
+        res?.cookie_cleared !== true ||
+        (!isForce &&
+          (res?.server_revocation_confirmed === false ||
+            res?.code === "LOGOUT_REVOCATION_FAILED"));
 
-      if (
-        !isForce &&
-        (res?.success === false ||
-          res?.server_revocation_confirmed === false ||
-          res?.code === "LOGOUT_REVOCATION_FAILED")
-      ) {
+      if (isPending) {
         const message =
           res?.message ||
           "WordPress could not confirm destruction of this device's session token. You can retry revoking it on the server, or sign out on this device.";
@@ -89,20 +90,16 @@ export const AdminAuthProvider = ({ children }) => {
         forced: isForce,
       };
     } catch (err) {
-      if (!isForce) {
-        const message =
-          err?.response?.data?.message ||
-          "WordPress could not confirm destruction of this device's session token. You can retry revoking it on the server, or sign out on this device.";
-        setLogoutPending({
-          message,
-          code: err?.response?.data?.code || "LOGOUT_REVOCATION_FAILED",
-        });
-        return { success: false, pending: true, message };
-      }
-
-      setLogoutPending(null);
-      setUser(null);
-      return { success: true, forced: true };
+      const message =
+        err?.response?.data?.message ||
+        (isForce
+          ? "Could not reach the server to clear this device's session cookie. Your session may still be active until sign-out succeeds."
+          : "WordPress could not confirm destruction of this device's session token. You can retry revoking it on the server, or sign out on this device.");
+      setLogoutPending({
+        message,
+        code: err?.response?.data?.code || (isForce ? "LOGOUT_REQUEST_FAILED" : "LOGOUT_REVOCATION_FAILED"),
+      });
+      return { success: false, pending: true, message };
     }
   };
 

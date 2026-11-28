@@ -48,10 +48,21 @@ export const rolesMatchAuthContext = (context, roles = []) => {
   return true;
 };
 
+export const sessionPanelMatchesAuthContext = (context, sessionPanel) => {
+  if (context === "admin" || context === "employee") {
+    return typeof sessionPanel === "string" && sessionPanel === context;
+  }
+  if (sessionPanel === undefined) {
+    return true;
+  }
+  return typeof sessionPanel === "string" && sessionPanel === "customer";
+};
+
 // 60-second session cache to eliminate double-hop latency
 const sessionCache = new Map();
 const SESSION_CACHE_TTL = 60 * 1000; // 60 seconds
 const SESSION_CACHE_MAX_SIZE = 5000; // Hard memory cap to prevent unbounded growth
+const REDIS_SESSION_CACHE_PREFIX = "sess:auth:v2:";
 
 /**
  * Parses and strictly canonicalizes a single WordPress auth cookie credential.
@@ -201,7 +212,12 @@ export const hashCookieKey = (cookie) => {
 };
 
 const __authMiddlewareDir = path.dirname(fileURLToPath(import.meta.url));
-const DURABLE_REV_DIR = path.resolve(__authMiddlewareDir, "../../var/durable_revocations");
+const defaultDurableRevDir = path.resolve(__authMiddlewareDir, "../../var/durable_revocations");
+let DURABLE_REV_DIR = defaultDurableRevDir;
+
+export const _setDurableRevocationDirectoryForTesting = (directory) => {
+  DURABLE_REV_DIR = directory ?? defaultDurableRevDir;
+};
 
 const ensureDurableRevDir = () => {
   try {
@@ -326,18 +342,27 @@ export const isDurableRevoked = (cookie) => {
 };
 
 /**
- * Atomically writes a user's authoritative revocation version to shared durable storage.
+ * Persists only advancing revocation versions. The synchronous read and replace
+ * keep concurrent requests in the backend process from interleaving the update.
  */
 export const recordDurableUserRevocation = (userId, version, revokedAt = Date.now()) => {
   if (!userId) return false;
   ensureDurableRevDir();
+  const finalPath = path.join(DURABLE_REV_DIR, `user_ver_${userId}.json`);
+  const nextVersion = Number(version);
+  try {
+    const current = JSON.parse(fs.readFileSync(finalPath, "utf-8"));
+    if (Number(current.version) >= nextVersion) return true;
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+  }
+
   const payload = JSON.stringify({
     userId: Number(userId),
-    version: Number(version),
+    version: nextVersion,
     revokedAt: Number(revokedAt),
     updatedAt: Date.now(),
   });
-  const finalPath = path.join(DURABLE_REV_DIR, `user_ver_${userId}.json`);
   const tempPath = path.join(
     DURABLE_REV_DIR,
     `tmp-u-${process.pid}-${Date.now()}-${crypto.randomBytes(6).toString("hex")}.json`
@@ -429,7 +454,7 @@ export const setSessionCache = (cookie, data) => {
   const redis = getRedisClient();
   if (redis && authCacheKey) {
     try {
-      redis.psetex(`sess:auth:${authCacheKey}`, effectiveTtl, JSON.stringify(entry)).catch(() => {});
+      redis.psetex(`${REDIS_SESSION_CACHE_PREFIX}${authCacheKey}`, effectiveTtl, JSON.stringify(entry)).catch(() => {});
     } catch (_) {}
   }
 };
@@ -571,6 +596,7 @@ export const invalidateSessionCache = async (cookie, { permanent = false } = {})
           pipeline.del(`sess:${key}`);
         }
         if (authCacheKey) {
+          pipeline.del(`${REDIS_SESSION_CACHE_PREFIX}${authCacheKey}`);
           pipeline.del(`sess:auth:${authCacheKey}`);
         }
         const results = await pipeline.exec();
@@ -610,7 +636,10 @@ export const evictSessionUserCache = async (cookie) => {
     if (redis) {
       try {
         const pipeline = redis.pipeline();
-        if (authCacheKey) pipeline.del(`sess:auth:${authCacheKey}`);
+        if (authCacheKey) {
+          pipeline.del(`${REDIS_SESSION_CACHE_PREFIX}${authCacheKey}`);
+          pipeline.del(`sess:auth:${authCacheKey}`);
+        }
         for (const key of allRevocationKeys) {
           pipeline.del(`sess:${key}`);
         }
@@ -647,10 +676,12 @@ export const invalidateUserSessionCache = async (userId, targetVersion = null) =
   }
 
   // 2. Persist to shared durable storage (atomic, survives Redis outage)
+  let durablePersisted = true;
   if (effectiveVersion !== null) {
     try {
       recordDurableUserRevocation(userId, effectiveVersion, now);
     } catch (dErr) {
+      durablePersisted = false;
       logger.error({ userId, err: dErr?.message }, "[Auth] Failed recording durable user revocation version");
     }
   }
@@ -673,19 +704,23 @@ export const invalidateUserSessionCache = async (userId, targetVersion = null) =
         await redis.expire(`sess:user_ver:${userId}`, 30 * 86400);
         try {
           recordDurableUserRevocation(userId, effectiveVersion, now);
-        } catch (_) {}
+        } catch (dErr) {
+          durablePersisted = false;
+          logger.error({ userId, err: dErr?.message }, "[Auth] Failed recording durable user revocation version");
+        }
       }
       await redis.set(`sess:user_rev:${userId}`, now, "EX", 300);
       await redis.publish("mumbai:session:invalidate", JSON.stringify({ userId, revAt: now, userVersion: effectiveVersion }));
-      return { success: true, version: effectiveVersion, revokedAt: now };
+      return { success: durablePersisted, version: effectiveVersion, revokedAt: now, durablePersisted, redisPersisted: true };
     } catch (error) {
       logger.warn({ userId, err: error?.message }, "Failed to persist user revocation marker to Redis");
+      return { success: false, version: effectiveVersion, revokedAt: now, durablePersisted, redisPersisted: false };
     }
   } else {
     logger.warn({ userId }, "[Auth] Redis unavailable during invalidateUserSessionCache; durable store updated but Redis not contacted");
   }
 
-  return { success: true, version: effectiveVersion, revokedAt: now };
+  return { success: durablePersisted, version: effectiveVersion, revokedAt: now, durablePersisted, redisPersisted: false };
 };
 
 
@@ -772,7 +807,7 @@ const readLocalCachedSession = (authCacheKey, wpAuth) =>
 
 const readRedisCachedSession = async (redis, authCacheKey) => {
   try {
-    const redisData = await redis.get(`sess:auth:${authCacheKey}`);
+    const redisData = await redis.get(`${REDIS_SESSION_CACHE_PREFIX}${authCacheKey}`);
     if (!redisData) return null;
 
     const parsed = JSON.parse(redisData);
@@ -851,7 +886,7 @@ const executeAuth = async (context, req, res, next) => {
     // - Deadline is finite and strictly in the future
     // - Local cache TTL is still fresh
     if (canAuthorizeFromCache(cached, combinedRev)) {
-      if (!rolesMatchAuthContext(context, cached.roles)) {
+      if (!rolesMatchAuthContext(context, cached.roles) || !sessionPanelMatchesAuthContext(context, cached.sessionPanel)) {
         return denyAuth(res, 403, "This account is not authorized for the requested application.");
       }
 
@@ -935,7 +970,12 @@ const executeAuth = async (context, req, res, next) => {
       return denyAuth(res, 401, "Session deadline could not be verified.");
     }
 
-    if (!rolesMatchAuthContext(context, roles)) {
+    const hasSessionPanelClaim = Object.prototype.hasOwnProperty.call(response.data || {}, "session_panel");
+    const tokenSessionPanel = hasSessionPanelClaim
+      ? (typeof response.data.session_panel === "string" ? response.data.session_panel : null)
+      : undefined;
+
+    if (!rolesMatchAuthContext(context, roles) || !sessionPanelMatchesAuthContext(context, tokenSessionPanel)) {
       return denyAuth(res, 403, "This account is not authorized for the requested application.");
     }
 
@@ -1025,6 +1065,7 @@ const executeAuth = async (context, req, res, next) => {
       isSuspended,
       expiresAt,
       userVersion: latestUserVersion,
+      sessionPanel: tokenSessionPanel,
       timestamp: validationStartedAt,
     });
 
@@ -1134,7 +1175,7 @@ const inFlightValidation = new Map();
  * Strictly fail-closed: If /me fails, times out, or returns invalid session,
  * returns { valid: false, error: ... } so checkout and security guards reject safely.
  */
-export const getSessionValidation = async (wpAuth) => {
+export const getSessionValidation = async (wpAuth, expectedContext = null) => {
   if (!wpAuth || typeof wpAuth !== "string") {
     return { valid: false, error: "AUTH_REQUIRED" };
   }
@@ -1174,6 +1215,9 @@ export const getSessionValidation = async (wpAuth) => {
   // - Deadline is finite and strictly in the future
   // - Local cache TTL is still fresh
   if (canAuthorizeFromCache(cached, combinedRev) && typeof cached.userId !== "undefined") {
+    if (expectedContext && !sessionPanelMatchesAuthContext(expectedContext, cached.sessionPanel)) {
+      return { valid: false, error: "SESSION_PANEL_MISMATCH" };
+    }
     // Check deadline immediately before returning valid session
     if (Date.now() >= cached.expiresAt) {
       evictCachedCredential(authCacheKey, wpAuth);
@@ -1197,179 +1241,191 @@ export const getSessionValidation = async (wpAuth) => {
       isSuspended: cached.isSuspended === true,
       expiresAt: cached.expiresAt,
       userVersion: cached.userVersion !== undefined ? cached.userVersion : null,
+      sessionPanel: cached.sessionPanel,
     };
   }
 
-  // Single-flight Promise deduplication for concurrent session validation
-  if (inFlightValidation.has(wpAuth)) {
-    return inFlightValidation.get(wpAuth);
-  }
-
-  const validationStartedAt = Date.now();
-  const validationPromise = (async () => {
-    try {
-      const response = await axios.get(
-        `${process.env.WORDPRESS_URL}/wp-json/mumbai-auth/v1/me`,
-        {
-          headers: { Cookie: parsedAuth.canonicalForward },
-          httpAgent,
-          httpsAgent,
-          timeout: 8000, // 8000ms upstream timeout
-        }
-      );
-
-      const userId = response.data?.current_user_id;
-      const isLoggedIn = response.data?.logged_in === true;
-      const isVerified = response.data?.is_phone_verified === true;
-      const isSuspended = response.data?.is_suspended === true;
-      const roles = Array.isArray(response.data?.roles) ? response.data.roles : [];
-      const email = typeof response.data?.email === "string" ? response.data.email : "";
-      const name = typeof response.data?.name === "string" && response.data.name.trim()
-        ? response.data.name.trim()
-        : (typeof response.data?.display_name === "string" ? response.data.display_name.trim() : "");
-      const username = typeof response.data?.username === "string" ? response.data.username : "";
-      const firstName = typeof response.data?.first_name === "string" ? response.data.first_name : "";
-      const lastName = typeof response.data?.last_name === "string" ? response.data.last_name : "";
-      const phone = typeof response.data?.phone === "string" ? response.data.phone : "";
-      const verifiedPhone = typeof response.data?.verified_phone === "string" ? response.data.verified_phone : "";
-      const isGoogleUser = response.data?.is_google_user === true;
-      const hasUsablePassword = response.data?.has_usable_password === true;
-
-      if (!isLoggedIn || !userId) {
-        evictCachedCredential(authCacheKey, wpAuth);
-        return { valid: false, error: "SESSION_EXPIRED" };
-      }
-
-      // Require authoritative finite deadline from WordPress, falling back to verified cookie expiration
-      const expiresAt = getValidatedSessionExpiry(response.data, parsedAuth);
-
-      if (!expiresAt) {
-        evictCachedCredential(authCacheKey, wpAuth);
-        return { valid: false, error: "SESSION_EXPIRED" };
-      }
-
-      // Extract the verified token's own bound issuance version from WordPress authority
-      const tokenSessionVersion = response.data?.session_version !== undefined && response.data.session_version !== null
-        ? Number(response.data.session_version)
-        : null;
-
-      // Recheck durable storage after fresh validation
-      const postDurableCheck = checkDurableRevocation(wpAuth);
-      if (!postDurableCheck.verified) {
-        return { valid: false, error: "AUTH_UNAVAILABLE" };
-      }
-      if (postDurableCheck.revoked) {
-        evictCachedCredential(authCacheKey, wpAuth);
-        return { valid: false, error: "SESSION_REVOKED" };
-      }
-
-      const postDurableUser = checkDurableUserRevocation(userId, tokenSessionVersion, validationStartedAt);
-      if (!postDurableUser.verified) {
-        return { valid: false, error: "AUTH_UNAVAILABLE" };
-      }
-      if (postDurableUser.revoked) {
-        evictCachedCredential(authCacheKey, wpAuth);
-        return { valid: false, error: "SESSION_REVOKED" };
-      }
-
-      // Monotonically verify and update user version in Redis
-      let latestUserVersion = tokenSessionVersion;
-      if (redis) {
-        try {
-          const currentVerStr = await redis.get(`sess:user_ver:${userId}`);
-          const currentVer = currentVerStr ? Number(currentVerStr) : null;
-          if (currentVer !== null && tokenSessionVersion !== null && tokenSessionVersion < currentVer) {
-            evictCachedCredential(authCacheKey, wpAuth);
-            return { valid: false, error: "SESSION_REVOKED" };
+  // Single-flight Promise deduplication for concurrent WordPress session lookup;
+  // expectedContext enforcement runs per caller on the resolved session.
+  let validationPromise = inFlightValidation.get(wpAuth);
+  if (!validationPromise) {
+    const validationStartedAt = Date.now();
+    validationPromise = (async () => {
+      try {
+        const response = await axios.get(
+          `${process.env.WORDPRESS_URL}/wp-json/mumbai-auth/v1/me`,
+          {
+            headers: { Cookie: parsedAuth.canonicalForward },
+            httpAgent,
+            httpsAgent,
+            timeout: 8000, // 8000ms upstream timeout
           }
-
-          if (tokenSessionVersion !== null && (currentVer === null || tokenSessionVersion > currentVer)) {
-            const resVer = await redis.eval(
-              MONOTONIC_SET_USER_VER_LUA,
-              1,
-              `sess:user_ver:${userId}`,
-              tokenSessionVersion,
-              30 * 86400
-            );
-            latestUserVersion = Number(resVer);
-          } else if (currentVer !== null) {
-            latestUserVersion = currentVer;
-          }
-        } catch (_) {}
-
-        const postRev = await checkSessionRevocationInRedis(
-          redis,
-          wpAuth,
-          userId,
-          validationStartedAt,
-          tokenSessionVersion
         );
-        if (postRev.revoked) {
+
+        const userId = response.data?.current_user_id;
+        const isLoggedIn = response.data?.logged_in === true;
+        const isVerified = response.data?.is_phone_verified === true;
+        const isSuspended = response.data?.is_suspended === true;
+        const roles = Array.isArray(response.data?.roles) ? response.data.roles : [];
+        const email = typeof response.data?.email === "string" ? response.data.email : "";
+        const name = typeof response.data?.name === "string" && response.data.name.trim()
+          ? response.data.name.trim()
+          : (typeof response.data?.display_name === "string" ? response.data.display_name.trim() : "");
+        const username = typeof response.data?.username === "string" ? response.data.username : "";
+        const firstName = typeof response.data?.first_name === "string" ? response.data.first_name : "";
+        const lastName = typeof response.data?.last_name === "string" ? response.data.last_name : "";
+        const phone = typeof response.data?.phone === "string" ? response.data.phone : "";
+        const verifiedPhone = typeof response.data?.verified_phone === "string" ? response.data.verified_phone : "";
+        const isGoogleUser = response.data?.is_google_user === true;
+        const hasUsablePassword = response.data?.has_usable_password === true;
+
+        if (!isLoggedIn || !userId) {
+          evictCachedCredential(authCacheKey, wpAuth);
+          return { valid: false, error: "SESSION_EXPIRED" };
+        }
+
+        // Require authoritative finite deadline from WordPress, falling back to verified cookie expiration
+        const expiresAt = getValidatedSessionExpiry(response.data, parsedAuth);
+
+        if (!expiresAt) {
+          evictCachedCredential(authCacheKey, wpAuth);
+          return { valid: false, error: "SESSION_EXPIRED" };
+        }
+
+        // Extract the verified token's own bound issuance version and panel from WordPress authority
+        const tokenSessionVersion = response.data?.session_version !== undefined && response.data.session_version !== null
+          ? Number(response.data.session_version)
+          : null;
+        const hasSessionPanelClaim = Object.prototype.hasOwnProperty.call(response.data || {}, "session_panel");
+        const tokenSessionPanel = hasSessionPanelClaim
+          ? (typeof response.data.session_panel === "string" ? response.data.session_panel : null)
+          : undefined;
+
+        // Recheck durable storage after fresh validation
+        const postDurableCheck = checkDurableRevocation(wpAuth);
+        if (!postDurableCheck.verified) {
+          return { valid: false, error: "AUTH_UNAVAILABLE" };
+        }
+        if (postDurableCheck.revoked) {
           evictCachedCredential(authCacheKey, wpAuth);
           return { valid: false, error: "SESSION_REVOKED" };
         }
+
+        const postDurableUser = checkDurableUserRevocation(userId, tokenSessionVersion, validationStartedAt);
+        if (!postDurableUser.verified) {
+          return { valid: false, error: "AUTH_UNAVAILABLE" };
+        }
+        if (postDurableUser.revoked) {
+          evictCachedCredential(authCacheKey, wpAuth);
+          return { valid: false, error: "SESSION_REVOKED" };
+        }
+
+        // Monotonically verify and update user version in Redis
+        let latestUserVersion = tokenSessionVersion;
+        if (redis) {
+          try {
+            const currentVerStr = await redis.get(`sess:user_ver:${userId}`);
+            const currentVer = currentVerStr ? Number(currentVerStr) : null;
+            if (currentVer !== null && tokenSessionVersion !== null && tokenSessionVersion < currentVer) {
+              evictCachedCredential(authCacheKey, wpAuth);
+              return { valid: false, error: "SESSION_REVOKED" };
+            }
+
+            if (tokenSessionVersion !== null && (currentVer === null || tokenSessionVersion > currentVer)) {
+              const resVer = await redis.eval(
+                MONOTONIC_SET_USER_VER_LUA,
+                1,
+                `sess:user_ver:${userId}`,
+                tokenSessionVersion,
+                30 * 86400
+              );
+              latestUserVersion = Number(resVer);
+            } else if (currentVer !== null) {
+              latestUserVersion = currentVer;
+            }
+          } catch (_) {}
+
+          const postRev = await checkSessionRevocationInRedis(
+            redis,
+            wpAuth,
+            userId,
+            validationStartedAt,
+            tokenSessionVersion
+          );
+          if (postRev.revoked) {
+            evictCachedCredential(authCacheKey, wpAuth);
+            return { valid: false, error: "SESSION_REVOKED" };
+          }
+        }
+
+        // Strictly enforce Date.now() >= expiresAt immediately before returning valid session
+        if (Date.now() >= expiresAt) {
+          evictCachedCredential(authCacheKey, wpAuth);
+          return { valid: false, error: "SESSION_EXPIRED" };
+        }
+
+        setSessionCache(wpAuth, {
+          userId,
+          name,
+          roles,
+          email,
+          username,
+          firstName,
+          lastName,
+          phone,
+          verifiedPhone,
+          isGoogleUser,
+          hasUsablePassword,
+          isPhoneVerified: isVerified,
+          isSuspended,
+          expiresAt,
+          userVersion: latestUserVersion,
+          sessionPanel: tokenSessionPanel,
+          timestamp: validationStartedAt,
+        });
+
+        return {
+          valid: true,
+          userId,
+          roles,
+          email,
+          name,
+          username,
+          firstName,
+          lastName,
+          phone,
+          verifiedPhone,
+          isGoogleUser,
+          hasUsablePassword,
+          isPhoneVerified: isVerified,
+          isSuspended,
+          expiresAt,
+          userVersion: latestUserVersion,
+          sessionPanel: tokenSessionPanel,
+        };
+      } catch (error) {
+        logError(null, error, "Session validation error");
+        // Strictly fail-closed: do NOT treat customer as unsuspended or verified
+        return {
+          valid: false,
+          error:
+            error.code === "ECONNABORTED" || error.message?.includes("timeout")
+              ? "AUTH_TIMEOUT"
+              : "AUTH_UNAVAILABLE",
+        };
+      } finally {
+        inFlightValidation.delete(wpAuth);
       }
+    })();
 
-      // Strictly enforce Date.now() >= expiresAt immediately before returning valid session
-      if (Date.now() >= expiresAt) {
-        evictCachedCredential(authCacheKey, wpAuth);
-        return { valid: false, error: "SESSION_EXPIRED" };
-      }
+    inFlightValidation.set(wpAuth, validationPromise);
+  }
 
-      setSessionCache(wpAuth, {
-        userId,
-        name,
-        roles,
-        email,
-        username,
-        firstName,
-        lastName,
-        phone,
-        verifiedPhone,
-        isGoogleUser,
-        hasUsablePassword,
-        isPhoneVerified: isVerified,
-        isSuspended,
-        expiresAt,
-        userVersion: latestUserVersion,
-        timestamp: validationStartedAt,
-      });
-
-      return {
-        valid: true,
-        userId,
-        roles,
-        email,
-        name,
-        username,
-        firstName,
-        lastName,
-        phone,
-        verifiedPhone,
-        isGoogleUser,
-        hasUsablePassword,
-        isPhoneVerified: isVerified,
-        isSuspended,
-        expiresAt,
-        userVersion: latestUserVersion,
-      };
-    } catch (error) {
-      logError(null, error, "Session validation error");
-      // Strictly fail-closed: do NOT treat customer as unsuspended or verified
-      return {
-        valid: false,
-        error:
-          error.code === "ECONNABORTED" || error.message?.includes("timeout")
-            ? "AUTH_TIMEOUT"
-            : "AUTH_UNAVAILABLE",
-      };
-    } finally {
-      inFlightValidation.delete(wpAuth);
-    }
-  })();
-
-  inFlightValidation.set(wpAuth, validationPromise);
-  return validationPromise;
+  const validatedSession = await validationPromise;
+  if (validatedSession?.valid && expectedContext && !sessionPanelMatchesAuthContext(expectedContext, validatedSession.sessionPanel)) {
+    return { valid: false, error: "SESSION_PANEL_MISMATCH" };
+  }
+  return validatedSession;
 };
 
 export const checkSessionSuspended = async (wpAuth) => {
@@ -1425,7 +1481,7 @@ const executeOptionalAuth = async (context, req, res, next) => {
     // - Deadline is finite and strictly in the future
     // - Local cache TTL is still fresh
     if (canAuthorizeFromCache(cached, combinedRev)) {
-      if (!rolesMatchAuthContext(context, cached.roles)) {
+      if (!rolesMatchAuthContext(context, cached.roles) || !sessionPanelMatchesAuthContext(context, cached.sessionPanel)) {
         return next();
       }
 
@@ -1481,7 +1537,12 @@ const executeOptionalAuth = async (context, req, res, next) => {
     const isSuspended = response.data?.is_suspended === true;
 
     if (response.data?.logged_in && userId) {
-      if (!rolesMatchAuthContext(context, roles)) {
+      const hasSessionPanelClaim = Object.prototype.hasOwnProperty.call(response.data || {}, "session_panel");
+      const tokenSessionPanel = hasSessionPanelClaim
+        ? (typeof response.data.session_panel === "string" ? response.data.session_panel : null)
+        : undefined;
+
+      if (!rolesMatchAuthContext(context, roles) || !sessionPanelMatchesAuthContext(context, tokenSessionPanel)) {
         return next();
       }
 
@@ -1566,6 +1627,7 @@ const executeOptionalAuth = async (context, req, res, next) => {
         isSuspended,
         expiresAt,
         userVersion: latestUserVersion,
+        sessionPanel: tokenSessionPanel,
         timestamp: validationStartedAt,
       });
 

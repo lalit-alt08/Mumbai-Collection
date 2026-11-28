@@ -166,6 +166,11 @@ export const attachSessionCookiesAndCache = (res, req, { data, user = data?.user
       ? user?.has_usable_password !== false
       : user?.has_usable_password === true;
 
+    const sessionPanel =
+      typeof data?.session_panel === "string" && ["customer", "admin", "employee"].includes(data.session_panel)
+        ? data.session_panel
+        : null;
+
     if (user?.id) {
       setSessionCache(fullCookieVal, {
         userId: user.id,
@@ -184,6 +189,7 @@ export const attachSessionCookiesAndCache = (res, req, { data, user = data?.user
         expiresAt: computedExpiresAt,
         timestamp: Date.now(),
         userVersion: sessionVersion,
+        sessionPanel,
       });
     }
   }

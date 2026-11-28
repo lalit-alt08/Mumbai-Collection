@@ -119,7 +119,7 @@ export async function proxyStoreApi(req, res) {
     }
 
     // 2. Authoritative Unified Session Validation (Outage & Role & Suspension)
-    const sessionData = await getSessionValidation(customerAuth);
+    const sessionData = await getSessionValidation(customerAuth, "customer");
 
     if (sessionData?.error === "AUTH_UNAVAILABLE" || sessionData?.error === "AUTH_TIMEOUT") {
       return res.status(503).json({
@@ -498,7 +498,7 @@ const resolveCheckoutCustomer = async (req, res, next) => {
   }
 
   try {
-    const sessionData = await getSessionValidation(customerAuth);
+    const sessionData = await getSessionValidation(customerAuth, "customer");
 
     if (sessionData?.error === "AUTH_UNAVAILABLE" || sessionData?.error === "AUTH_TIMEOUT") {
       return res.status(503).json({

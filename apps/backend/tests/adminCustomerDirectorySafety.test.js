@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { getAdminCustomers } from "../src/controllers/adminCustomerController.js";
-import wp from "../src/services/wordpress.js";
-import { serverCache } from "../src/utils/memoryCache.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const response = () => ({
   statusCode: 200,
@@ -11,7 +11,23 @@ const response = () => ({
   json(body) { this.body = body; return this; },
 });
 
-test("customer directory refresh preserves other cache entries and hides upstream details", async () => {
+test("customer directory refresh preserves other cache entries and hides upstream details", async (t) => {
+  const spoolDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "mumbai-customer-directory-"));
+  const spoolFile = path.join(spoolDirectory, "cache-invalidation-spool.json");
+  const previousSpoolFile = process.env.CACHE_INVALIDATION_SPOOL_FILE;
+  process.env.CACHE_INVALIDATION_SPOOL_FILE = spoolFile;
+  t.after(() => {
+    if (previousSpoolFile === undefined) delete process.env.CACHE_INVALIDATION_SPOOL_FILE;
+    else process.env.CACHE_INVALIDATION_SPOOL_FILE = previousSpoolFile;
+    fs.rmSync(spoolFile, { force: true });
+    fs.rmdirSync(spoolDirectory);
+  });
+
+  const [{ getAdminCustomers }, { default: wp }, { serverCache }] = await Promise.all([
+    import("../src/controllers/adminCustomerController.js"),
+    import("../src/services/wordpress.js"),
+    import("../src/utils/memoryCache.js"),
+  ]);
   const originalGet = wp.get;
   const marker = "admin:customers:unrelated-test-entry";
   try {

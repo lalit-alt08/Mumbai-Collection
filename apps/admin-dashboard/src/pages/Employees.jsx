@@ -402,6 +402,11 @@ function Employees() {
                               Unregistered
                             </span>
                           )}
+                          {emp.is_google_only && (
+                            <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                              Google-only (No Password)
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-3 text-gray-500 text-[11px] mt-0.5">
                           <span className="flex items-center gap-1 truncate">
@@ -644,6 +649,18 @@ function Employees() {
                 </div>
               )}
 
+              {(actionType === "approve" || actionType === "reactivate") && actionTarget.is_google_only && (
+                <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-amber-900 space-y-1">
+                  <div className="flex items-center gap-1.5 font-bold">
+                    <AlertTriangle size={14} className="text-amber-600 shrink-0" />
+                    <span>Email &amp; Password Account Required</span>
+                  </div>
+                  <p className="text-[11px] text-amber-800 leading-relaxed">
+                    This customer registered with Google Sign-In only and has no store password. Staff access requires an email-and-password account, so this account cannot sign in to the Employee Panel.
+                  </p>
+                </div>
+              )}
+
               {actionType === "reject" && (
                 <div className="space-y-1.5">
                   <label className="font-bold text-gray-700 uppercase tracking-wider text-[11px]">
@@ -697,7 +714,10 @@ function Employees() {
               </button>
               <button
                 type="button"
-                disabled={actionLoading}
+                disabled={
+                  actionLoading ||
+                  ((actionType === "approve" || actionType === "reactivate") && Boolean(actionTarget.is_google_only))
+                }
                 onClick={handleConfirmAction}
                 className={`rounded-xl px-5 py-2 text-xs font-extrabold text-white shadow-xs transition active:scale-95 cursor-pointer disabled:opacity-50 ${
                   actionType === "approve" || actionType === "reactivate"

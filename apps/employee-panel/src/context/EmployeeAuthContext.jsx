@@ -241,17 +241,25 @@ export const EmployeeAuthProvider = ({ children }) => {
       } catch (_) {}
 
       const res = await logoutEmployee(options);
+      const isPending =
+        res?.success !== true ||
+        res?.cookie_cleared !== true ||
+        (!isForce &&
+          (res?.server_revocation_confirmed === false ||
+            res?.code === "LOGOUT_REVOCATION_FAILED"));
 
-      // If server revocation failed and !isForce, enter logoutPending state
-      if (!isForce && res?.success === false && res?.code === "LOGOUT_REVOCATION_FAILED") {
+      if (isPending) {
         if (typeof window !== "undefined") {
           window.__mumbaiLogoutPending = true;
         }
+        const message =
+          res?.message ||
+          "Server session revocation could not be confirmed.";
         setLogoutPending({
-          message: res.message || "Server session revocation could not be confirmed.",
-          code: res.code || "LOGOUT_REVOCATION_FAILED",
+          message,
+          code: res?.code || "LOGOUT_REVOCATION_FAILED",
         });
-        return { success: false, pending: true };
+        return { success: false, pending: true, message };
       }
 
       if (typeof window !== "undefined") {
@@ -262,32 +270,21 @@ export const EmployeeAuthProvider = ({ children }) => {
       setUser(null);
       setSessionExpiresAt(null);
       setExpiryWarning(null);
-      return { success: true };
+      return { ...res, success: true, forced: isForce };
     } catch (err) {
-      if (!isForce && err.response?.data?.code === "LOGOUT_REVOCATION_FAILED") {
-        if (typeof window !== "undefined") {
-          window.__mumbaiLogoutPending = true;
-        }
-        setLogoutPending({
-          message: err.response.data.message || "Server session revocation could not be confirmed.",
-          code: "LOGOUT_REVOCATION_FAILED",
-        });
-        return { success: false, pending: true };
+      const message =
+        err?.response?.data?.message ||
+        (isForce
+          ? "Could not reach the server to clear this device's session cookie. Your session may still be active until sign-out succeeds."
+          : "Server session revocation could not be confirmed.");
+      if (typeof window !== "undefined") {
+        window.__mumbaiLogoutPending = true;
       }
-
-      if (isForce) {
-        if (typeof window !== "undefined") {
-          window.__mumbaiLogoutPending = false;
-        }
-        setLogoutPending(null);
-        resetNotificationController();
-        setUser(null);
-        setSessionExpiresAt(null);
-        setExpiryWarning(null);
-        return { success: true, forced: true };
-      }
-
-      throw err;
+      setLogoutPending({
+        message,
+        code: err?.response?.data?.code || (isForce ? "LOGOUT_REQUEST_FAILED" : "LOGOUT_REVOCATION_FAILED"),
+      });
+      return { success: false, pending: true, message };
     }
   };
 

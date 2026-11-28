@@ -839,14 +839,21 @@ function mumbai_with_user_session_lock($user_id, callable $callback) {
     }
 }
 
+function mumbai_normalize_session_panel($panel) {
+    $value = is_string($panel) ? strtolower(trim($panel)) : '';
+    return in_array($value, ['customer', 'admin', 'employee'], true) ? $value : null;
+}
+
 /**
- * Creates a session token bound to the current authoritative user session version.
+ * Creates a session token bound to the current authoritative user session version
+ * and optional panel context ('customer' | 'admin' | 'employee').
  * Requires being called inside or with mumbai_with_user_session_lock.
  */
-function mumbai_create_versioned_session_token($user_id, $expiration) {
+function mumbai_create_versioned_session_token($user_id, $expiration, $panel = null) {
     if (function_exists('wp_cache_delete')) {
         wp_cache_delete($user_id, 'user_meta');
     }
+    $normalized_panel = mumbai_normalize_session_panel($panel);
     $manager = WP_Session_Tokens::get_instance($user_id);
     $raw = get_user_meta($user_id, '_mumbai_session_version', true);
     $version = ($raw !== '' && $raw !== false && $raw !== null) ? max(1, (int) $raw) : 1;
@@ -862,6 +869,9 @@ function mumbai_create_versioned_session_token($user_id, $expiration) {
         throw new \RuntimeException('Session token not found immediately after creation.');
     }
     $session['version'] = (int) $version;
+    if ($normalized_panel !== null) {
+        $session['panel'] = $normalized_panel;
+    }
     $manager->update($token, $session);
 
     // Verify storage
@@ -869,10 +879,14 @@ function mumbai_create_versioned_session_token($user_id, $expiration) {
     if (!is_array($verify) || !isset($verify['version']) || (int) $verify['version'] !== $version) {
         throw new \RuntimeException('Failed to bind authoritative session version to WordPress token.');
     }
+    if ($normalized_panel !== null && (($verify['panel'] ?? null) !== $normalized_panel)) {
+        throw new \RuntimeException('Failed to bind authoritative panel to WordPress token.');
+    }
 
     return [
         'token'   => $token,
         'version' => $version,
+        'panel'   => $normalized_panel,
     ];
 }
 
@@ -927,6 +941,7 @@ function mumbai_login(WP_REST_Request $request)
 {
     $email    = sanitize_email($request->get_param('email'));
     $password = $request->get_param('password');
+    $panel    = mumbai_normalize_session_panel($request->get_param('panel') ?? '');
     if (!$email || !$password) {
         return new WP_Error(
             'missing_fields',
@@ -980,17 +995,12 @@ function mumbai_login(WP_REST_Request $request)
     }
     /*
      * Create ONE session token and use it everywhere.
-     * Enforce 12-hour expiration on server-side WordPress session for staff/admins,
-     * and 30 days for regular customers.
-     * Re-verify the password and account type inside the shared per-user session
-     * lock so an in-flight login can never mint a session across a completed reset.
+     * Re-verify password, account type, panel eligibility, and role-derived
+     * expiration inside the shared per-user session lock so deactivation or
+     * role demotion cannot race ahead of minting or leak pre-lock roles.
      */
-    $user_roles = (array) $signon->roles;
-    $is_staff = !empty(array_intersect(['administrator', 'employee', 'shop_manager'], $user_roles));
-    $expiration = time() + ($is_staff ? (12 * HOUR_IN_SECONDS) : (30 * DAY_IN_SECONDS));
-
     try {
-        $session_data = mumbai_with_user_session_lock($signon->ID, function () use ($signon, $expiration, $password) {
+        $session_data = mumbai_with_user_session_lock($signon->ID, function () use ($signon, $password, $panel) {
             if (function_exists('clean_user_cache')) {
                 clean_user_cache($signon->ID);
             }
@@ -1002,13 +1012,35 @@ function mumbai_login(WP_REST_Request $request)
             ) {
                 return new WP_Error('login_failed', 'Invalid email or password.', ['status' => 401]);
             }
-            return mumbai_create_versioned_session_token($signon->ID, $expiration);
+
+            $user_roles = array_values((array) $current_user->roles);
+            $is_staff = !empty(array_intersect(['administrator', 'employee', 'shop_manager'], $user_roles));
+            if ($panel === 'admin' && !in_array('administrator', $user_roles, true)) {
+                return new WP_Error('panel_forbidden', 'Access denied: Administrator privileges required.', ['status' => 403]);
+            }
+            if ($panel === 'employee' && !$is_staff) {
+                return new WP_Error('panel_forbidden', 'Access denied: Staff privileges required.', ['status' => 403]);
+            }
+            if ($panel === 'customer' && $is_staff) {
+                return new WP_Error('panel_forbidden', 'Access denied: Please use a customer account for the storefront.', ['status' => 403]);
+            }
+
+            $locked_expiration = time() + ($is_staff ? (12 * HOUR_IN_SECONDS) : (30 * DAY_IN_SECONDS));
+            $minted = mumbai_create_versioned_session_token($current_user->ID, $locked_expiration, $panel);
+            $minted['user'] = $current_user;
+            $minted['roles'] = $user_roles;
+            $minted['expiration'] = $locked_expiration;
+            return $minted;
         });
         if (is_wp_error($session_data)) {
             return $session_data;
         }
         $session_token = $session_data['token'];
         $session_version = (int) $session_data['version'];
+        $session_panel = $session_data['panel'] ?? $panel;
+        $locked_user = $session_data['user'] ?? $signon;
+        $locked_roles = $session_data['roles'] ?? array_values((array) $locked_user->roles);
+        $expiration = (int) ($session_data['expiration'] ?? (time() + (12 * HOUR_IN_SECONDS)));
     } catch (\Throwable $e) {
         mumbai_log("Login session token generation failed: " . $e->getMessage());
         return new WP_Error('session_error', 'Unable to establish secure session.', ['status' => 500]);
@@ -1017,28 +1049,28 @@ function mumbai_login(WP_REST_Request $request)
     /*
      * Locked login succeeded — now clear failed attempt counters and mark custom password.
      */
-    delete_user_meta($signon->ID, '_mumbai_failed_logins');
-    delete_user_meta($signon->ID, '_mumbai_lockout_until');
-    update_user_meta($signon->ID, '_mumbai_has_custom_password', true);
-    wp_set_current_user($signon->ID);
+    delete_user_meta($locked_user->ID, '_mumbai_failed_logins');
+    delete_user_meta($locked_user->ID, '_mumbai_lockout_until');
+    update_user_meta($locked_user->ID, '_mumbai_has_custom_password', true);
+    wp_set_current_user($locked_user->ID);
 
     /*
      * Set WordPress authentication cookie
      * using the same session token.
      */
     wp_set_auth_cookie(
-        $signon->ID,
+        $locked_user->ID,
         true,
         is_ssl(),
         $session_token
     );
-    do_action('wp_login', $signon->user_login, $signon);
+    do_action('wp_login', $locked_user->user_login, $locked_user);
     /*
      * Generate the exact logged-in cookie that
      * our Node backend will send back to WordPress.
      */
     $logged_in_cookie = wp_generate_auth_cookie(
-        $signon->ID,
+        $locked_user->ID,
         $expiration,
         'logged_in',
         $session_token
@@ -1053,26 +1085,27 @@ function mumbai_login(WP_REST_Request $request)
      * Generate REST nonce tied to the same session.
      */
     $rest_nonce = wp_create_nonce('wp_rest');
-    mumbai_log("User {$signon->ID} logged in successfully with session version {$session_version}.");
+    mumbai_log("User {$locked_user->ID} logged in successfully with session version {$session_version}.");
     return [
         'success'     => true,
         'message'     => 'Login successful.',
         'user'        => [
-            'id'       => $signon->ID,
-            'name'     => $signon->display_name,
-            'email'    => $signon->user_email,
-            'username' => $signon->user_login,
-            'roles'    => array_values((array) $signon->roles),
-            'is_google_user' => (bool) get_user_meta($signon->ID, '_google_sub', true),
+            'id'       => $locked_user->ID,
+            'name'     => $locked_user->display_name,
+            'email'    => $locked_user->user_email,
+            'username' => $locked_user->user_login,
+            'roles'    => $locked_roles,
+            'is_google_user' => (bool) get_user_meta($locked_user->ID, '_google_sub', true),
             'has_usable_password' => true,
-            'is_suspended' => function_exists('mumbai_is_customer_suspended') && mumbai_is_customer_suspended($signon->ID),
+            'is_suspended' => function_exists('mumbai_is_customer_suspended') && mumbai_is_customer_suspended($locked_user->ID),
         ],
         'session'     => $logged_in_cookie,
         'cookie_name' => LOGGED_IN_COOKIE,
         'rest_nonce'  => $rest_nonce,
-        'expires_at'  => $expiration,
-        'server_now'  => time(),
+        'expires_at'      => $expiration,
+        'server_now'      => time(),
         'session_version' => $session_version,
+        'session_panel'   => $session_panel,
     ];
 }
 /**
@@ -1369,13 +1402,14 @@ function mumbai_sso(WP_REST_Request $request)
     $expiration = time() + (30 * DAY_IN_SECONDS);
     try {
         $session_data = mumbai_with_user_session_lock($user->ID, function () use ($user, $expiration) {
-            return mumbai_create_versioned_session_token($user->ID, $expiration);
+            return mumbai_create_versioned_session_token($user->ID, $expiration, 'customer');
         });
         if (is_wp_error($session_data)) {
             return $session_data;
         }
         $session_token = $session_data['token'];
         $session_version = (int) $session_data['version'];
+        $session_panel = $session_data['panel'] ?? 'customer';
     } catch (\Throwable $e) {
         mumbai_log("SSO session token generation failed: " . $e->getMessage());
         return new WP_Error('session_error', 'Unable to establish secure session.', ['status' => 500]);
@@ -1414,9 +1448,10 @@ function mumbai_sso(WP_REST_Request $request)
         'session'     => $logged_in_cookie,
         'cookie_name' => LOGGED_IN_COOKIE,
         'rest_nonce'  => $rest_nonce,
-        'expires_at'  => $expiration,
-        'server_now'  => time(),
+        'expires_at'      => $expiration,
+        'server_now'      => time(),
         'session_version' => $session_version,
+        'session_panel'   => $session_panel,
     ];
 }
 
@@ -1660,7 +1695,7 @@ function mumbai_register_locked(WP_REST_Request $request)
     $expiration = time() + (30 * DAY_IN_SECONDS);
     try {
         $session_data = mumbai_with_user_session_lock($user_id, function () use ($user_id, $expiration) {
-            return mumbai_create_versioned_session_token($user_id, $expiration);
+            return mumbai_create_versioned_session_token($user_id, $expiration, 'customer');
         });
         if (is_wp_error($session_data)) {
             mumbai_log("Registration session token WP_Error for user {$user_id}: " . $session_data->get_error_message());
@@ -1674,6 +1709,7 @@ function mumbai_register_locked(WP_REST_Request $request)
         }
         $session_token = $session_data['token'];
         $session_version = (int) $session_data['version'];
+        $session_panel = $session_data['panel'] ?? 'customer';
     } catch (\Throwable $e) {
         mumbai_log("Registration session token generation failed: " . $e->getMessage());
         return [
@@ -1701,6 +1737,7 @@ function mumbai_register_locked(WP_REST_Request $request)
         'expires_at'          => $expiration,
         'server_now'          => time(),
         'session_version'     => $session_version,
+        'session_panel'       => 'customer',
     ];
 }
 /*
@@ -2262,6 +2299,8 @@ function mumbai_me()
     }
 
     $session_expiration = 0;
+    $token_version = 0;
+    $token_panel = null;
     if ($user && $cookie_value && class_exists('WP_Session_Tokens')) {
         $cookie_elements = wp_parse_auth_cookie($cookie_value, 'logged_in');
         if ($cookie_elements && !empty($cookie_elements['token'])) {
@@ -2272,6 +2311,7 @@ function mumbai_me()
                 $session_expiration = (int) $user_sess['expiration'];
                 // Get the token's own bound issuance version (0 for legacy unversioned tokens)
                 $token_version = isset($user_sess['version']) ? (int) $user_sess['version'] : 0;
+                $token_panel = isset($user_sess['panel']) ? mumbai_normalize_session_panel($user_sess['panel']) : null;
             } else {
                 // Session token is missing or destroyed in WP_Session_Tokens.
                 // Strictly fail closed: do NOT invent an artificial deadline.
@@ -2336,6 +2376,7 @@ function mumbai_me()
         'expires_at'          => $session_expiration,
         'server_now'          => time(),
         'session_version'     => $token_version,
+        'session_panel'       => $token_panel,
     ];
 }
 /*
@@ -3155,7 +3196,8 @@ function mumbai_save_profile_locked(WP_REST_Request $request)
                 update_user_meta($user_id, '_mumbai_has_custom_password', true);
                 mumbai_clear_all_password_recovery_credentials($user_id);
                 mumbai_revoke_all_user_sessions_locked($user_id);
-                return mumbai_create_versioned_session_token($user_id, $expiration);
+                $replacement_panel = mumbai_is_privileged_account(get_userdata($user_id)) ? null : 'customer';
+                return mumbai_create_versioned_session_token($user_id, $expiration, $replacement_panel);
             });
             if (is_wp_error($session_data)) {
                 return $session_data;
@@ -3182,6 +3224,7 @@ function mumbai_save_profile_locked(WP_REST_Request $request)
         $response['expires_at'] = $expiration;
         $response['server_now'] = time();
         $response['session_version'] = $session_version;
+        $response['session_panel'] = $session_data['panel'] ?? null;
     }
 
     return $response;
@@ -6334,6 +6377,8 @@ function mumbai_admin_get_employees(WP_REST_Request $request) {
             'rejected_at'    => $rejected_at ? (is_numeric($rejected_at) ? date('c', (int)$rejected_at) : $rejected_at) : null,
             'notes'          => $notes,
             'is_registered'  => true,
+            'is_google_only' => mumbai_is_google_only_account($u),
+            'has_usable_password' => !mumbai_is_google_only_account($u),
             'user_registered'=> $u->user_registered ? date('c', strtotime($u->user_registered)) : null,
         ];
 
@@ -6431,6 +6476,13 @@ function mumbai_admin_request_employee_access(WP_REST_Request $request) {
         if (in_array('administrator', (array)$user->roles, true)) {
             return new WP_Error('invalid_target', 'Cannot manage administrator accounts via employee access.', ['status' => 400]);
         }
+        if (mumbai_is_google_only_account($user)) {
+            return new WP_Error(
+                'google_only_account',
+                'This customer signed in with Google and has no store password. Staff access requires an email-and-password account.',
+                ['status' => 400]
+            );
+        }
 
         update_user_meta($user->ID, '_mumbai_employee_status', 'pending');
         update_user_meta($user->ID, '_mumbai_employee_requested_at', time());
@@ -6495,25 +6547,44 @@ function mumbai_admin_approve_employee(WP_REST_Request $request) {
         return new WP_Error('invalid_target', 'Cannot modify administrator roles.', ['status' => 400]);
     }
 
-    $wp_user = new WP_User($user_id);
-    $wp_user->set_role('employee');
+    if (mumbai_is_google_only_account($user)) {
+        return new WP_Error(
+            'google_only_account',
+            'Cannot approve a Google-only account for staff access. Staff members must sign in with an email-and-password account.',
+            ['status' => 400]
+        );
+    }
 
-    update_user_meta($user_id, '_mumbai_employee_status', 'approved');
-    update_user_meta($user_id, '_mumbai_employee_role', 'employee');
-    update_user_meta($user_id, '_mumbai_employee_approved_at', time());
-    update_user_meta($user_id, '_mumbai_employee_approved_by', $approved_by);
-    delete_user_meta($user_id, '_mumbai_employee_rejected_at');
+    try {
+        $session_version = mumbai_with_user_session_lock($user_id, function () use ($user_id, $approved_by) {
+            $wp_user = new WP_User($user_id);
+            $wp_user->set_role('employee');
 
-    // Invalidate sessions so new capabilities are active on fresh signin
-    WP_Session_Tokens::get_instance($user_id)->destroy_all();
+            update_user_meta($user_id, '_mumbai_employee_status', 'approved');
+            update_user_meta($user_id, '_mumbai_employee_role', 'employee');
+            update_user_meta($user_id, '_mumbai_employee_approved_at', time());
+            update_user_meta($user_id, '_mumbai_employee_approved_by', $approved_by);
+            delete_user_meta($user_id, '_mumbai_employee_rejected_at');
 
-    mumbai_log("Employee access approved for user {$user_id} as employee by admin {$approved_by}");
+            return mumbai_revoke_all_user_sessions_locked($user_id);
+        });
+    } catch (\Throwable $e) {
+        mumbai_log("Employee approval session revocation failed for user {$user_id}: " . $e->getMessage());
+        return new WP_Error('session_revocation_failed', 'Unable to revoke existing sessions cleanly during approval.', ['status' => 500]);
+    }
+    if (is_wp_error($session_version)) {
+        return $session_version;
+    }
+
+    mumbai_log("Employee access approved for user {$user_id} as employee by admin {$approved_by} (session_version={$session_version})");
 
     return rest_ensure_response([
-        'success' => true,
-        'message' => "User approved with role 'employee'.",
-        'role'    => 'employee',
-        'status'  => 'approved',
+        'success'         => true,
+        'message'         => "User approved with role 'employee'.",
+        'role'            => 'employee',
+        'status'          => 'approved',
+        'user_id'         => $user_id,
+        'session_version' => (int) $session_version,
     ]);
 }
 
@@ -6548,8 +6619,10 @@ function mumbai_admin_reject_employee(WP_REST_Request $request) {
         update_user_meta($user_id, '_mumbai_employee_rejection_reason', $reason);
     }
 
-    WP_Session_Tokens::get_instance($user_id)->destroy_all();
     $session_version = mumbai_revoke_all_user_sessions($user_id);
+    if (is_wp_error($session_version)) {
+        return $session_version;
+    }
 
     mumbai_log("Employee access rejected for user {$user_id} by admin {$rejected_by}");
 
@@ -6558,7 +6631,7 @@ function mumbai_admin_reject_employee(WP_REST_Request $request) {
         'message'         => 'Employee access request rejected.',
         'status'          => 'rejected',
         'user_id'         => $user_id,
-        'session_version' => is_wp_error($session_version) ? null : $session_version,
+        'session_version' => (int) $session_version,
     ]);
 }
 
@@ -6587,38 +6660,71 @@ function mumbai_admin_update_employee_status(WP_REST_Request $request) {
         return new WP_Error('invalid_target', 'Cannot modify administrator accounts.', ['status' => 400]);
     }
 
-    $wp_user = new WP_User($user_id);
-
     if ($status === 'deactivated') {
-        $wp_user->set_role('customer');
-        update_user_meta($user_id, '_mumbai_employee_status', 'deactivated');
-        update_user_meta($user_id, '_mumbai_employee_deactivated_at', time());
-        update_user_meta($user_id, '_mumbai_employee_deactivated_by', $updated_by);
-        $session_version = mumbai_revoke_all_user_sessions($user_id);
+        try {
+            $session_version = mumbai_with_user_session_lock($user_id, function () use ($user_id, $updated_by) {
+                $wp_user = new WP_User($user_id);
+                $wp_user->set_role('customer');
+                update_user_meta($user_id, '_mumbai_employee_status', 'deactivated');
+                update_user_meta($user_id, '_mumbai_employee_deactivated_at', time());
+                update_user_meta($user_id, '_mumbai_employee_deactivated_by', $updated_by);
 
-        mumbai_log("Employee access deactivated for user {$user_id} by admin {$updated_by}");
+                return mumbai_revoke_all_user_sessions_locked($user_id);
+            });
+        } catch (\Throwable $e) {
+            mumbai_log("Employee deactivation session revocation failed for user {$user_id}: " . $e->getMessage());
+            return new WP_Error('session_revocation_failed', 'Unable to revoke active sessions during deactivation.', ['status' => 500]);
+        }
+        if (is_wp_error($session_version)) {
+            return $session_version;
+        }
+
+        mumbai_log("Employee access deactivated for user {$user_id} by admin {$updated_by} (session_version={$session_version})");
 
         return rest_ensure_response([
             'success'         => true,
             'message'         => 'Employee access deactivated and sessions revoked.',
             'status'          => 'deactivated',
             'user_id'         => $user_id,
-            'session_version' => is_wp_error($session_version) ? null : $session_version,
+            'session_version' => (int) $session_version,
         ]);
     } else {
-        $wp_user->set_role('employee');
-        update_user_meta($user_id, '_mumbai_employee_status', 'approved');
-        update_user_meta($user_id, '_mumbai_employee_role', 'employee');
-        update_user_meta($user_id, '_mumbai_employee_reactivated_at', time());
-        update_user_meta($user_id, '_mumbai_employee_reactivated_by', $updated_by);
+        if (mumbai_is_google_only_account($user)) {
+            return new WP_Error(
+                'google_only_account',
+                'Cannot reactivate a Google-only account for staff access. Staff members must sign in with an email-and-password account.',
+                ['status' => 400]
+            );
+        }
 
-        mumbai_log("Employee access reactivated for user {$user_id} as employee by admin {$updated_by}");
+        try {
+            $session_version = mumbai_with_user_session_lock($user_id, function () use ($user_id, $updated_by) {
+                $wp_user = new WP_User($user_id);
+                $wp_user->set_role('employee');
+                update_user_meta($user_id, '_mumbai_employee_status', 'approved');
+                update_user_meta($user_id, '_mumbai_employee_role', 'employee');
+                update_user_meta($user_id, '_mumbai_employee_reactivated_at', time());
+                update_user_meta($user_id, '_mumbai_employee_reactivated_by', $updated_by);
+
+                return mumbai_revoke_all_user_sessions_locked($user_id);
+            });
+        } catch (\Throwable $e) {
+            mumbai_log("Employee reactivation session revocation failed for user {$user_id}: " . $e->getMessage());
+            return new WP_Error('session_revocation_failed', 'Unable to revoke existing sessions during reactivation.', ['status' => 500]);
+        }
+        if (is_wp_error($session_version)) {
+            return $session_version;
+        }
+
+        mumbai_log("Employee access reactivated for user {$user_id} as employee by admin {$updated_by} (session_version={$session_version})");
 
         return rest_ensure_response([
-            'success' => true,
-            'message' => "Employee access reactivated with role 'employee'.",
-            'status'  => 'approved',
-            'role'    => 'employee',
+            'success'         => true,
+            'message'         => "Employee access reactivated with role 'employee'.",
+            'status'          => 'approved',
+            'role'            => 'employee',
+            'user_id'         => $user_id,
+            'session_version' => (int) $session_version,
         ]);
     }
 }

@@ -1,10 +1,48 @@
 import wp from "../services/wordpress.js";
 import { invalidateUserSessionCache } from "../middlewares/authMiddleware.js";
 import { removeSubscriptionsForEmployee } from "../services/pushNotificationService.js";
-import { logError } from "../utils/logger.js";
+import { logError, logger } from "../utils/logger.js";
 
 const ALLOWED_EMPLOYEE_ROLES = ["employee"];
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const applyAuthoritativeStaffRevocation = async (req, res, targetUserId, wpData, actionLabel) => {
+  const rawVersion = wpData?.session_version;
+  const authoritativeVersion = Number(rawVersion);
+  if (
+    rawVersion === undefined ||
+    rawVersion === null ||
+    !Number.isInteger(authoritativeVersion) ||
+    authoritativeVersion < 1
+  ) {
+    logger.error(
+      { targetUserId, actionLabel, rawVersion },
+      "[Auth] Missing authoritative session_version from WordPress after staff transition"
+    );
+    res.status(503).json({
+      success: false,
+      code: "SESSION_REVOCATION_INCOMPLETE",
+      message: `${actionLabel} completed in WordPress, but an authoritative session version was not returned. Retry or revoke sessions manually.`,
+    });
+    return false;
+  }
+
+  const revocation = await invalidateUserSessionCache(targetUserId, authoritativeVersion);
+  if (!revocation || revocation.success === false) {
+    logger.error(
+      { targetUserId, actionLabel, authoritativeVersion, revocation },
+      "[Auth] Failed persisting authoritative staff session revocation in Node/Redis"
+    );
+    res.status(503).json({
+      success: false,
+      code: "SESSION_REVOCATION_INCOMPLETE",
+      message: `${actionLabel} completed, but active session caches could not be invalidated across servers. Please retry session revocation.`,
+    });
+    return false;
+  }
+
+  return true;
+};
 
 /**
  * Get staff directory and pending employee access requests
@@ -128,9 +166,14 @@ export const approveEmployee = async (req, res) => {
       }
     );
 
-    // Invalidate cached server-side sessions
-    await invalidateUserSessionCache(targetUserId, response.data?.session_version);
-
+    const revoked = await applyAuthoritativeStaffRevocation(
+      req,
+      res,
+      targetUserId,
+      response.data,
+      "Employee approval"
+    );
+    if (!revoked) return;
 
     return res.json(response.data);
   } catch (error) {
@@ -179,12 +222,20 @@ export const rejectEmployee = async (req, res) => {
       }
     );
 
-    await invalidateUserSessionCache(targetUserId, response.data?.session_version);
     try {
       await removeSubscriptionsForEmployee(targetUserId);
     } catch (pushErr) {
-      logError(req, pushErr, "Failed purging push subscriptions on employee rejection");
+      logError(req, pushErr, "Failed purging push subscriptions on session revocation");
     }
+
+    const revoked = await applyAuthoritativeStaffRevocation(
+      req,
+      res,
+      targetUserId,
+      response.data,
+      "Session revocation"
+    );
+    if (!revoked) return;
 
     return res.json(response.data);
   } catch (error) {
@@ -240,7 +291,6 @@ export const updateEmployeeStatus = async (req, res) => {
       }
     );
 
-    await invalidateUserSessionCache(targetUserId, response.data?.session_version);
     if (status === "deactivated") {
       try {
         await removeSubscriptionsForEmployee(targetUserId);
@@ -248,6 +298,15 @@ export const updateEmployeeStatus = async (req, res) => {
         logError(req, pushErr, "Failed purging push subscriptions on employee deactivation");
       }
     }
+
+    const revoked = await applyAuthoritativeStaffRevocation(
+      req,
+      res,
+      targetUserId,
+      response.data,
+      `Employee ${status === "deactivated" ? "deactivation" : "reactivation"}`
+    );
+    if (!revoked) return;
 
     return res.json(response.data);
   } catch (error) {
@@ -293,12 +352,20 @@ export const revokeEmployeeSessions = async (req, res) => {
       }
     );
 
-    await invalidateUserSessionCache(targetUserId, response.data?.session_version);
     try {
       await removeSubscriptionsForEmployee(targetUserId);
     } catch (pushErr) {
-      logError(req, pushErr, "Failed purging push subscriptions on employee rejection");
+      logError(req, pushErr, "Failed purging push subscriptions on session revocation");
     }
+
+    const revoked = await applyAuthoritativeStaffRevocation(
+      req,
+      res,
+      targetUserId,
+      response.data,
+      "Session revocation"
+    );
+    if (!revoked) return;
 
     return res.json(response.data);
   } catch (error) {
