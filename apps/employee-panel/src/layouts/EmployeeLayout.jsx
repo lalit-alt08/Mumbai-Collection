@@ -56,7 +56,7 @@ function EmployeeLayout() {
     void pageRefresh?.();
   };
 
-  const { logout, user, expiryWarning, login, logoutPending, setLogoutPending } = useEmployeeAuth();
+  const { logout, user, expiryWarning, login, logoutPending } = useEmployeeAuth();
   const { isLocked, isEnabled, toggleCounterMode, releaseLock } = useWakeLock();
 
   const [loggingOut, setLoggingOut] = useState(false);
@@ -124,14 +124,15 @@ function EmployeeLayout() {
   }, []);
 
   const handleLogout = async (options = {}) => {
+    if (loggingOut) return;
+    setSidebarOpen(false);
+    setLoggingOut(true);
     try {
-      setLoggingOut(true);
-      await releaseLock();
       const res = await logout(options);
       if (res?.success) {
+        void releaseLock();
         navigate("/login", { replace: true });
       }
-    } catch (_) {
     } finally {
       setLoggingOut(false);
     }
@@ -276,11 +277,14 @@ function EmployeeLayout() {
           </div>
 
           <button
-            onClick={handleLogout}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-800/80 px-4 py-2.5 text-xs font-bold text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition cursor-pointer border border-rose-500/20"
+            type="button"
+            onClick={() => handleLogout()}
+            disabled={loggingOut}
+            aria-busy={loggingOut}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-800/80 px-4 py-2.5 text-xs font-bold text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition cursor-pointer border border-rose-500/20 disabled:opacity-60"
           >
             <LogOut size={14} />
-            End Shift & Logout
+            {loggingOut ? "Signing out…" : "End Shift & Logout"}
           </button>
         </div>
       </aside>
@@ -360,12 +364,14 @@ function EmployeeLayout() {
             {/* Logout Button */}
             <button
               type="button"
-              onClick={handleLogout}
-              className="flex h-9 sm:h-10 items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 px-3 text-xs font-bold text-gray-700 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 active:scale-95 transition cursor-pointer shadow-xs"
-              title="Logout"
+              onClick={() => handleLogout()}
+              disabled={loggingOut}
+              className="flex h-9 sm:h-10 items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 px-3 text-xs font-bold text-gray-700 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 active:scale-95 transition cursor-pointer shadow-xs disabled:opacity-60"
+              aria-busy={loggingOut}
+              title={loggingOut ? "Signing out…" : "Logout"}
             >
               <LogOut size={15} />
-              <span className="hidden md:inline">Logout</span>
+              <span className={loggingOut ? undefined : "hidden md:inline"}>{loggingOut ? "Signing out…" : "Logout"}</span>
             </button>
           </div>
         </header>
@@ -482,19 +488,18 @@ function EmployeeLayout() {
 
         {/* Logout Pending / Server Unconfirmed Modal */}
         {logoutPending && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-            <div className="relative w-full max-w-md rounded-2xl border border-amber-500/30 bg-[#0F172A] p-6 text-white shadow-2xl">
+          <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+            <div role="alertdialog" aria-modal="true" aria-labelledby="employee-logout-title" aria-describedby="employee-logout-message" className="relative w-full max-w-md rounded-2xl border border-amber-500/30 bg-[#0F172A] p-6 text-white shadow-2xl">
               <div className="flex items-center gap-3 text-amber-400 mb-4">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/10 border border-amber-500/20">
                   <AlertTriangle size={20} />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base text-white">Server Revocation Pending</h3>
-                  <p className="text-xs text-amber-400/90 font-medium">Single-device logout verification</p>
+                  <h3 id="employee-logout-title" className="font-bold text-base text-white">Sign-out pending</h3>
                 </div>
               </div>
 
-              <p className="text-xs text-slate-300 leading-relaxed mb-6">
+              <p id="employee-logout-message" className="text-xs text-slate-300 leading-relaxed mb-6">
                 {logoutPending.message || "WordPress could not confirm destruction of this device's session token. You can retry revoking it on the server, or proceed to sign out on this device."}
               </p>
 

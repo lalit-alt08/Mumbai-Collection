@@ -108,8 +108,8 @@ export const subscribeToPush = async (subscription) => {
   return res.data;
 };
 
-export const unsubscribeFromPush = async (endpoint) => {
-  const res = await api.post("/push/unsubscribe", { endpoint });
+export const unsubscribeFromPush = async (endpoint, { signal } = {}) => {
+  const res = await api.post("/push/unsubscribe", { endpoint }, { signal });
   return res.data;
 };
 

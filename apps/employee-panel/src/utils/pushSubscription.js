@@ -105,27 +105,26 @@ export const registerPushNotificationService = async () => {
 
 /**
  * Unregisters the device push subscription on logout or account switch.
- * Informs backend to remove this device, then unsubscribes from the browser's PushManager.
+ * Removes this device from the backend and the browser's PushManager.
  */
-export const unsubscribeDevicePush = async () => {
+export const unsubscribeDevicePush = async ({ signal } = {}) => {
   if (typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) {
     return { success: true };
   }
 
   try {
+    if (signal?.aborted) return { success: false };
     const registration = await getServiceWorkerRegistrationWithTimeout();
+    if (signal?.aborted) return { success: false };
     const subscription = await registration?.pushManager?.getSubscription?.();
+    if (signal?.aborted) return { success: false };
 
     if (subscription) {
-      const endpoint = subscription.endpoint;
-      // Invalidate on backend
-      try {
-        await unsubscribeFromPush(endpoint);
-      } catch (backendErr) {
-        console.warn("[WebPush] Backend unsubscribe call failed; proceeding with local revocation", backendErr);
-      }
-      // Revoke in browser PushManager
-      await subscription.unsubscribe();
+      const results = await Promise.allSettled([
+        unsubscribeFromPush(subscription.endpoint, { signal }),
+        subscription.unsubscribe(),
+      ]);
+      return { success: results.every(({ status }) => status === "fulfilled") };
     }
 
     return { success: true };

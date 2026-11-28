@@ -47,10 +47,10 @@ export const getCurrentUser = async ({ optional = false } = {}) => {
   return response.data;
 };
 
-export const logoutEmployee = async (options = {}) => {
+export const logoutEmployee = async ({ force = false } = {}) => {
   const response = await authApi.post("/auth/logout", {
     context: "employee",
-    ...options,
+    force: force === true,
   });
 
   return response.data;

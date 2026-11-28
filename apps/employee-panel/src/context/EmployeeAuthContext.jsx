@@ -20,10 +20,11 @@ export const EmployeeAuthProvider = ({ children }) => {
   const [logoutPending, setLogoutPending] = useState(null);
   const authSeqRef = useRef(0);
   const isAuthenticatingRef = useRef(false);
+  const isLoggingOutRef = useRef(false);
 
   const checkAuth = async ({ isWake = false } = {}) => {
     // Pause background phone wake checks while a login or renewal is actively in flight
-    if (isWake && isAuthenticatingRef.current) {
+    if (isLoggingOutRef.current || (isWake && isAuthenticatingRef.current)) {
       return;
     }
 
@@ -232,13 +233,32 @@ export const EmployeeAuthProvider = ({ children }) => {
   };
 
   const logout = async (options = {}) => {
+    if (isLoggingOutRef.current) return { success: false };
+    isLoggingOutRef.current = true;
+    authSeqRef.current += 1;
     clearDashboardCache();
     const isForce = options?.force === true;
     try {
+      const pushCleanup = new AbortController();
+      let pushCleanupTimer;
       try {
-        const { unsubscribeDevicePush } = await import("../utils/pushSubscription.js");
-        await unsubscribeDevicePush();
-      } catch (_) {}
+        // Give the authenticated push cleanup a short head start before revoking the session.
+        await Promise.race([
+          import("../utils/pushSubscription.js").then(({ unsubscribeDevicePush }) =>
+            unsubscribeDevicePush({ signal: pushCleanup.signal })
+          ),
+          new Promise((resolve) => {
+            pushCleanupTimer = setTimeout(() => {
+              pushCleanup.abort();
+              resolve();
+            }, 1500);
+          }),
+        ]);
+      } catch {
+        // Push cleanup can fail independently of signing out.
+      } finally {
+        clearTimeout(pushCleanupTimer);
+      }
 
       const res = await logoutEmployee(options);
       const isPending =
@@ -285,6 +305,8 @@ export const EmployeeAuthProvider = ({ children }) => {
         code: err?.response?.data?.code || (isForce ? "LOGOUT_REQUEST_FAILED" : "LOGOUT_REVOCATION_FAILED"),
       });
       return { success: false, pending: true, message };
+    } finally {
+      isLoggingOutRef.current = false;
     }
   };
 
