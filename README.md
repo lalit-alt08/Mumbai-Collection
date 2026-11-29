@@ -28,7 +28,7 @@ Each application has its own `package.json` and `pnpm-lock.yaml`; this repositor
 
 ### Manual / LocalWP setup
 
-1. Install Node.js and pnpm. CI uses Node 20 and pnpm 10.34.5; verify the Node
+1. Install Node.js and pnpm. CI uses Node 24 and pnpm 10.34.5; verify the Node
    version also satisfies the installed Vite and other dependency requirements.
 2. Set up a local WordPress site with WooCommerce, a database and the custom
    plugin. Use a separate test environment and test payment credentials.
