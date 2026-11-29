@@ -40,9 +40,15 @@ const emptyForm = {
 };
 
 function Addresses() {
+  const { user, handleSessionExpired } = useAuth();
+  if (!user?.id) return null;
+
+  return <AddressBook key={user.id} user={user} handleSessionExpired={handleSessionExpired} />;
+}
+
+function AddressBook({ user, handleSessionExpired }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user, handleSessionExpired } = useAuth();
   const [addresses, setAddresses] = useState([]);
 
   const [loading, setLoading] = useState(true);
@@ -430,6 +436,11 @@ function Addresses() {
           withCredentials: true,
         }
       );
+
+      const selectedAddressKey = `selected_address_id_${user.id}`;
+      if (safeStorage.getItem(selectedAddressKey) === String(addressToDelete.id)) {
+        safeStorage.removeItem(selectedAddressKey);
+      }
 
       // Remove immediately from UI
       setAddresses((prev) =>

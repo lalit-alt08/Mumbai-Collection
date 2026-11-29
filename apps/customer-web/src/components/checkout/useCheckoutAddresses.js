@@ -10,30 +10,11 @@ export function useCheckoutAddresses({
   locationState,
   setError,
 }) {
-  const [addresses, setAddresses] = useState(() => {
-    try {
-      if (!user?.id) return [];
-      const key = `saved_addresses_cache_${user.id}`;
-      const cached = safeStorage.getJSON(key, []);
-      return Array.isArray(cached) ? cached : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const [selectedAddressId, setSelectedAddressId] = useState(() => {
-    try {
-      if (!user?.id) return null;
-      const idKey = `selected_address_id_${user.id}`;
-      const cachedId = safeStorage.getItem(idKey);
-      if (cachedId) return String(cachedId);
-      const addrKey = `saved_addresses_cache_${user.id}`;
-      const cached = safeStorage.getJSON(addrKey, []);
-      return cached && cached[0] ? String(cached[0].id) : null;
-    } catch {
-      return null;
-    }
-  });
+  const currentUserId = isAuthenticated ? user?.id : null;
+  const [addressBook, setAddressBook] = useState(null);
+  const [selectedAddressId, setSelectedAddressId] = useState(null);
+  const ownsAddressBook = Boolean(currentUserId && addressBook?.userId === currentUserId);
+  const addresses = ownsAddressBook ? addressBook.addresses : [];
 
   const [loadingAddresses, setLoadingAddresses] = useState(true);
   const [addressLoadFailed, setAddressLoadFailed] = useState(false);
@@ -41,8 +22,8 @@ export function useCheckoutAddresses({
   const [addressSignInRequired, setAddressSignInRequired] = useState(false);
 
   useEffect(() => {
-    if (!isAuthenticated || !user?.id) {
-      setAddresses([]);
+    if (!currentUserId) {
+      setAddressBook(null);
       setSelectedAddressId(null);
       setAddressLoadFailed(false);
       setLoadingAddresses(false);
@@ -51,8 +32,6 @@ export function useCheckoutAddresses({
 
     let isMounted = true;
     const controller = new AbortController();
-    const currentUserId = user.id;
-    const addressCacheKey = `saved_addresses_cache_${currentUserId}`;
     const selectedAddressKey = `selected_address_id_${currentUserId}`;
 
     const loadAddresses = async () => {
@@ -67,39 +46,29 @@ export function useCheckoutAddresses({
           timeout: 12000,
         });
 
-        if (!isMounted || user?.id !== currentUserId) return;
+        if (!isMounted) return;
 
         if (!Array.isArray(response.data?.addresses)) throw new Error("Invalid address response");
         const savedAddresses = response.data.addresses;
         setAddressSignInRequired(false);
 
-        setAddresses(savedAddresses);
-        safeStorage.setJSON(addressCacheKey, savedAddresses);
-        safeStorage.removeItem("saved_addresses_cache");
-        safeStorage.removeItem("selected_address_id");
+        setAddressBook({ userId: currentUserId, addresses: savedAddresses });
 
         if (savedAddresses.length > 0) {
-          const targetId = locationState?.selectedAddressId;
-          const targetExists = targetId && savedAddresses.some((a) => String(a.id) === String(targetId));
-
-          setSelectedAddressId((prev) => {
-            if (targetExists) {
-              const targetStr = String(targetId);
-              safeStorage.setItem(selectedAddressKey, targetStr);
-              return targetStr;
-            }
-            const stillValid = prev && savedAddresses.some((a) => String(a.id) === String(prev));
-            const nextId = stillValid ? String(prev) : String(savedAddresses[0].id);
-            safeStorage.setItem(selectedAddressKey, nextId);
-            return nextId;
-          });
+          const preferredId = safeStorage.getItem(selectedAddressKey);
+          const chosenAddress = savedAddresses.find((a) => String(a.id) === String(locationState?.selectedAddressId))
+            || savedAddresses.find((a) => String(a.id) === preferredId)
+            || savedAddresses[0];
+          const nextId = String(chosenAddress.id);
+          setSelectedAddressId(nextId);
+          safeStorage.setItem(selectedAddressKey, nextId);
         } else {
           setSelectedAddressId(null);
           safeStorage.removeItem(selectedAddressKey);
         }
       } catch (error) {
-        if (!isMounted || user?.id !== currentUserId) return;
-        setAddresses([]);
+        if (!isMounted) return;
+        setAddressBook({ userId: currentUserId, addresses: [] });
         setSelectedAddressId(null);
         if (error.response?.status === 401) {
           setAddressSignInRequired(true);
@@ -110,7 +79,7 @@ export function useCheckoutAddresses({
           setAddressLoadFailed(true);
         }
       } finally {
-        if (isMounted && user?.id === currentUserId) {
+        if (isMounted) {
           setLoadingAddresses(false);
         }
       }
@@ -122,7 +91,7 @@ export function useCheckoutAddresses({
       isMounted = false;
       controller.abort();
     };
-  }, [isAuthenticated, user?.id, locationState?.selectedAddressId, addressRetry]);
+  }, [currentUserId, locationState?.selectedAddressId, addressRetry]);
 
   const selectedAddress = addresses.find(
     (address) => String(address.id) === String(selectedAddressId)
@@ -130,11 +99,10 @@ export function useCheckoutAddresses({
 
   return {
     addresses,
-    setAddresses,
-    selectedAddressId,
+    selectedAddressId: ownsAddressBook ? selectedAddressId : null,
     setSelectedAddressId,
     selectedAddress,
-    loadingAddresses,
+    loadingAddresses: loadingAddresses || Boolean(currentUserId && !ownsAddressBook),
     addressLoadFailed,
     setAddressRetry,
     addressSignInRequired,

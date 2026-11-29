@@ -12182,14 +12182,31 @@ function mumbai_payment_intent_unlock(WP_REST_Request $request) {
 
 function mumbai_cart_clear(WP_REST_Request $request) {
     $user_id = absint($request->get_param('user_id') ?? 0);
-    if ($user_id > 0 && class_exists('WC_Session_Handler')) {
-        try {
-            $session_handler = new WC_Session_Handler();
-            $session_handler->delete_session($user_id);
-        } catch (\Throwable $e) {
-            mumbai_log("Warning: Failed to delete WC session for customer {$user_id}: " . $e->getMessage());
-        }
+    if (!$user_id) {
+        return new WP_Error('invalid_cart_customer', 'A customer is required to clear the cart.', ['status' => 400]);
     }
+    if (!class_exists('WC_Session_Handler')) {
+        return new WP_Error('cart_service_unavailable', 'The cart service is unavailable.', ['status' => 503]);
+    }
+
+    try {
+        // WooCommerce can restore this saved cart when the active session is missing.
+        $saved_cart_key = '_woocommerce_persistent_cart_' . get_current_blog_id();
+        if (!delete_user_meta($user_id, $saved_cart_key) && metadata_exists('user', $user_id, $saved_cart_key)) {
+            throw new \RuntimeException('Could not remove the persistent cart.');
+        }
+
+        $session_handler = new WC_Session_Handler();
+        $session_handler->delete_session($user_id);
+        global $wpdb;
+        if ($wpdb->last_error) {
+            throw new \RuntimeException('Could not remove the WooCommerce session.');
+        }
+    } catch (\Throwable $e) {
+        mumbai_log("Warning: Failed to clear WooCommerce cart for customer {$user_id}: " . $e->getMessage());
+        return new WP_Error('cart_clear_failed', 'The customer cart could not be cleared.', ['status' => 503]);
+    }
+
     return rest_ensure_response(['success' => true]);
 }
 

@@ -438,49 +438,35 @@ function Category() {
 
   const [copiedShare, setCopiedShare] = useState(false);
   const [showAddressModal, setShowAddressModal] = useState(false);
-  const [savedAddresses, setSavedAddresses] = useState(() => {
-    try {
-      if (!user?.id) return [];
-      const cached = safeStorage.getJSON(`saved_addresses_cache_${user.id}`, []);
-      return Array.isArray(cached) ? cached : [];
-    } catch {
-      return [];
-    }
-  });
-  const [selectedAddressId, setSelectedAddressId] = useState(() => {
-    try {
-      if (!user?.id) return null;
-      return safeStorage.getItem(`selected_address_id_${user.id}`) || null;
-    } catch {
-      return null;
-    }
-  });
+  const addressUserId = isAuthenticated ? user?.id : null;
+  const [addressBook, setAddressBook] = useState(null);
 
-  // Fetch saved addresses in background to keep data fresh (only if authenticated)
   useEffect(() => {
-    if (!isAuthenticated && !user) {
-      setSavedAddresses([]);
-      return;
-    }
+    setAddressBook(null);
+    if (!addressUserId) return;
 
-    let isMounted = true;
+    const controller = new AbortController();
     axios
-      .get(`${API_URL}/addresses`, { withCredentials: true })
+      .get(`${API_URL}/addresses`, {
+        withCredentials: true,
+        signal: controller.signal,
+        timeout: 12000,
+      })
       .then((res) => {
-        if (isMounted && res.data?.addresses && Array.isArray(res.data.addresses)) {
-          setSavedAddresses(res.data.addresses);
-          if (user?.id) {
-            safeStorage.setJSON(`saved_addresses_cache_${user.id}`, res.data.addresses);
-          }
+        if (!controller.signal.aborted && Array.isArray(res.data?.addresses)) {
+          setAddressBook({
+            userId: addressUserId,
+            addresses: res.data.addresses,
+            selectedId: safeStorage.getItem(`selected_address_id_${addressUserId}`),
+          });
         }
       })
-      .catch(() => {
-        // Fallback to cached on network failure
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, [isAuthenticated, user]);
+      .catch(() => {});
+    return () => controller.abort();
+  }, [addressUserId]);
+
+  const currentAddressBook = addressBook?.userId === addressUserId ? addressBook : null;
+  const savedAddresses = currentAddressBook?.addresses || [];
 
   // Close address modal on Escape & signal modal state to layout (hiding floating cart bar)
   useEffect(() => {
@@ -504,16 +490,9 @@ function Category() {
     };
   }, [showAddressModal]);
 
-  const activeAddress = useMemo(() => {
-    if (savedAddresses.length > 0) {
-      if (selectedAddressId) {
-        const found = savedAddresses.find((a) => String(a.id) === String(selectedAddressId));
-        if (found) return found;
-      }
-      return savedAddresses[0];
-    }
-    return null;
-  }, [savedAddresses, selectedAddressId]);
+  const activeAddress = savedAddresses.find((address) => String(address.id) === currentAddressBook?.selectedId)
+    || savedAddresses[0]
+    || null;
 
   const deliveryLocationText = useMemo(() => {
     if (activeAddress) {
@@ -837,8 +816,9 @@ function Category() {
                           key={addr.id}
                           type="button"
                           onClick={() => {
-                            setSelectedAddressId(addr.id);
-                            if (user?.id) safeStorage.setItem(`selected_address_id_${user.id}`, String(addr.id));
+                            const selectedId = String(addr.id);
+                            setAddressBook({ ...currentAddressBook, selectedId });
+                            safeStorage.setItem(`selected_address_id_${addressUserId}`, selectedId);
                           }}
                           className={`flex items-center gap-2 rounded-xl p-2.5 text-left border text-xs transition cursor-pointer ${
                             isSelected

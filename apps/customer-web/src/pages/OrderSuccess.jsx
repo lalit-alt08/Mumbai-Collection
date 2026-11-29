@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "../context/AuthContext";
+import { useCart } from "../context/CartContext";
 import { useParams, Link, useLocation, useSearchParams } from "react-router-dom";
 import {
   Package,
@@ -28,6 +29,7 @@ import {
 
 function OrderSuccess() {
   const { user } = useAuth();
+  const { refreshCart } = useCart();
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -92,6 +94,18 @@ function OrderSuccess() {
   useEffect(() => {
     if (activeOrderId) return;
 
+    let cancelled = false;
+
+    const confirmOrder = (result) => {
+      clearPendingPayment(user?.id);
+      clearCheckoutIdempotencyKey(user?.id);
+      void refreshCart().catch(() => {});
+      setResolvedNewlyPaid(true);
+      setActiveOrderId(String(result.order_id));
+      setPaymentMethodTitle("Online Payment");
+      setIsResolvingRzp(false);
+    };
+
     const resolvePayment = async () => {
       let resolvedMessage = null;
       if (rzpOrderId) {
@@ -103,26 +117,18 @@ function OrderSuccess() {
               razorpay_payment_id: rzpPaymentId,
               razorpay_signature: rzpSignature,
             });
+            if (cancelled) return;
             if (verifyRes?.success && verifyRes?.order_id && !verifyRes?._flagged && verifyRes?.orderStatus !== "on-hold") {
-              clearPendingPayment(user?.id);
-              clearCheckoutIdempotencyKey();
-              setResolvedNewlyPaid(true);
-              setActiveOrderId(String(verifyRes.order_id));
-              setPaymentMethodTitle("Online Payment");
-              setIsResolvingRzp(false);
+              confirmOrder(verifyRes);
               return;
             }
             if (verifyRes?.message) resolvedMessage = verifyRes.message;
           }
 
           const statusRes = await checkPaymentStatus(rzpOrderId);
+          if (cancelled) return;
           if (statusRes?.success && statusRes?.order_id && !statusRes?._flagged && statusRes?.orderStatus !== "on-hold") {
-            clearPendingPayment(user?.id);
-            clearCheckoutIdempotencyKey();
-            setResolvedNewlyPaid(true);
-            setActiveOrderId(String(statusRes.order_id));
-            setPaymentMethodTitle("Online Payment");
-            setIsResolvingRzp(false);
+            confirmOrder(statusRes);
             return;
           }
           if (statusRes?.message) resolvedMessage = statusRes.message;
@@ -133,30 +139,31 @@ function OrderSuccess() {
         }
       }
 
+      if (cancelled) return;
       const storedPending = getPendingPayment(user?.id);
       if (storedPending?.razorpay_order_id) {
         try {
           const statusRes = await checkPaymentStatus(storedPending.razorpay_order_id);
+          if (cancelled) return;
           if (statusRes?.success && statusRes?.order_id && !statusRes?._flagged && statusRes?.orderStatus !== "on-hold") {
-            clearPendingPayment(user?.id);
-            clearCheckoutIdempotencyKey();
-            setResolvedNewlyPaid(true);
-            setActiveOrderId(String(statusRes.order_id));
-            setPaymentMethodTitle("Online Payment");
-            setIsResolvingRzp(false);
+            confirmOrder(statusRes);
             return;
           }
           if (statusRes?.message) resolvedMessage = statusRes.message;
         } catch (_) {}
       }
 
+      if (cancelled) return;
       setIsResolvingRzp(false);
       setFetchError(true);
       setErrorMessage(resolvedMessage || "No order number provided.");
     };
 
     resolvePayment();
-  }, [activeOrderId, rzpOrderId, rzpPaymentId, rzpSignature, user?.id]);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeOrderId, rzpOrderId, rzpPaymentId, rzpSignature, user?.id, refreshCart]);
 
   // Fetch Order Details with automatic 3-attempt polling backoff
   useEffect(() => {

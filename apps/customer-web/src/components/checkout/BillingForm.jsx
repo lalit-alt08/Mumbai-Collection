@@ -82,7 +82,7 @@ function BillingForm({
   const activeUserRef = useRef(user?.id);
   activeUserRef.current = user?.id;
 
-  // 1. Manage saved addresses, selection, and cache
+  // 1. Manage saved addresses and selection
   const {
     addresses,
     selectedAddressId,
@@ -770,7 +770,6 @@ function BillingForm({
         onSelectAddress={(addrIdStr) => {
           setSelectedAddressId(addrIdStr);
           if (user?.id) safeStorage.setItem(`selected_address_id_${user.id}`, addrIdStr);
-          safeStorage.setItem("selected_address_id", addrIdStr);
           setShowAddressModal(false);
         }}
         onAddNewAddress={() => {

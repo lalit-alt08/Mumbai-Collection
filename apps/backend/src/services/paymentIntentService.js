@@ -339,20 +339,23 @@ const _releaseLockImpl = async (rzpOrderId, workerId = null) => {
 };
 
 /**
- * Clears the customer's WooCommerce session cart after order finalization.
+ * Clears the customer's active and persistent WooCommerce carts after order finalization.
  */
 const _clearCustomerWcCartImpl = async (userId) => {
   if (!userId) return false;
 
   try {
-    await wpClient.post("/wp-json/mumbai-auth/v1/cart/clear", {
+    const response = await wpClient.post("/wp-json/mumbai-auth/v1/cart/clear", {
       user_id: Number(userId),
     });
+    if (response.data?.success !== true) {
+      throw new Error("WordPress did not confirm cart cleanup");
+    }
     return true;
   } catch (err) {
     logger.warn(
       { userId, err: err.message },
-      "[PaymentIntentService] Failed to clear customer session cart"
+      "[PaymentIntentService] Failed to clear customer WooCommerce cart"
     );
     return false;
   }

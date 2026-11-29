@@ -69,6 +69,12 @@ export function AuthProvider({ children }) {
   // ==========================================
 
   useEffect(() => {
+    for (const storage of [safeStorage, safeSessionStorage]) {
+      storage.removeItem("saved_addresses_cache");
+      storage.removeByPrefix("saved_addresses_cache_");
+      storage.removeItem("selected_address_id");
+    }
+
     const restoreSession = async () => {
       if (safeSessionStorage.getItem("mc_explicit_logout") === "true" || safeStorage.getItem("mc_explicit_logout") === "true") {
         setIsReconnecting(false);
