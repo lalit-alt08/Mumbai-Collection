@@ -31,6 +31,14 @@ forced banner refresh, and an authenticated response on staging before rollout.
 
 ## Backups on the VPS
 
+On the production Docker VPS, backups and scheduled maintenance use one maintained host workflow:
+
+- **Nightly local backup:** `/home/solankilalit538/backup_mumbai.sh` (cron `22:00 UTC`) exports MySQL (`db_*.sql.gz`) and archives `wp-content/uploads` (`uploads_*.tar.gz`) into `/var/backups/mumbai` (`0700` directory, `0600` files, retaining the latest verified pair locally). Note that local dumps omit `/app/var` (`backend_var`), `wp-config.php`, `docker/.env`, and `/etc/caddy/Caddyfile`.
+- **Off-host snapshots:** Google Cloud disk snapshots retain **14 days** of full-disk recovery points off-server (covering all Docker volumes, backend state, and server configuration). Periodically verify a full snapshot restore in an isolated environment (with outbound email, Razorpay, Telegram, and workers disabled).
+- **WP-Cron & external uptime:** A host **1-minute systemd timer** runs WP-Cron inside `docker-wordpress-1`, and **Google Cloud Monitoring** runs multi-region external uptime checks against the API.
+
+For a host-based WordPress installation (non-Docker), use the following procedure:
+
 Install WP-CLI, gzip, tar and flock. Run as the WordPress service account:
 
 ```sh
