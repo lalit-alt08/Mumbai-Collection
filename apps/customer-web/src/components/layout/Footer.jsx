@@ -49,7 +49,7 @@ function Footer() {
                 to="/privacy-policy"
                 className="hover:text-[#22499F] transition-colors"
               >
-                Privacy Policy
+                Privacy & Cookie Policy
               </Link>
             </div>
           </div>

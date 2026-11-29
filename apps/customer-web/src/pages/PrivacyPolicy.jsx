@@ -60,7 +60,7 @@ function PrivacyPolicy() {
             Privacy Policy
           </h1>
           <p className="mt-2 text-[15px] font-medium text-[#60718A]">
-            Last updated: August 2026 • Mumbai Collection, Vasai, Maharashtra
+            Last updated: November 2026 • Mumbai Collection, Vasai, Maharashtra
           </p>
         </div>
 
@@ -72,7 +72,7 @@ function PrivacyPolicy() {
               <FileText size={18} className="text-[#22499F]" /> 1. Introduction
             </h2>
             <p>
-              Welcome to <strong className="text-[#1E293B]">Mumbai Collection</strong> ("we", "our", or "us"). We operate retail stores in Vasai, Maharashtra and provide this online e-commerce platform to bring our quality fashion, apparel, accessories, toys, and lifestyle products directly to your doorstep. We respect your privacy and are committed to safeguarding your personal data in accordance with the Information Technology Act, 2000 and the Digital Personal Data Protection (DPDP) guidelines of India.
+              Welcome to <strong className="text-[#1E293B]">Mumbai Collection</strong> ("we", "our", or "us"). We operate retail stores in Vasai, Maharashtra and provide this online store. This policy explains the information we use, why we use it, and how to contact us about your information.
             </p>
           </section>
 
@@ -86,7 +86,8 @@ function PrivacyPolicy() {
               <li><strong className="text-[#1E293B]">Contact Information:</strong> Full name, mobile phone number, email address.</li>
               <li><strong className="text-[#1E293B]">Delivery Information:</strong> Street address, flat/house number, landmark, city, state (e.g. Maharashtra), and 6-digit PIN code.</li>
               <li><strong className="text-[#1E293B]">Order & Transaction History:</strong> Products purchased, order amounts, chosen payment method, and fulfillment statuses.</li>
-              <li><strong className="text-[#1E293B]">Technical Data:</strong> IP address, device type, browser information, and session cookies for cart management.</li>
+              <li><strong className="text-[#1E293B]">Account Information:</strong> Account details, login and verification information, and profile preferences. If you choose Google sign-in, we receive account details provided through that service.</li>
+              <li><strong className="text-[#1E293B]">Technical Data:</strong> IP address, browser and device information, and information stored in your browser as described below.</li>
             </ul>
           </section>
 
@@ -95,14 +96,15 @@ function PrivacyPolicy() {
             <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-[#1E293B] md:text-lg">
               <Lock size={18} className="text-[#22499F]" /> 3. How We Use Your Information
             </h2>
-            <p className="mb-2">We use your data solely for lawful commercial purposes, including:</p>
+            <p className="mb-2">We use your information for purposes including:</p>
             <ul className="list-inside list-disc space-y-1.5 pl-2 text-[#64748B]">
               <li>Processing, packing, and delivering your online orders via our local Vasai riders and courier partners.</li>
-              <li>Sending order confirmations, tracking links, and delivery OTPs via SMS or WhatsApp.</li>
+              <li>Sending account verification, order, payment, refund, and support messages where applicable.</li>
               <li>Managing customer accounts, address books, and profile preferences.</li>
               <li>Preventing fraudulent orders, spam, and unpaid RTO (Return to Origin) delivery losses.</li>
               <li>Providing responsive customer support for inquiries, exchanges, or returns.</li>
             </ul>
+            <p className="mt-3">We currently use contact details for account and order-related communication, not promotional messages.</p>
           </section>
 
           {/* Section 4 */}
@@ -111,7 +113,7 @@ function PrivacyPolicy() {
               <ShieldCheck size={18} className="text-[#22499F]" /> 4. Payment & Data Security
             </h2>
             <p>
-              We implement industry-standard SSL encryption and secure session tokens to protect your personal details. 
+              We use HTTPS and access controls to help protect personal information.
               <strong className="text-[#1E293B]"> We do not store sensitive payment details such as debit/credit card numbers, CVVs, or UPI PINs.</strong>
             </p>
           </section>
@@ -119,10 +121,13 @@ function PrivacyPolicy() {
           {/* Section 5 */}
           <section>
             <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-[#1E293B] md:text-lg">
-              <Bell size={18} className="text-[#22499F]" /> 5. Cookies & Cart Persistence
+              <Bell size={18} className="text-[#22499F]" /> 5. Cookies & Browser Storage
             </h2>
             <p>
-              Our website uses essential session cookies (e.g., authentication cookies and WooCommerce cart tokens) to remember items in your shopping bag and keep you logged in. You can clear cookies through your browser settings at any time, though some shopping features may require cookies to function correctly.
+              We use cookies and browser storage to support sign-in, protect sessions, remember your cart and selected address, and help recover an unfinished checkout. We also store preferences such as your theme and recently viewed products on your device. Some information lasts only for a browser session; other information may remain until it is cleared or replaced.
+            </p>
+            <p className="mt-3">
+              Services you choose to use, such as Google sign-in and Razorpay checkout, may also use cookies or similar technologies under their own policies. You can clear or block cookies and site data in your browser settings. Doing so may sign you out, clear your cart or preferences, or affect checkout recovery.
             </p>
           </section>
 
@@ -132,14 +137,27 @@ function PrivacyPolicy() {
               <FileText size={18} className="text-[#22499F]" /> 6. Sharing with Third Parties
             </h2>
             <p>
-              We never sell, rent, or trade your personal information. We only share necessary data with trusted service providers strictly to fulfill your orders (such as local delivery staff in Vasai/Palghar/Mumbai, third-party logistics courier services, and transactional SMS/WhatsApp gateways).
+              We share information as needed to operate the store, including with delivery partners, payment providers such as Razorpay, email providers such as Brevo, hosting and technical service providers, and Google if you choose Google sign-in. These providers handle information according to their own terms and privacy policies. We may also disclose information where required by law.
             </p>
           </section>
 
           {/* Section 7 */}
+          <section>
+            <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-[#1E293B] md:text-lg">
+              <FileText size={18} className="text-[#22499F]" /> 7. Retention & Your Requests
+            </h2>
+            <p>
+              We keep information for as long as needed to operate the store, complete orders, handle returns and disputes, maintain security, or meet legal and accounting requirements. Some information may remain in backups or service-provider records for a period after it is removed from the active account.
+            </p>
+            <p className="mt-3">
+              You can update profile and address details in your account and request account deletion through your profile. You may also contact us to ask about access, correction, deletion, or a privacy concern. We may need to verify your identity and retain some information where necessary or required by law.
+            </p>
+          </section>
+
+          {/* Section 8 */}
           <section className="rounded-2xl bg-[#F0F8E8] p-5 border border-[#E2E8F0]">
             <h2 className="mb-2 flex items-center gap-2 text-base font-bold text-[#1E293B]">
-              <PhoneCall size={18} className="text-[#22499F]" /> 7. Contact Us & Grievance Redressal
+              <PhoneCall size={18} className="text-[#22499F]" /> 8. Contact Us & Grievance Redressal
             </h2>
             <p className="text-[#64748B]">
               If you have any questions regarding this Privacy Policy, wish to update your stored data, or have concerns regarding your account, please reach out to:
