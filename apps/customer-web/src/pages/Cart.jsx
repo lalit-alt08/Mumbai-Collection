@@ -975,7 +975,6 @@ function Cart() {
                         : "Store Closed — Scheduled ordering unavailable"}
                     </h3>
                     <span className="rounded-full bg-[#22499F]/15 border border-[#22499F]/40 px-2.5 py-0.5 text-[10.5px] font-black text-[#22499F]">
-                      <span aria-hidden="true" className="inline-block -rotate-45">🌙</span>{" "}
                       Fulfillment at next opening
                     </span>
                   </div>

@@ -788,7 +788,6 @@ function BillingForm({
         hasActivePendingPayment={hasActivePendingPayment}
         isAfterHours={isAfterHours}
         hasScheduledOpening={hasScheduledOpening}
-        storeHours={storeHours}
         finalTotal={finalTotal}
         isDisabled={isDisabled}
         loading={loading}
