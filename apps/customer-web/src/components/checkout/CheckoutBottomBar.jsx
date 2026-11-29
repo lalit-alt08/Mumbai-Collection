@@ -171,9 +171,12 @@ export function CheckoutBottomBar({
           {isAfterHours && (
             <div className="mb-2 flex items-center justify-center gap-1.5 text-center text-[11px] font-bold text-[#22499F]">
               <span>
-                {hasScheduledOpening
-                  ? `🌙 Fulfillment starts ${storeHours?.next_opening?.label}. Delivery follows preparation.`
-                  : "The store has no upcoming opening slot and is not accepting orders."}
+                {hasScheduledOpening ? (
+                  <>
+                    <span aria-hidden="true" className="inline-block -rotate-45">🌙</span>{" "}
+                    {`Fulfillment starts ${storeHours?.next_opening?.label}. Delivery follows preparation.`}
+                  </>
+                ) : "The store has no upcoming opening slot and is not accepting orders."}
               </span>
             </div>
           )}
