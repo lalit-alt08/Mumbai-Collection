@@ -172,7 +172,7 @@ function Overview() {
   const { summary, salesTrend, lowStockProducts, recentOrders, inventoryAvailable = true } = data;
 
   // Max sales for chart scaling
-  const maxRevenue = Math.max(...salesTrend.map((d) => d.revenue), 1000);
+  const maxRevenue = Math.max(...salesTrend.map((d) => d.revenue), 1);
 
   return (
     <div className="space-y-5 sm:space-y-6">
@@ -263,7 +263,7 @@ function Overview() {
 
           <div className="flex h-36 items-end gap-2 pt-3 sm:h-44 sm:gap-5">
             {salesTrend.map((day) => {
-              const heightPercent = Math.max(8, Math.round((day.revenue / maxRevenue) * 100));
+              const heightPercent = (day.revenue / maxRevenue) * 100;
               return (
                 <div key={day.date} className="flex flex-1 flex-col items-center gap-2 group h-full justify-end">
                   <div className="opacity-0 group-hover:opacity-100 transition text-[11px] font-bold text-gray-700">

@@ -230,7 +230,7 @@ export const getDashboardOverview = async (req, res) => {
         status: effectiveStatus,
         date: formattedUtcDate,
         items_count: o.line_items?.reduce((sum, i) => sum + (i.quantity || 1), 0) || 0,
-        payment_method: o.payment_method_title || "Cash on Delivery",
+        payment_method: o.payment_method_title || (o.payment_method === "cod" ? "Cash on Delivery" : o.payment_method === "razorpay" ? "Online Payment" : "Unspecified"),
       };
     });
 
@@ -238,14 +238,14 @@ export const getDashboardOverview = async (req, res) => {
     const last7DaysMap = new Map();
     for (let i = 6; i >= 0; i--) {
       const d = new Date();
-      d.setDate(d.getDate() - i);
+      d.setUTCDate(d.getUTCDate() - i);
       const dateKey = new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Kolkata",
         year: "numeric",
         month: "2-digit",
         day: "2-digit",
       }).format(d);
-      const dayLabel = d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric" });
+      const dayLabel = d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric" });
       last7DaysMap.set(dateKey, { date: dateKey, label: dayLabel, revenue: 0, orders: 0 });
     }
 
@@ -357,7 +357,8 @@ export const getAdminAnalytics = async (req, res) => {
       }
     }
 
-    // Always query real-time MySQL SQL summary first (even on refresh); fall back to WooCommerce REST loop only if WP custom endpoint is offline
+    const analyticsFence = await serverCache.createFence("admin:analytics:deep");
+    // Use the authoritative reporting endpoint for fresh data.
     let summaryRes = null;
     try {
       summaryRes = await wp.get("/wp-json/mumbai-auth/v1/admin/analytics-summary", {
@@ -377,7 +378,7 @@ export const getAdminAnalytics = async (req, res) => {
       const dailyRevenueMap = new Map();
       for (let i = 6; i >= 0; i--) {
         const d = new Date();
-        d.setDate(d.getDate() - i);
+        d.setUTCDate(d.getUTCDate() - i);
         const dateKey = new Intl.DateTimeFormat("en-CA", {
           timeZone: "Asia/Kolkata",
           year: "numeric",
@@ -463,7 +464,7 @@ export const getAdminAnalytics = async (req, res) => {
       return res.status(503).json({ success: false, message: "Complete analytics is temporarily unavailable. Restore the HPOS reporting endpoint and retry." });
     }
 
-    serverCache.set("admin:analytics:deep", responsePayload, 120000);
+    await serverCache.setFenced("admin:analytics:deep", responsePayload, 120000, analyticsFence);
 
     if (typeof res.set === "function") {
       res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
@@ -515,6 +516,7 @@ export const getAdminAnalyticsReport = async (req, res) => {
       }
     }
 
+    const reportFence = await serverCache.createFence(cacheKey);
     const endExclusive = end + 24 * 60 * 60 * 1000;
     const response = await wp.get("/wp-json/mumbai-auth/v1/admin/analytics-report", {
       headers: { "X-Mumbai-Internal-Key": process.env.MUMBAI_INTERNAL_API_KEY },
@@ -529,7 +531,7 @@ export const getAdminAnalyticsReport = async (req, res) => {
     if (!response.data?.success || !response.data?.data) {
       return res.status(502).json({ success: false, message: "WooCommerce could not generate this report." });
     }
-    serverCache.set(cacheKey, response.data, 60000);
+    await serverCache.setFenced(cacheKey, response.data, 60000, reportFence);
     res.set?.("Cache-Control", "no-store, no-cache, must-revalidate, private");
     return res.json(response.data);
   } catch (error) {

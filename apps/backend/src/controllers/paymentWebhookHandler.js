@@ -100,6 +100,8 @@ export const processRefundWebhookEvent = async ({
           }
           await invalidateOrderDetailCache(wcOrderId);
           serverCache.invalidatePrefix("employee:overview");
+          serverCache.invalidatePrefix("admin:analytics");
+          serverCache.invalidatePrefix("admin:customers");
           publishOrderEvent({ event: "ORDER_STATUS_UPDATED", orderId: wcOrderId, status: "refunded" });
           logger.info(
             { rzpOrderId: refundRzpOrderId, wcOrderId },
@@ -168,6 +170,8 @@ export const processRefundWebhookEvent = async ({
         await invalidateOrderDetailCache(wcOrderId);
         if (heldForReview) {
           serverCache.invalidatePrefix("employee:overview");
+          serverCache.invalidatePrefix("admin:analytics");
+          serverCache.invalidatePrefix("admin:customers");
           publishOrderEvent({ event: "ORDER_STATUS_UPDATED", orderId: wcOrderId, status: "on-hold" });
         }
       }

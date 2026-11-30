@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
-import path from "path";
 import axios from "axios";
 import {
   getAdminStoreHours,
@@ -368,14 +367,7 @@ test("Admin Store Hours Concurrency & Error Sanitization Suite", async (t) => {
   });
 
   await t.test("11. WordPress plugin (mumbai-auth.php) implements GET_LOCK, mandatory integer version, transactions, dual verified persistence, and transient recovery", () => {
-    const candidatePaths = [
-      path.resolve(process.cwd(), "mumbai-auth.php"),
-      path.resolve(process.cwd(), "../../mumbai-auth.php"),
-      path.resolve(process.cwd(), "../mumbai-auth.php"),
-    ];
-    const phpPath = candidatePaths.find((p) => fs.existsSync(p));
-    assert.ok(phpPath, `mumbai-auth.php must exist in one of: ${candidatePaths.join(", ")}`);
-    const phpSource = fs.readFileSync(phpPath, "utf8");
+    const phpSource = fs.readFileSync(new URL("../../wordpress-plugin/mumbai-auth.php", import.meta.url), "utf8");
 
     // Verify GET_LOCK in mumbai_save_store_hours
     assert.match(

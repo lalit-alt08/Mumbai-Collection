@@ -7114,6 +7114,12 @@ function mumbai_upgrade_customer_metrics_table() {
     if (!get_option('mumbai_customer_metrics_backfill_complete') && !wp_next_scheduled('mumbai_customer_metrics_backfill_batch')) {
         wp_schedule_single_event(time() + 10, 'mumbai_customer_metrics_backfill_batch');
     }
+    // Rebuild existing search records with the same address used by the directory.
+    if ((int) get_option('mumbai_customer_search_address_version', 0) < 1) {
+        delete_option('mumbai_customer_search_backfill_complete');
+        delete_option('mumbai_customer_search_backfill_last_user_id');
+        update_option('mumbai_customer_search_address_version', 1, false);
+    }
     if (!get_option('mumbai_customer_search_backfill_complete') && !wp_next_scheduled('mumbai_customer_search_backfill_batch')) {
         wp_schedule_single_event(time() + 10, 'mumbai_customer_search_backfill_batch');
     }
@@ -7151,6 +7157,35 @@ function mumbai_get_customer_location_key($city, $postcode, $address) {
     return 'unassigned';
 }
 
+function mumbai_get_customer_directory_address($user_id) {
+    $saved_addresses = get_user_meta($user_id, '_mumbai_saved_addresses', true);
+    $saved_address = null;
+    if (is_array($saved_addresses)) {
+        foreach ($saved_addresses as $candidate) {
+            if (!is_array($candidate) || trim((string) ($candidate['address_line1'] ?? '')) === '') continue;
+            if ($saved_address === null) $saved_address = $candidate;
+            if (strtolower((string) ($candidate['type'] ?? '')) === 'home') {
+                $saved_address = $candidate;
+                break;
+            }
+        }
+    }
+    if ($saved_address !== null) {
+        $addr1 = trim((string) ($saved_address['address_line1'] ?? ''));
+        $addr2 = trim((string) ($saved_address['address_line2'] ?? ''));
+        $city = trim((string) ($saved_address['city'] ?? ''));
+        $state = trim((string) ($saved_address['state'] ?? ''));
+        $postcode = trim((string) ($saved_address['pincode'] ?? ''));
+    } else {
+        $addr1 = (string) get_user_meta($user_id, 'billing_address_1', true);
+        $addr2 = (string) get_user_meta($user_id, 'billing_address_2', true);
+        $city = trim((string) get_user_meta($user_id, 'billing_city', true));
+        $state = trim((string) get_user_meta($user_id, 'billing_state', true));
+        $postcode = (string) get_user_meta($user_id, 'billing_postcode', true);
+    }
+    return [$addr1, $addr2, $city, $state, $postcode];
+}
+
 /** Keep searchable, indexed records per customer instead of scanning many usermeta rows. */
 function mumbai_sync_customer_search_index($user_id) {
     global $wpdb;
@@ -7183,16 +7218,9 @@ function mumbai_sync_customer_search_index($user_id) {
     $last = (string) get_user_meta($user_id, 'last_name', true);
     $all_phones = mumbai_get_user_all_contact_phones($user_id);
     $phone = !empty($all_phones) ? $all_phones[0] : mumbai_get_user_contact_phone($user_id);
-    $city = (string) get_user_meta($user_id, 'billing_city', true);
-    $state = (string) get_user_meta($user_id, 'billing_state', true);
-    $postcode = (string) get_user_meta($user_id, 'billing_postcode', true);
-    $address = implode(' ', array_filter([
-        get_user_meta($user_id, 'billing_address_1', true),
-        get_user_meta($user_id, 'billing_address_2', true),
-        $city,
-        $state,
-        $postcode,
-    ]));
+    $address_parts = mumbai_get_customer_directory_address($user_id);
+    [, , $city, , $postcode] = $address_parts;
+    $address = implode(' ', array_filter($address_parts));
     $display_name = trim($first . ' ' . $last) ?: (string) $user->display_name;
     $phone_digits = preg_replace('/\D/', '', $phone);
     $search_text = strtolower(implode(' ', array_filter([
@@ -8319,42 +8347,15 @@ function mumbai_admin_get_customers(WP_REST_Request $request) {
         }
     }
 
-    // Location facet filter
-    $location_keywords_map = [
-        'vasai-east'       => ['vasai east', 'vasai (e)', 'vasai-east', 'evershine', 'navghar', '401202', '401208'],
-        'vasai-west'       => ['vasai west', 'vasai (w)', 'vasai-west', 'chulna', 'babola', 'ambadi', '401201'],
-        'nallasopara-east' => ['nallasopara east', 'nalasopara east', 'nallasopara (e)', 'nalasopara (e)', 'achole', 'moregaon', '401209'],
-        'nalasopara-east'  => ['nallasopara east', 'nalasopara east', 'nallasopara (e)', 'nalasopara (e)', 'achole', 'moregaon', '401209'],
-        'nallasopara-west' => ['nallasopara west', 'nalasopara west', 'nallasopara (w)', 'nalasopara (w)', 'sopara west', 'patankar', '401203'],
-        'nalasopara-west'  => ['nallasopara west', 'nalasopara west', 'nallasopara (w)', 'nalasopara (w)', 'sopara west', 'patankar', '401203'],
-    ];
-
-    $loc_key = strtolower(trim($location));
-    if (!empty($loc_key) && $loc_key !== 'all' && isset($location_keywords_map[$loc_key])) {
-        if ($search_index_ready) {
-            $canonical_location = str_replace('nallasopara', 'nalasopara', $loc_key);
-            $where_clauses[] = $wpdb->prepare(
-                "u.ID IN (SELECT customer_id FROM {$table_customer_search} WHERE location_key = %s)",
-                $canonical_location
-            );
-        } else {
-            $keywords = $location_keywords_map[$loc_key];
-            $loc_clauses = [];
-            $loc_params  = [];
-            foreach ($keywords as $kw) {
-                $loc_clauses[] = "loc_m.meta_value LIKE %s";
-                $loc_params[]  = '%' . $wpdb->esc_like($kw) . '%';
-            }
-            $loc_inner = implode(' OR ', $loc_clauses);
-            $where_clauses[] = $wpdb->prepare(
-                "u.ID IN (
-                    SELECT DISTINCT loc_m.user_id FROM {$table_usermeta} loc_m
-                    WHERE loc_m.meta_key IN ('billing_city', 'billing_address_1', 'billing_address_2', 'billing_postcode', 'billing_state')
-                      AND ({$loc_inner})
-                )",
-                ...$loc_params
-            );
+    $loc_key = str_replace('nallasopara', 'nalasopara', strtolower(trim($location)));
+    if (in_array($loc_key, ['vasai-east', 'vasai-west', 'nalasopara-east', 'nalasopara-west'], true)) {
+        if (!$search_index_ready) {
+            return new WP_Error('customer_location_index_pending', 'Customer locations are being indexed. Please try again shortly.', ['status' => 503]);
         }
+        $where_clauses[] = $wpdb->prepare(
+            "u.ID IN (SELECT customer_id FROM {$table_customer_search} WHERE location_key = %s)",
+            $loc_key
+        );
     }
 
     $invalid_statuses_sql = "('wc-pending', 'wc-cancelled', 'wc-failed', 'wc-refunded', 'wc-trash', 'wc-on-hold', 'wc-checkout-draft', 'pending', 'cancelled', 'failed', 'refunded', 'trash', 'on-hold', 'checkout-draft')";
@@ -8491,31 +8492,7 @@ function mumbai_admin_get_customers(WP_REST_Request $request) {
 
         $phone = mumbai_get_user_contact_phone($user_id);
 
-        $saved_addresses = get_user_meta($user_id, '_mumbai_saved_addresses', true);
-        $saved_address = null;
-        if (is_array($saved_addresses)) {
-            foreach ($saved_addresses as $candidate) {
-                if (!is_array($candidate)) continue;
-                if ($saved_address === null) $saved_address = $candidate;
-                if (strtolower((string) ($candidate['type'] ?? '')) === 'home') {
-                    $saved_address = $candidate;
-                    break;
-                }
-            }
-        }
-        if ($saved_address !== null) {
-            $addr1 = trim((string) ($saved_address['address_line1'] ?? ''));
-            $addr2 = trim((string) ($saved_address['address_line2'] ?? ''));
-            $city = trim((string) ($saved_address['city'] ?? ''));
-            $state = trim((string) ($saved_address['state'] ?? ''));
-            $postcode = trim((string) ($saved_address['pincode'] ?? ''));
-        } else {
-            $addr1 = (string) get_user_meta($user_id, 'billing_address_1', true);
-            $addr2 = (string) get_user_meta($user_id, 'billing_address_2', true);
-            $city = trim((string) get_user_meta($user_id, 'billing_city', true));
-            $state = trim((string) get_user_meta($user_id, 'billing_state', true));
-            $postcode = (string) get_user_meta($user_id, 'billing_postcode', true);
-        }
+        [$addr1, $addr2, $city, $state, $postcode] = mumbai_get_customer_directory_address($user_id);
 
         $state_postcode = implode(' - ', array_filter([$state, $postcode]));
         $address_parts = array_filter([$addr1, $addr2, $city, $state_postcode]);
@@ -10560,7 +10537,7 @@ function mumbai_admin_get_customer_orders(WP_REST_Request $request) {
     $total = (int) $total_raw;
 
     $order_rows = $wpdb->get_results($wpdb->prepare(
-        "SELECT id, date_created_gmt, total_amount, status, payment_method_title
+        "SELECT id, date_created_gmt, total_amount, status, payment_method, payment_method_title
          FROM {$table_orders}
          WHERE {$where}
          ORDER BY date_created_gmt DESC, id DESC
@@ -10583,7 +10560,11 @@ function mumbai_admin_get_customer_orders(WP_REST_Request $request) {
             'date'           => $row['date_created_gmt'] ? gmdate('c', strtotime($row['date_created_gmt'] . ' UTC')) : null,
             'total'          => (float) $row['total_amount'],
             'status'         => str_replace('wc-', '', (string) $row['status']),
-            'payment_method' => $row['payment_method_title'] ?: 'Cash on Delivery',
+            'payment_method' => $row['payment_method_title'] ?: match ($row['payment_method']) {
+                'cod' => 'Cash on Delivery',
+                'razorpay' => 'Online Payment',
+                default => 'Unspecified',
+            },
             'items'          => [],
         ];
     }

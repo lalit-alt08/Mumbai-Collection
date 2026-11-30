@@ -167,24 +167,24 @@ function Analytics() {
       from = to;
     } else if (preset === "yesterday") {
       const yesterdayDate = new Date(`${to}T12:00:00+05:30`);
-      yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+      yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
       from = getISTDate(yesterdayDate);
       finalTo = from;
     } else if (preset === "last7") {
       const fromDate = new Date(`${to}T12:00:00+05:30`);
-      fromDate.setDate(fromDate.getDate() - 6);
+      fromDate.setUTCDate(fromDate.getUTCDate() - 6);
       from = getISTDate(fromDate);
     } else if (preset === "last30") {
       const fromDate = new Date(`${to}T12:00:00+05:30`);
-      fromDate.setDate(fromDate.getDate() - 29);
+      fromDate.setUTCDate(fromDate.getUTCDate() - 29);
       from = getISTDate(fromDate);
     } else if (preset === "month") {
       const fromDate = new Date(`${to}T12:00:00+05:30`);
-      fromDate.setDate(1);
+      fromDate.setUTCDate(1);
       from = getISTDate(fromDate);
     } else if (preset === "year") {
       const fromDate = new Date(`${to}T12:00:00+05:30`);
-      fromDate.setMonth(0, 1);
+      fromDate.setUTCMonth(0, 1);
       from = getISTDate(fromDate);
     }
 

@@ -54,7 +54,7 @@ test("Admin filtered reports", async (t) => {
   });
 
   await t.test("report SQL keeps the order summary independent of the product filter", () => {
-    const php = readFileSync(new URL("../../../mumbai-auth.php", import.meta.url), "utf8");
+    const php = readFileSync(new URL("../../wordpress-plugin/mumbai-auth.php", import.meta.url), "utf8");
     const report = php.slice(php.indexOf("function mumbai_admin_get_analytics_report("));
     const summary = report.slice(0, report.indexOf("$summary ="));
     const productQuery = report.slice(report.indexOf("$table_items ="), report.indexOf("'daily'"));

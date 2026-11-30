@@ -94,7 +94,9 @@ export const getAdminCustomers = async (req, res) => {
     const statusCode = error.response?.status || 500;
     res.status(statusCode).json({
       success: false,
-      message: "Unable to load the customer directory. Please try again.",
+      message: error.response?.data?.code === "customer_location_index_pending"
+        ? "Customer locations are being indexed. Please try again shortly."
+        : "Unable to load the customer directory. Please try again.",
       customers: [],
       total: 0,
       totalPages: 1,
@@ -175,7 +177,7 @@ const formatCustomerOrder = (o) => ({
   date: normalizeCustomerOrderDate(o.date_created_gmt, o.date_created),
   total: Number(o.total) || 0,
   status: String(o.status || "").replace(/^wc-/, ""),
-  payment_method: o.payment_method_title || "Cash on Delivery",
+  payment_method: o.payment_method_title || (o.payment_method === "cod" ? "Cash on Delivery" : o.payment_method === "razorpay" ? "Online Payment" : "Unspecified"),
   items: (o.line_items || []).map((item) => ({
     product_id: item.product_id,
     name: item.name,

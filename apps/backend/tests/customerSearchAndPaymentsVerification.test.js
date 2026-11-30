@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 describe("Customer Search & Read-Only Payments Verification", () => {
-  const phpPath = path.resolve(__dirname, "../../../mumbai-auth.php");
+  const phpPath = path.resolve(__dirname, "../../wordpress-plugin/mumbai-auth.php");
   const phpContent = fs.readFileSync(phpPath, "utf8");
 
   test("WordPress Plugin: Customer search has exact email matching and order billing email branch", () => {
