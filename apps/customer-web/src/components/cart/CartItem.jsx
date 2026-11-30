@@ -59,7 +59,7 @@ function CartItem({ item, updatingKey, onDecrease, onIncrease, onResolveStock })
       {/* Product Details */}
       <div className="flex min-h-[72px] min-w-0 flex-1 flex-col justify-between gap-1 py-0.5">
         <div>
-          <h2 className="line-clamp-2 text-[14px] font-bold leading-snug text-[#1E293B]">
+          <h2 className="wrap-anywhere text-[14px] font-bold leading-snug text-[#1E293B]">
             {cleanProductTitle(item.name)}
           </h2>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">

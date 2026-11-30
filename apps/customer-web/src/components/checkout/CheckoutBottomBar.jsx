@@ -175,7 +175,7 @@ export function CheckoutBottomBar({
             </div>
           )}
           {/* Row 2: Two Separate Pills (Price Pill + Place Order Pill) */}
-          <div className="flex items-center gap-2.5 sm:gap-3 w-full">
+          <div className="flex w-full flex-col gap-2.5 min-[380px]:flex-row min-[380px]:items-center sm:gap-3">
             {/* Pill 1: Price Pill */}
             <div className="flex flex-col items-center justify-center h-[50px] sm:h-[52px] min-w-[125px] sm:min-w-[140px] px-5 sm:px-6 rounded-full bg-[#FFFFFF] border border-[#E2E8F0]/80 shadow-[0_1px_3px_rgba(0,0,0,0.2)] select-none shrink-0 gap-0.5">
               <span className="text-[9px] sm:text-[9.5px] font-extrabold uppercase tracking-[0.14em] text-[#64748B] leading-none">
@@ -194,7 +194,7 @@ export function CheckoutBottomBar({
               type="button"
               onClick={onPrimaryAction}
               disabled={isDisabled}
-              className={`store-primary-action group flex-1 flex items-center justify-center gap-2 h-[50px] sm:h-[52px] px-4 sm:px-5 rounded-full font-black text-[13.5px] sm:text-[14.5px] transition-all shadow-[0_6px_20px_rgba(66, 214, 232,0.28)] active:scale-[0.98] ${
+              className={`store-primary-action group flex min-h-[50px] min-w-0 items-center justify-center gap-2 rounded-full px-4 py-2 text-center text-[13.5px] font-black transition-all shadow-[0_6px_20px_rgba(66, 214, 232,0.28)] active:scale-[0.98] min-[380px]:flex-1 sm:min-h-[52px] sm:px-5 sm:text-[14.5px] ${
                 loading
                   ? "store-payment-loading cursor-wait"
                   : isDisabled
@@ -225,7 +225,7 @@ export function CheckoutBottomBar({
                     <rect x="11" y="1.5" width="2" height="5" rx="1" fill="currentColor" opacity="0.17" transform="rotate(300 12 12)" />
                     <rect x="11" y="1.5" width="2" height="5" rx="1" fill="currentColor" opacity="0.1" transform="rotate(330 12 12)" />
                   </svg>
-                  <span className="truncate">
+                  <span>
                     {paymentStep === "preparing"
                       ? "Preparing..."
                       : paymentStep === "opening_gateway"
@@ -247,7 +247,7 @@ export function CheckoutBottomBar({
                 <span>{checkingPendingStatus ? "Checking payment…" : "Check payment status"}</span>
               ) : checkoutAction === "payment_retry" ? (
                 <>
-                  <span className="truncate">{cancellingPending ? "Starting checkout…" : "Try Paying Again"}</span>
+                  <span>{cancellingPending ? "Starting checkout…" : "Try Paying Again"}</span>
                   <ChevronRight size={17} strokeWidth={2.8} className="shrink-0" />
                 </>
               ) : checkoutAction === "retry_addresses" ? (
@@ -258,22 +258,22 @@ export function CheckoutBottomBar({
                 <span>Keep shopping</span>
               ) : checkoutAction === "confirm_quote" ? (
                 <>
-                  <span className="truncate">Confirm ₹{Number(finalTotal).toLocaleString("en-IN")} & Place Order</span>
+                  <span>Confirm ₹{Number(finalTotal).toLocaleString("en-IN")} & Place Order</span>
                   <ChevronRight size={17} strokeWidth={2.8} className="shrink-0" />
                 </>
               ) : checkoutAction === "signin" ? (
                 <>
-                  <span className="truncate">Sign in to continue</span>
+                  <span>Sign in to continue</span>
                   <ChevronRight size={17} strokeWidth={2.8} className="shrink-0" />
                 </>
               ) : addresses.length === 0 ? (
                 <>
-                  <span className="truncate">Add Address</span>
+                  <span>Add Address</span>
                   <ChevronRight size={17} strokeWidth={2.8} className="shrink-0" />
                 </>
               ) : (
                 <>
-                  <span className="truncate">Place Order</span>
+                  <span>Place Order</span>
                   <ChevronRight size={17} strokeWidth={2.8} className="shrink-0" />
                 </>
               )}

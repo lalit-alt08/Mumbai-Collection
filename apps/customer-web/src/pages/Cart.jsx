@@ -837,7 +837,7 @@ function Cart() {
       ) / 100;
 
   return (
-    <div className={`mx-auto w-full max-w-[700px] ${isCartEmpty ? "pb-6" : "pb-56"} lg:pb-20 pt-4 sm:pt-5 md:pt-6`}>
+    <div className={`mx-auto w-full max-w-[700px] ${isCartEmpty ? "pb-6" : "pb-72 min-[380px]:pb-56"} lg:pb-20 pt-4 sm:pt-5 md:pt-6`}>
       {/* TOP BAR / NAVIGATION (Pill Design) */}
       <div className="mb-4 flex items-center justify-between gap-2.5 sm:gap-3 md:mb-6">
         {/* Left: Circular Back Button */}
@@ -1061,7 +1061,7 @@ function Cart() {
 
           {/* Out of Stock Notice Banner */}
           {hasOutOfStockItems && (
-            <div className="cart-stock-alert rounded-[22px] p-4 shadow-sm flex items-center justify-between gap-3 animate-in fade-in duration-200">
+            <div className="cart-stock-alert rounded-[22px] p-4 shadow-sm flex flex-col items-start gap-3 animate-in fade-in duration-200 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="cart-stock-alert-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
                   <AlertTriangle size={20} />
