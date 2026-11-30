@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { updateCartItem, removeCartItem, addToCart, getStoreProductById, getStoreHours, isCartWriteInFlight } from "../services/storeApi";
 import { getProductsByIds, getLiveProductStockByIds } from "../services/productService";
@@ -554,7 +555,7 @@ function Cart() {
       // Remove the items query from the URL cleanly without reloading
       navigate("/cart", { replace: true });
     } catch (err) {
-      setSharedError(err.message || "Some items could not be added. Please try again.");
+      setSharedError(getFriendlyErrorMessage(err, "Could not confirm which items were added. Please check your cart before retrying."));
       throw err;
     }
   };
@@ -576,7 +577,7 @@ function Cart() {
       }
     } catch (err) {
       await refreshCart().catch(() => {});
-      showActionError(err.response?.data?.message || err.message || "Could not update item quantity.");
+      showActionError(getFriendlyErrorMessage(err, "Could not confirm your cart update. Please check your cart before retrying."));
     } finally {
       setUpdatingKey(null);
     }
@@ -594,7 +595,7 @@ function Cart() {
       }
     } catch (err) {
       await refreshCart().catch(() => {});
-      showActionError(err.response?.data?.message || err.message || "Could not increase item quantity.");
+      showActionError(getFriendlyErrorMessage(err, "Could not confirm your cart update. Please check your cart before retrying."));
     } finally {
       setUpdatingKey(null);
     }
@@ -612,7 +613,7 @@ function Cart() {
       else await refreshCart();
     } catch (err) {
       await refreshCart().catch(() => {});
-      showActionError(err.response?.data?.message || err.message || "Could not adjust stock.");
+      showActionError(getFriendlyErrorMessage(err, "Could not confirm your cart update. Please check your cart before retrying."));
     } finally {
       setUpdatingKey(null);
     }

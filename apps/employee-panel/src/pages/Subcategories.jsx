@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState, useRef, useEffect, useMemo } from "react";
 import {
   FolderTree,
@@ -134,7 +135,7 @@ function Subcategories() {
       }
     } catch (err) {
       if (requestId === categoryListRequestIdRef.current) {
-        setError(err.response?.data?.message || err.message || "Failed to load categories.");
+        setError(getFriendlyErrorMessage(err, "Unable to load categories right now. Please try again."));
       }
     } finally {
       if (requestId === categoryListRequestIdRef.current) setLoading(false);
@@ -336,7 +337,7 @@ function Subcategories() {
         mediaId: null,
         uploaded: false,
         uploading: false,
-        error: err.response?.data?.message || err.message || "Upload failed.",
+        error: getFriendlyErrorMessage(err, "Unable to confirm the image upload. Check the media library before retrying."),
       });
       showToast("Failed to upload image.", "error");
     } finally {
@@ -399,7 +400,7 @@ function Subcategories() {
         setFormError(res.message || "Failed to create subcategory.");
       }
     } catch (err) {
-      setFormError(err.response?.data?.message || err.message || "Failed to create subcategory.");
+      setFormError(getFriendlyErrorMessage(err, "Could not confirm the subcategory was created. Check the subcategory list before trying again."));
     } finally {
       setSubmitting(false);
     }
@@ -552,7 +553,7 @@ function Subcategories() {
         setUpdateError(res.message || "Failed to update subcategory.");
       }
     } catch (err) {
-      setUpdateError(err.response?.data?.message || err.message || "Failed to update subcategory.");
+      setUpdateError(getFriendlyErrorMessage(err, "Could not confirm the subcategory update. Check the subcategory list before trying again."));
     } finally {
       setUpdating(false);
       setUpdateStatusText("");

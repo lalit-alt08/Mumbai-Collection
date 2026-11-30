@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useEmployeeAuth } from "../context/EmployeeAuthContext.jsx";
@@ -146,7 +147,7 @@ function AddProduct() {
       }
     } catch (err) {
       if (requestId !== categoryRequestIdRef.current) return;
-      setCategoriesError(err.response?.data?.message || err.message || "Categories could not be loaded. Retry to continue.");
+      setCategoriesError(getFriendlyErrorMessage(err, "Unable to load categories. Retry to continue."));
       if (initializeFromUrl) {
         setFormData((previous) => ({ ...previous, category_id: "" }));
         setSubcategoryId("");
@@ -532,7 +533,7 @@ function AddProduct() {
       await resolveProductOperation(pending);
     } catch (err) {
       setError(
-        err.response?.data?.message || err.message || "Failed to create product. Please try again."
+        getFriendlyErrorMessage(err, "Could not confirm the product was created. Check the product list before trying again.")
       );
     } finally {
       isSubmittingRef.current = false;

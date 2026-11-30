@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState, useEffect, useRef } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import {
@@ -236,7 +237,7 @@ function Dashboard() {
       await fetchOverview(true);
     } catch (err) {
       showToast(
-        err.response?.data?.message || err.message || "Failed to update order status.",
+        getFriendlyErrorMessage(err, "Could not confirm the status update. Refresh the order and check its current status before retrying."),
         "error"
       );
     } finally {

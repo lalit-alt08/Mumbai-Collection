@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../../utils/errorMessage.js";
 import { loadRazorpayScript } from "../../utils/razorpayLoader.js";
 import { unlockSuccessSound } from "../../utils/successSound.js";
 import { canPollPaymentStatus } from "../../utils/paymentStatus.js";
@@ -86,7 +87,7 @@ export function createRazorpayHandler({
         setPaymentStep("");
         return;
       }
-      throw new Error("Invalid payment order response from server.");
+      throw new Error("Could not confirm checkout. If you attempted payment, check Orders before paying again.");
     }
 
     const requestOrderId = orderRes.razorpay_order_id;
@@ -250,7 +251,7 @@ export function createRazorpayHandler({
                 return;
               }
               setIsPersistentPending(true);
-              setError(cancelErr?.response?.data?.message || "Payment status is still being checked. Please do not pay again.");
+              setError(getFriendlyErrorMessage(cancelErr, "Payment status is still being checked. Please do not pay again."));
               return;
             }
           }

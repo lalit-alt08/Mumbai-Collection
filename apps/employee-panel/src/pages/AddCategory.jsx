@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useOutletContext } from "react-router-dom";
 import {
@@ -147,7 +148,7 @@ function AddCategory() {
       setCategoriesList(list);
     } catch (err) {
       if (!isMountedRef.current) return;
-      setListError(err.response?.data?.message || err.message || "Failed to load store categories.");
+      setListError(getFriendlyErrorMessage(err, "Unable to load store categories right now. Please try again."));
     } finally {
       if (isMountedRef.current) {
         setLoadingList(false);
@@ -454,6 +455,7 @@ function AddCategory() {
         showToast("Failed to upload image.", "error");
       }
     } catch (err) {
+      const message = getFriendlyErrorMessage(err, "Unable to confirm the image upload. Check the media library before retrying.");
       setImage({
         file: fileToUpload,
         preview,
@@ -461,9 +463,9 @@ function AddCategory() {
         mediaId: null,
         uploaded: false,
         uploading: false,
-        error: err.response?.data?.message || err.message || "Upload failed.",
+        error: message,
       });
-      showToast(err.response?.data?.message || "Failed to upload image.", "error");
+      showToast(message, "error");
     } finally {
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
@@ -542,7 +544,7 @@ function AddCategory() {
       }
     } catch (err) {
       setError(
-        err.response?.data?.message || err.message || "Failed to create category. Please try again."
+        getFriendlyErrorMessage(err, "Could not confirm the category was created. Check the category list before trying again.")
       );
     } finally {
       isSubmittingRef.current = false;
@@ -731,7 +733,7 @@ function AddCategory() {
       }
     } catch (err) {
       setUpdateError(
-        err.response?.data?.message || err.message || "Failed to update category. Please try again."
+        getFriendlyErrorMessage(err, "Could not confirm the category update. Check the category list before trying again.")
       );
     } finally {
       isUpdatingRef.current = false;

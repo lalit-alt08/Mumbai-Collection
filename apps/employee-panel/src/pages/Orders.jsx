@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useSearchParams, useOutletContext } from "react-router-dom";
 import {
@@ -844,7 +845,7 @@ function Orders() {
         );
       }
       showToast(
-        "Failed to update status: " + (err.response?.data?.message || err.message),
+        getFriendlyErrorMessage(err, "Could not confirm the status update. Refresh the order and check its current status before retrying."),
         "error"
       );
     } finally {
@@ -932,7 +933,7 @@ function Orders() {
         : prev);
       showToast(result?.message || "Refund email sent.");
     } catch (err) {
-      showToast(err.response?.data?.message || err.message || "Could not send refund email.", "error");
+      showToast(getFriendlyErrorMessage(err, "Could not confirm the refund email was sent. Check the order before trying again."), "error");
     } finally {
       setUpdatingIds((prev) => {
         const next = new Set(prev);

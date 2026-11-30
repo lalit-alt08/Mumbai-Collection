@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useEffect, useState, useRef, useMemo } from "react";
 import { useSearchParams, useOutletContext } from "react-router-dom";
 import { useVisibleRevalidation } from "../hooks/useVisibleRevalidation.js";
@@ -304,7 +305,7 @@ function Products() {
         }
       })
       .catch((err) => {
-        if (isMounted) setCategoriesError(err.response?.data?.message || err.message || "Categories could not be loaded.");
+        if (isMounted) setCategoriesError(getFriendlyErrorMessage(err, "Unable to load categories right now. Please try again."));
       })
       .finally(() => {
         if (isMounted) setCategoriesLoading(false);
@@ -410,7 +411,7 @@ function Products() {
         return;
       }
       if (!silent) {
-        setError(err.response?.data?.message || err.message || "Failed to load catalog products.");
+        setError(getFriendlyErrorMessage(err, "Unable to load products right now. Please try again."));
       }
     } finally {
       if (abortControllerRef.current === controller) {
@@ -550,7 +551,7 @@ function Products() {
         }
       } else {
         showToast(
-          errData?.message || err.message || "Failed to update product.",
+          getFriendlyErrorMessage(err, "Could not confirm the product update. Refresh the product list to check."),
           "error"
         );
       }
@@ -575,7 +576,7 @@ function Products() {
       }
     } catch (err) {
       showToast(
-        err.response?.data?.message || err.message || "Failed to delete product.",
+        getFriendlyErrorMessage(err, "Could not confirm the product was deleted. Refresh the product list to check."),
         "error"
       );
     } finally {

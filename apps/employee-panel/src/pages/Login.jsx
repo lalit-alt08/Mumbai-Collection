@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -58,19 +59,16 @@ function Login() {
       navigate(returnTo, { replace: true });
     } catch (err) {
       if (err.response?.status === 401) {
-        setError(err.response.data?.message || "Invalid email or password.");
+        setError(getFriendlyErrorMessage(err, "Invalid email or password."));
       } else if (err.response?.status === 403 || err.message?.includes("employee access permissions")) {
         setError("This account does not have employee access permissions.");
       } else if (err.response?.status === 429) {
         setError(
-          err.response.data?.message ||
-            "Too many login attempts. Please try again in a few minutes."
+          getFriendlyErrorMessage(err, "Too many login attempts. Please try again in a few minutes.")
         );
       } else {
         setError(
-          err.response?.data?.message ||
-            err.message ||
-            "Unable to sign in. Please check your connection and credentials."
+          getFriendlyErrorMessage(err, "Unable to sign in right now. Please try again.")
         );
       }
     } finally {

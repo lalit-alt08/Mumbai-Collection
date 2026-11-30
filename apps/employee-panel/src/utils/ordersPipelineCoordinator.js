@@ -6,6 +6,8 @@
  * Employee Panel Orders & Dispatch view.
  */
 
+import { getFriendlyErrorMessage } from "./errorMessage.js";
+
 export const buildOrdersQueryKey = (params = {}) =>
   JSON.stringify({
     activeTab: params.activeTab ?? "active",
@@ -181,7 +183,7 @@ export class OrdersPipelineCoordinator {
         // Explicitly handle failure responses (e.g. { success: false, message: ... })
         if (!isBg) {
           if (requestId !== this.foregroundRequestId) return { status: "superseded" };
-          const errorMsg = res?.message || "Failed to load orders from server.";
+          const errorMsg = getFriendlyErrorMessage(res, "Unable to load orders right now. Please try again.");
           this.onError(errorMsg);
           return { status: "error", message: errorMsg };
         }
@@ -202,7 +204,7 @@ export class OrdersPipelineCoordinator {
       }
       if (!isBg) {
         if (requestId !== this.foregroundRequestId) return { status: "superseded" };
-        const errorMsg = err.response?.data?.message || err.message || "Failed to load orders from server.";
+        const errorMsg = getFriendlyErrorMessage(err, "Unable to load orders right now. Please try again.");
         this.onError(errorMsg);
         return { status: "error", message: errorMsg, error: err };
       }

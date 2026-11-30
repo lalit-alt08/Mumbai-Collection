@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState, useRef, useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
 import {
@@ -128,7 +129,7 @@ function Banners() {
       }
     } catch (err) {
       setBannerVersion(null);
-      setError(err.response?.data?.message || err.message || "Failed to load homepage banners.");
+      setError(getFriendlyErrorMessage(err, "Unable to load homepage banners right now. Please try again."));
     } finally {
       setLoading(false);
     }
@@ -223,7 +224,7 @@ function Banners() {
       const isConflict = err.response?.status === 409 || err.response?.data?.code === "BANNER_CONFLICT";
       const msg = isConflict
         ? (err.response?.data?.message || "Another staff member updated the banners. Reloading latest banners...")
-        : (err.response?.data?.message || err.message || "Failed to update banners.");
+        : getFriendlyErrorMessage(err, "Could not confirm the banner update. Refresh the banner list to check.");
       setError(msg);
       showToast(msg, isConflict ? "error" : "error");
       await fetchBannerList(); // Reload the authoritative state before retrying.
@@ -283,7 +284,7 @@ function Banners() {
       const isConflict = err.response?.status === 409 || err.response?.data?.code === "BANNER_CONFLICT";
       const msg = isConflict
         ? (err.response?.data?.message || "Another staff member updated the banners. Reloading latest banners...")
-        : (err.response?.data?.message || err.message || "Failed to update mobile thin banner.");
+        : getFriendlyErrorMessage(err, "Could not confirm the mobile thin banner update. Refresh the banner list to check.");
       if (confirmedThinBannerRef.current) {
         thinBannerRef.current = confirmedThinBannerRef.current;
         setThinBanner(confirmedThinBannerRef.current);
@@ -399,7 +400,7 @@ function Banners() {
       setThinBanner(updated);
       await persistThinBanner(updated, "Mobile thin banner image updated live!", { lockHeld: true });
     } catch (err) {
-      showToast(err.message || "Failed to upload image.", "error");
+      showToast(getFriendlyErrorMessage(err, "Unable to confirm the image upload. Check the media library before retrying."), "error");
     } finally {
       setUploadingSlots((prev) => {
         const next = { ...prev };
@@ -489,7 +490,7 @@ function Banners() {
         { lockHeld: true }
       );
     } catch (err) {
-      showToast(err.response?.data?.message || err.message || "Failed to upload video.", "error");
+      showToast(getFriendlyErrorMessage(err, "Unable to confirm the video upload. Check the media library before retrying."), "error");
       // Current published banner is kept untouched
     } finally {
       setUploadingSlots((prev) => {
@@ -664,7 +665,7 @@ function Banners() {
       );
       if (saved) setPendingHeroUpload(null);
     } catch (err) {
-      showToast(err.response?.data?.message || err.message || "Failed to upload banner video.", "error");
+      showToast(getFriendlyErrorMessage(err, "Unable to confirm the banner video upload. Check the media library before retrying."), "error");
     } finally {
       heroUploadRef.current = false;
       setUploadingSlots((prev) => {
@@ -897,7 +898,7 @@ function Banners() {
         showToast("Upload failed. Please try again.", "error");
       }
     } catch (err) {
-      showToast(err.response?.data?.message || err.message || "Failed to upload image.", "error");
+      showToast(getFriendlyErrorMessage(err, "Unable to confirm the image upload. Check the media library before retrying."), "error");
     } finally {
       setUploadingSlots((prev) => {
         const next = { ...prev };

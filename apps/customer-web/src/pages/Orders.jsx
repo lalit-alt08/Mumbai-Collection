@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useEffect, useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -208,12 +209,14 @@ function Orders() {
         setPendingFeedback(res?.message || "Checkout attempt ended and reserved items released.");
         fetchOrders(1, false);
       } else if (res?.code === "PAYMENT_ALREADY_CAPTURED" || res?.code === "PAYMENT_PROCESSING") {
-        setPendingFeedback(res.message || "A payment is processing. Please check status before paying again.");
+        setPendingFeedback(getFriendlyErrorMessage(res, "A payment is processing. Please check status before paying again."));
       } else {
-        setPendingFeedback(res?.message || "Unable to end checkout attempt. Please try checking status.");
+        setPendingFeedback(getFriendlyErrorMessage(res, "Could not confirm cancellation. Check payment status before trying again."));
       }
     } catch (err) {
-      if (paymentIdentityRef.current === identity) setPendingFeedback(err.response?.data?.message || err.message || "Failed to end checkout attempt.");
+      if (paymentIdentityRef.current === identity) {
+        setPendingFeedback(getFriendlyErrorMessage(err, "Could not confirm cancellation. Check payment status before trying again."));
+      }
     } finally {
       if (paymentIdentityRef.current === identity) setCancellingPending(false);
     }

@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../../utils/errorMessage.js";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { checkPaymentStatus, cancelPaymentOrder } from "../../services/paymentService.js";
 import { canPollPaymentStatus, describePaymentStatus } from "../../utils/paymentStatus.js";
@@ -273,18 +274,18 @@ export function usePendingPayment({
         res?.code === "PAYMENT_ALREADY_CAPTURED" ||
         res?.code === "PAYMENT_PROCESSING"
       ) {
-        const busyMsg = res.message || "A payment is processing. Please check status before paying again.";
+        const busyMsg = getFriendlyErrorMessage(res, "A payment is processing. Please check status before paying again.");
         setError(busyMsg);
         setPendingStatusFeedback(busyMsg);
         setIsPersistentPending(true);
       } else {
-        const failMsg = res?.message || "Unable to confirm cancellation. Please retry.";
+        const failMsg = getFriendlyErrorMessage(res, "Could not confirm cancellation. Check payment status before trying again.");
         setError(failMsg);
         setPendingStatusFeedback(failMsg);
       }
     } catch (err) {
       if (!isCurrentAttempt()) return;
-      const errMsg = err.response?.data?.message || err.message || "Failed to cancel checkout session. Please retry.";
+      const errMsg = getFriendlyErrorMessage(err, "Could not confirm cancellation. Check payment status before trying again.");
       setError(errMsg);
       setPendingStatusFeedback(errMsg);
     } finally {

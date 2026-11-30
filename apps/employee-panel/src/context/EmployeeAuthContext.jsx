@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { createContext, useContext, useEffect, useState, useRef } from "react";
 import { clearDashboardCache } from "../utils/dashboardCache.js";
 import {
@@ -167,8 +168,10 @@ export const EmployeeAuthProvider = ({ children }) => {
       try {
         meData = await getCurrentUser();
       } catch (meErr) {
-        const msg = meErr.response?.data?.message || meErr.message || "Session confirmation failed.";
-        throw new Error(`Login succeeded but session could not be verified: ${msg}`);
+        throw new Error(
+          getFriendlyErrorMessage(meErr, "Could not confirm your sign-in. Please try signing in again."),
+          { cause: meErr }
+        );
       }
 
       if (!meData?.logged_in || !meData?.current_user_id) {

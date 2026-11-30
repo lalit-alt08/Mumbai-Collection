@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../../utils/errorMessage.js";
 import { useEffect, useState, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import safeStorage from "../../utils/safeStorage.js";
@@ -412,9 +413,10 @@ function BillingForm({
     } catch (error) {
       const errStatus = error.response?.status;
       const errData = error.response?.data;
+      const errMessage = getFriendlyErrorMessage(error, "");
       const isProcessingConflict =
         errStatus === 409 &&
-        (errData?.message?.includes("currently being processed") ||
+        (errMessage.includes("currently being processed") ||
           errData?.code === "ORDER_PROCESSING");
 
       if (errStatus === 401) {
@@ -423,11 +425,11 @@ function BillingForm({
         setError("");
       } else if (errData?.code === "CUSTOMER_SUSPENDED") {
         setError(
-          errData?.message ||
+          errMessage ||
             "Your account is currently suspended and you cannot place new orders."
         );
       } else if (errData?.code === "STORE_CLOSED") {
-        const msg = errData?.message || "We are currently closed for new orders.";
+        const msg = errMessage || "We are currently closed for new orders.";
         const resumeTime = errData?.next_opening?.label
           ? ` Ordering resumes ${errData.next_opening.label}.`
           : "";
@@ -436,7 +438,7 @@ function BillingForm({
           onStoreClosed({
             is_open: false,
             manual_override: errData?.manual_override || "closed",
-            closed_message: errData?.message || "Our store is currently closed.",
+            closed_message: errMessage || "Our store is currently closed.",
             next_opening: errData?.next_opening || null,
           });
         }
@@ -457,7 +459,7 @@ function BillingForm({
 
         if (shortageDetails.length === 0) {
           setError(
-            errData?.message ||
+            errMessage ||
               "Stock changed while you were checking out. Please review your cart before trying again."
           );
           isSubmittingRef.current = false;
@@ -506,12 +508,12 @@ function BillingForm({
             ? `Your cart total changed from ₹${(
                 errData.expected_total_paise / 100
               ).toFixed(2)} to ₹${newTotalStr}. Please review and confirm the updated total to continue.`
-            : errData?.message ||
+            : errMessage ||
                 "Cart totals have updated. Please review and confirm before placing your order."
         );
       } else if (errData?.code === "ADDRESS_PRICING_FAILED") {
         setError(
-          errData?.message ||
+          errMessage ||
             "Unable to calculate pricing for the selected delivery address. Please tap Place Order to retry."
         );
         isSubmittingRef.current = false;
@@ -527,7 +529,7 @@ function BillingForm({
         idempotencyKeyRef.current = generateUUID();
         await refreshCart().catch(() => {});
         setError(
-          errData?.message ||
+          errMessage ||
             "A checkout conflict occurred. Your cart has been updated, please try placing your order again."
         );
       } else if (
@@ -535,11 +537,11 @@ function BillingForm({
         errData?.code === "MIN_ORDER_VALUE"
       ) {
         setError(
-          errData?.message || `Minimum product order value of ₹${minOrderValue} is required.`
+          errMessage || `Minimum product order value of ₹${minOrderValue} is required.`
         );
       } else {
         setError(
-          errData?.message || error.message || "Failed to place order. Please try again."
+          errMessage || "Could not confirm checkout. If you attempted payment, check Orders before paying again."
         );
       }
       isSubmittingRef.current = false;

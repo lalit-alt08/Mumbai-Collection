@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../../utils/errorMessage.js";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Star, CheckCircle2, Trash2, Loader2, ArrowRight, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -109,7 +110,7 @@ function ProductReviews({ productId }) {
       }
     } catch (err) {
       setFormError(
-        err.response?.data?.message || err.message || "Failed to submit review."
+        getFriendlyErrorMessage(err, "Could not confirm your review was submitted. Check your reviews before trying again.")
       );
     } finally {
       isSubmittingRef.current = false;
@@ -136,7 +137,7 @@ function ProductReviews({ productId }) {
       await loadReviews();
       setReviewToDelete(null);
     } catch (err) {
-      setDeleteError(err.response?.data?.message || err.message || "Failed to delete review.");
+      setDeleteError(getFriendlyErrorMessage(err, "Could not confirm your review was deleted. Refresh the page to check."));
     } finally {
       setIsDeletingReview(false);
     }

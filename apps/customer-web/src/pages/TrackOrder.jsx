@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Link, useParams, useSearchParams, useNavigate } from "react-router-dom";
 import {
@@ -106,7 +107,7 @@ function TrackOrder() {
           // Keep the last successful order visible if a background refresh fails, and warn user
           setIsStale(true);
         } else if (!isBackground) {
-          setError(err.response?.data?.message || err.message || "Failed to retrieve order tracking information.");
+          setError(getFriendlyErrorMessage(err, "Unable to load order tracking right now. Please try again."));
           setOrder(null);
         }
       }

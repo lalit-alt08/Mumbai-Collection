@@ -32,6 +32,22 @@ test("a failed background refresh reports that displayed orders are stale", asyn
   assert.match(error, /out of date/);
 });
 
+test("the orders page shows retry guidance when a foreground request gets a 502", async () => {
+  const gatewayError = Object.assign(new Error("Request failed with status code 502"), {
+    response: { status: 502, data: "<html>Bad Gateway</html>" },
+  });
+  let displayedError;
+  const coordinator = new OrdersPipelineCoordinator({
+    getOrders: async () => { throw gatewayError; },
+    onError: (message) => { displayedError = message; },
+  });
+
+  const result = await coordinator.fetchOrderList();
+
+  assert.equal(displayedError, "Unable to load orders right now. Please try again.");
+  assert.equal(result.error, gatewayError);
+});
+
 test("completion-date drilldown is part of request identity and only applies to completed orders", async () => {
   const calls = [];
   const coordinator = new OrdersPipelineCoordinator({

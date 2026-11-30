@@ -1,3 +1,4 @@
+import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "./AuthContext";
 import {
@@ -100,7 +101,7 @@ export const FavoritesProvider = ({ children }) => {
     } catch (err) {
       if (currentUserId.current !== requestUserId) return [];
       // Failed to load full customer favorites
-      setFavoriteError(err?.response?.data?.message || err?.message || "Failed to load favorites");
+      setFavoriteError(getFriendlyErrorMessage(err, "Unable to load favorites right now. Please try again."));
     } finally {
       if (currentUserId.current === requestUserId) {
         setLoading(false);
