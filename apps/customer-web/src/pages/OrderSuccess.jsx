@@ -141,7 +141,7 @@ function OrderSuccess() {
 
       if (cancelled) return;
       const storedPending = getPendingPayment(user?.id);
-      if (storedPending?.razorpay_order_id) {
+      if (storedPending?.razorpay_order_id && storedPending.razorpay_order_id !== rzpOrderId) {
         try {
           const statusRes = await checkPaymentStatus(storedPending.razorpay_order_id);
           if (cancelled) return;

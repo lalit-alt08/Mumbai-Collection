@@ -9,6 +9,7 @@ import { CustomerOrderCard } from "../components/orders/CustomerOrderCard.jsx";
 import { triggerHaptic } from "../utils/haptics";
 import { getMyOrders } from "../services/orderService";
 import { checkPaymentStatus, cancelPaymentOrder } from "../services/paymentService";
+import { describePaymentStatus } from "../utils/paymentStatus";
 import {
   getPendingPayment,
   clearPendingPayment,
@@ -34,7 +35,7 @@ function Orders() {
   const [cancellingPending, setCancellingPending] = useState(false);
   const [pendingFeedback, setPendingFeedback] = useState("");
   const [cancelPermission, setCancelPermission] = useState(null);
-  const [isPaymentUnpaid, setIsPaymentUnpaid] = useState(false);
+  const [paymentState, setPaymentState] = useState(null);
   const paymentIdentityRef = useRef(null);
   paymentIdentityRef.current = `${user?.id || ""}:${pendingPayment?.razorpay_order_id || ""}`;
 
@@ -129,7 +130,7 @@ function Orders() {
     setPendingFeedback("");
     setCheckingPending(false);
     setCancellingPending(false);
-    setIsPaymentUnpaid(false);
+    setPaymentState(null);
     const checkStoredPending = () => {
       const stored = getPendingPayment(user?.id);
       if (stored?.razorpay_order_id) {
@@ -155,8 +156,10 @@ function Orders() {
       setPendingFeedback("");
       const res = await checkPaymentStatus(idToCheck);
       if (paymentIdentityRef.current !== identity) return;
-      if (res?.can_cancel === true && !res?.support_required && !res?.terminal) setCancelPermission(identity);
-      if (res?.success && res?.order_id) {
+      const outcome = describePaymentStatus(res);
+      setPaymentState(outcome.state);
+      if (outcome.state === "unpaid" && res.can_cancel === true) setCancelPermission(identity);
+      if (outcome.state === "confirmed") {
         clearPendingPayment(user?.id);
         clearCheckoutIdempotencyKey(user?.id);
         setPendingPayment(null);
@@ -169,27 +172,20 @@ function Orders() {
         });
         return;
       }
-      if (res?.support_required) {
+      if (outcome.state === "review") {
         setPendingPayment({ ...pendingPayment, support_required: true });
-        setPendingFeedback(res.message || "This payment requires staff review. Please do not pay again; contact support with your checkout reference.");
-        return;
       }
-      if (res?.refunded || res?.terminal || res?.cancelled) {
+      if (outcome.state === "refunded" || outcome.state === "ended") {
         clearPendingPayment(user?.id);
         setPendingPayment(null);
-        setPendingFeedback(res.message || (res.refunded ? "Your payment was refunded." : "This payment attempt has ended."));
         fetchOrders(1, false);
-        return;
       }
-      if (res?.processing) {
-        setIsPaymentUnpaid(false);
-        setPendingFeedback("Payment is processing with your bank. Please check again in a moment.");
-      } else {
-        setIsPaymentUnpaid(true);
-        setPendingFeedback("No money was charged. You can try paying again in Cart or end this attempt.");
-      }
+      setPendingFeedback(outcome.message);
     } catch (_) {
-      if (paymentIdentityRef.current === identity) setPendingFeedback("Could not check payment status with gateway right now. Please tap to retry.");
+      if (paymentIdentityRef.current === identity) {
+        setPaymentState("unknown");
+        setPendingFeedback("Could not check payment status with gateway right now. Please tap to retry.");
+      }
     } finally {
       if (paymentIdentityRef.current === identity) setCheckingPending(false);
     }
@@ -298,7 +294,7 @@ function Orders() {
           checkingPending={checkingPending}
           cancellingPending={cancellingPending}
           canCancelPending={!checkingPending && cancelPermission === paymentIdentityRef.current}
-          isPaymentUnpaid={isPaymentUnpaid}
+          paymentState={paymentState}
           onCheckPending={handleCheckPending}
           onCancelPending={handleCancelPending}
         />

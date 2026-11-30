@@ -1,5 +1,6 @@
 import { loadRazorpayScript } from "../../utils/razorpayLoader.js";
 import { unlockSuccessSound } from "../../utils/successSound.js";
+import { canPollPaymentStatus } from "../../utils/paymentStatus.js";
 import {
   createPaymentOrder,
   verifyPayment,
@@ -372,11 +373,13 @@ export function createRazorpayHandler({
             if (!isCurrentAttempt()) {
               return;
             }
+            if (!canPollPaymentStatus()) break;
             setPaymentStep(sawRefundPending ? "refund_pending" : `confirming (${attempt}/5)`);
             await new Promise((resolve) => setTimeout(resolve, 2500));
             if (!isCurrentAttempt()) {
               return;
             }
+            if (!canPollPaymentStatus()) break;
             try {
               const checkRes = await checkPaymentStatus(paymentResponse.razorpay_order_id);
               if (!isCurrentAttempt()) {

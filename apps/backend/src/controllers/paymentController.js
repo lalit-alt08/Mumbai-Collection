@@ -32,7 +32,6 @@ import {
   formatPaiseAsRupees,
   checkoutScheduleFields,
   sendCartTokenMismatch,
-  sendPaymentOrderNotFound,
   sendFinalizationResult,
   customerFrontendOrigin,
   reserveStockForCheckout,
@@ -606,194 +605,225 @@ export const handlePaymentCallback = async (req, res) => {
 // POST /api/payments/check-status (App-Switch / Visibility / Reopen Recovery)
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const checkPaymentStatus = async (req, res) => {
-  try {
-    const userId = Number(req.wpUserId || req.user?.id || 0);
-    const { razorpay_order_id } = req.body;
+const pendingStatusChecks = new Map();
+const statusResult = (body, status = 200) => ({ body, status });
+const checkoutNotFound = () => statusResult({ success: false, message: "Payment order not found." }, 404);
+const paymentConfirming = () => statusResult({
+  success: false,
+  paid: true,
+  captured: true,
+  confirming: true,
+  terminal: false,
+  message: "Payment received · Confirming your order",
+});
 
-    if (!razorpay_order_id) {
-      return res.status(400).json({
-        success: false,
-        message: "Missing razorpay_order_id.",
-      });
-    }
+const readPaymentStatus = async (req, razorpay_order_id, userId) => {
+  const intent = await paymentIntentService.getPaymentIntent(razorpay_order_id, { fresh: true });
+  const intentCustomerId = Number(intent?.customer_id || intent?.user_id || 0);
+  if (intentCustomerId && intentCustomerId !== userId) return checkoutNotFound();
 
-    // 0. Authorization check on stored payment intent (if present)
-    const intent = await paymentIntentService.getPaymentIntent(razorpay_order_id, { fresh: true });
-    if (intent) {
-      const intentCustomerId = Number(intent.customer_id || intent.user_id || 0);
-      if (userId && intentCustomerId && intentCustomerId !== userId) {
-        return sendPaymentOrderNotFound(res);
-      }
-    }
+  // Legacy checkouts need a matching WooCommerce owner before any gateway lookup.
+  let existing;
+  if (intentCustomerId !== userId) {
+    existing = await findOrderByRazorpayOrderId(razorpay_order_id);
+    if (Number(existing?.customer_id) !== userId) return checkoutNotFound();
+  }
 
-    // 1. Check refund/review intent states before treating any WooCommerce order as complete
-    if (intent && ["reconciliation_escalated", "refund_escalated", "test_archived"].includes(intent.status)) {
-      return res.json({
-        success: false,
-        terminal: true,
-        support_required: true,
-        ...(intent.status === "refund_escalated" ? { refund_status: "pending" } : {}),
-        message: "This payment requires staff review. Please do not pay again; contact support with your checkout reference.",
-      });
-    }
-    if (intent && intent.status === "refunded") {
-      return res.json({
+  // 1. Check refund/review intent states before treating any WooCommerce order as complete
+  if (intent && ["reconciliation_escalated", "refund_escalated", "test_archived", "amount_mismatch"].includes(intent.status)) {
+    return statusResult({
+      success: false,
+      terminal: true,
+      support_required: true,
+      ...(intent.status === "refund_escalated" ? { refund_status: "pending" } : {}),
+      message: "This payment requires staff review. Please do not pay again; contact support with your checkout reference.",
+    });
+  }
+  if (intent && intent.status === "refunded") {
+    return statusResult({
+      success: false,
+      paid: false,
+      terminal: true,
+      refunded: true,
+      refund_status: "completed",
+      order_id: intent.wc_order_id || null,
+      error_reason: intent.error_reason || "ITEM_OUT_OF_STOCK",
+      refund_id: intent.refund_id || null,
+      message: intent.error_reason === "ITEM_OUT_OF_STOCK"
+        ? "An item in your order went out of stock during payment. Your payment was automatically refunded."
+        : "Payment was refunded.",
+    });
+  }
+
+  if (intent && ["refund_pending", "refund_failed"].includes(intent.status)) {
+    return statusResult({
+      success: false,
+      paid: true,
+      terminal: false,
+      refunded: false,
+      refund_status: "pending",
+      error_reason: intent.error_reason || "ITEM_OUT_OF_STOCK",
+      refund_id: intent.refund_id || null,
+      message: "Refund pending. We’re checking its status with Razorpay. Please do not pay again for this checkout.",
+    });
+  }
+
+  // 2. Check if WooCommerce order already exists (guard against refunded/cancelled/held states)
+  if (existing === undefined) existing = await findOrderByRazorpayOrderId(razorpay_order_id);
+  if (existing) {
+    const existingCustomerId = Number(existing.customer_id || 0);
+    if (existingCustomerId !== userId) return checkoutNotFound();
+    const existingStatus = String(existing.status || "").toLowerCase();
+    if (existingStatus === "refunded") {
+      return statusResult({
         success: false,
         paid: false,
         terminal: true,
         refunded: true,
         refund_status: "completed",
-        order_id: intent.wc_order_id || null,
-        error_reason: intent.error_reason || "ITEM_OUT_OF_STOCK",
-        refund_id: intent.refund_id || null,
-        message: intent.error_reason === "ITEM_OUT_OF_STOCK"
-          ? "An item in your order went out of stock during payment. Your payment was automatically refunded."
-          : "Payment was refunded.",
+        order_id: existing.id,
+        orderStatus: existingStatus,
+        message: "Your payment was refunded.",
       });
     }
-
-    if (intent && ["refund_pending", "refund_failed"].includes(intent.status)) {
-      return res.json({
+    if (["cancelled", "failed"].includes(existingStatus)) {
+      return statusResult({
         success: false,
-        paid: true,
-        terminal: false,
-        refunded: false,
-        refund_status: "pending",
-        error_reason: intent.error_reason || "ITEM_OUT_OF_STOCK",
-        refund_id: intent.refund_id || null,
-        message: "Refund pending — your refund is being processed and will reflect in 5-7 business days.",
-      });
-    }
-
-    // 2. Check if WooCommerce order already exists (guard against refunded/cancelled/held states)
-    const existing = await findOrderByRazorpayOrderId(razorpay_order_id);
-    if (existing) {
-      const existingCustomerId = Number(existing.customer_id || 0);
-      if (userId && existingCustomerId && existingCustomerId !== userId) {
-        return sendPaymentOrderNotFound(res);
-      }
-      const existingStatus = String(existing.status || "").toLowerCase();
-      if (existingStatus === "refunded") {
-        return res.json({
-          success: false,
-          paid: false,
-          terminal: true,
-          refunded: true,
-          refund_status: "completed",
-          order_id: existing.id,
-          orderStatus: existingStatus,
-          message: "Your payment was refunded.",
-        });
-      }
-      if (["cancelled", "failed"].includes(existingStatus)) {
-        return res.json({
-          success: false,
-          paid: false,
-          terminal: true,
-          cancelled: true,
-          order_id: existing.id,
-          orderStatus: existingStatus,
-          message: "This order was cancelled or failed.",
-        });
-      }
-      if (
-        intent?.status === "amount_mismatch" ||
-        (existingStatus === "on-hold" && intent?.status !== "paid")
-      ) {
-        return res.json({
-          success: false,
-          terminal: true,
-          support_required: true,
-          order_id: existing.id,
-          orderStatus: existingStatus,
-          message: "This order is on hold for store verification. Please contact support with your reference.",
-        });
-      }
-      if (existingStatus !== "pending" && existingStatus !== "on-hold") {
-        return res.json({
-          success: true,
-          order_id: existing.id,
-          orderStatus: existing.status,
-          status: existing.status,
-          already_paid: true,
-        });
-      }
-    }
-
-    // 3. Fetch payments from Razorpay
-    let paymentsRes;
-    try {
-      paymentsRes = await fetchRazorpayOrderPayments(razorpay_order_id);
-    } catch (err) {
-      if (intent?.status === "paid") {
-        return res.status(200).json({
-          success: false,
-          paid: true,
-          captured: true,
-          confirming: true,
-          terminal: false,
-          message: "Payment received · Confirming your order",
-        });
-      }
-      return res.status(502).json({
-        success: false,
-        message: "Failed to query payment status from gateway.",
-      });
-    }
-
-    const items = paymentsRes?.items || [];
-    const captured = items.find((p) => p.status === "captured");
-
-    if (captured) {
-      const finalizeFn = _finalizePaymentOverrideForTesting || finalizePaymentAndCreateOrder;
-      const result = await finalizeFn({
-        rzpOrderId: razorpay_order_id,
-        rzpPaymentId: captured.id,
-        expectedCustomerId: userId,
-        source: "app_switch_recovery",
-        req,
-      });
-      if (!result.success && [409, 502, 503].includes(result.status)) {
-        return res.status(200).json({
-          success: false,
-          paid: true,
-          captured: true,
-          confirming: true,
-          terminal: false,
-          message: "Payment received · Confirming your order",
-        });
-      }
-      return sendFinalizationResult(res, result);
-    }
-
-    const processing = items.some((payment) => payment.status === "authorized");
-    if (!processing && intent && ["cancelled", "abandoned"].includes(intent.status)) {
-      return res.json({
-        success: false,
+        paid: Boolean(existing.date_paid || existing.transaction_id),
         terminal: true,
         cancelled: true,
-        paid: false,
-        message: "This checkout has no confirmed payment. You can start a new checkout.",
+        order_id: existing.id,
+        orderStatus: existingStatus,
+        message: existingStatus === "cancelled" && (existing.date_paid || existing.transaction_id)
+          ? "This order was cancelled. Please contact the store about your refund."
+          : "This order was cancelled or failed.",
       });
     }
-    const createdAt = typeof intent?.created_at === "number"
-      ? intent.created_at
-      : Date.parse(String(intent?.created_at || "").replace(" ", "T") + "Z");
-    if (!processing && intent?.status === "created" && Date.now() - createdAt >= 15 * 60000) {
-      return cancelPaymentOrder(req, res);
+    if (existingStatus === "on-hold" && intent?.status !== "paid") {
+      return statusResult({
+        success: false,
+        terminal: true,
+        support_required: true,
+        order_id: existing.id,
+        orderStatus: existingStatus,
+        message: "This order is on hold for store verification. Please contact support with your reference.",
+      });
+    }
+    if (existingStatus !== "pending" && existingStatus !== "on-hold") {
+      return statusResult({
+        success: true,
+        order_id: existing.id,
+        orderStatus: existing.status,
+        status: existing.status,
+        already_paid: true,
+      });
+    }
+  }
+
+  // 3. Fetch payments from Razorpay
+  let paymentsRes;
+  try {
+    paymentsRes = await fetchRazorpayOrderPayments(razorpay_order_id);
+  } catch (err) {
+    if (intent?.status === "paid") return paymentConfirming();
+    return statusResult({
+      success: false,
+      message: "Failed to query payment status from gateway.",
+    }, 502);
+  }
+
+  if (!Array.isArray(paymentsRes?.items)) {
+    if (intent?.status === "paid") return paymentConfirming();
+    return statusResult({ success: false, message: "Could not verify payment status with the gateway." }, 502);
+  }
+  const { items } = paymentsRes;
+  const captured = items.find((p) => p.status === "captured");
+
+  if (captured) {
+    const finalizeFn = _finalizePaymentOverrideForTesting || finalizePaymentAndCreateOrder;
+    const result = await finalizeFn({
+      rzpOrderId: razorpay_order_id,
+      rzpPaymentId: captured.id,
+      expectedCustomerId: userId,
+      source: "app_switch_recovery",
+      req,
+    });
+    if (!result.success && [409, 502, 503].includes(result.status)) {
+      return paymentConfirming();
+    }
+    if (result.success || result.refunded || result.refund_status === "pending" || result.support_required) {
+      return statusResult(result);
+    }
+    if (result.status === 403 || result.status === 404) {
+      return checkoutNotFound();
+    }
+    return statusResult({
+      success: false,
+      paid: true,
+      support_required: true,
+      message: "Payment was received and needs review. Please contact the store before paying again.",
+    });
+  }
+
+  if (items.some((payment) => payment?.status === "refunded" || Number(payment?.amount_refunded) > 0)) {
+    return statusResult({
+      success: false,
+      paid: true,
+      refund_status: "pending",
+      message: "A refund was detected. We’re checking its status with Razorpay.",
+    });
+  }
+  if (intent?.status === "paid") return paymentConfirming();
+  // A gateway attempt can be in progress before its bank authorization arrives.
+  const processing = items.some((payment) => payment?.status !== "failed");
+  if (!processing && intent && ["cancelled", "abandoned"].includes(intent.status)) {
+    return statusResult({
+      success: false,
+      terminal: true,
+      cancelled: true,
+      paid: false,
+      message: "This checkout has no confirmed payment. You can start a new checkout.",
+    });
+  }
+  const createdAt = typeof intent?.created_at === "number"
+    ? intent.created_at
+    : Date.parse(String(intent?.created_at || "").replace(" ", "T") + "Z");
+  if (!processing && intent?.status === "created" && Date.now() - createdAt >= 15 * 60000) {
+    return cancelUnpaidCheckout(req, razorpay_order_id, userId);
+  }
+
+  return statusResult({
+    success: false,
+    paid: false,
+    terminal: false,
+    processing,
+    can_cancel: !processing && Boolean(intent?.customer_id || intent?.user_id),
+    payment_unpaid: !processing,
+    message: processing
+      ? "Payment is processing with your bank."
+      : "No payment received. You can try paying again.",
+  });
+};
+
+export const checkPaymentStatus = async (req, res) => {
+  try {
+    const userId = Number(req.wpUserId || req.user?.id || 0);
+    const { razorpay_order_id } = req.body;
+    if (!Number.isSafeInteger(userId) || userId <= 0) {
+      return res.status(401).json({ success: false, message: "Sign in to check payment status." });
+    }
+    if (!razorpay_order_id) {
+      return res.status(400).json({ success: false, message: "Missing razorpay_order_id." });
     }
 
-    return res.json({
-      success: false,
-      paid: false,
-      terminal: false,
-      processing: Boolean(processing),
-      can_cancel: !processing,
-      message: processing
-        ? "Payment is processing with your bank."
-        : "Payment not completed or still processing.",
-    });
+    const key = `${userId}:${razorpay_order_id}`;
+    let pending = pendingStatusChecks.get(key);
+    if (!pending) {
+      pending = readPaymentStatus(req, razorpay_order_id, userId).finally(() => pendingStatusChecks.delete(key));
+      pendingStatusChecks.set(key, pending);
+    }
+    const outcome = await pending;
+    return res.status(outcome.status).json(outcome.body);
   } catch (error) {
     logError(req, error, "[Payment] Error in checkPaymentStatus");
     return res.status(500).json({
@@ -807,68 +837,61 @@ export const checkPaymentStatus = async (req, res) => {
 // POST /api/payments/cancel (Customer Dismisses Checkout / Explicit Cancel)
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const cancelPaymentOrder = async (req, res) => {
+const cancelUnpaidCheckout = async (req, razorpay_order_id, userId) => {
   let lease;
   try {
-    const { razorpay_order_id } = req.body;
-    if (!razorpay_order_id) {
-      return res.status(400).json({ success: false, message: "razorpay_order_id is required." });
-    }
-
-    const userId = req.user?.id;
-    if (!userId) {
-      return res.status(401).json({
-        success: false,
-        message: "Authentication required to cancel checkout session.",
-      });
-    }
-
     lease = await acquirePaymentLease(razorpay_order_id, "cancel");
     if (!lease) {
-      return res.status(409).json({
+      return statusResult({
         success: false,
         message: "Payment processing is in progress. Please check its status.",
-      });
+      }, 409);
     }
 
     const intent = await paymentIntentService.getPaymentIntent(razorpay_order_id, { fresh: true });
     if (!intent) {
-      return res.status(404).json({
+      return statusResult({
         success: false,
         message: "Checkout intent not found. Please check payment status.",
-      });
+      }, 404);
     }
 
     // 1. Authorize: Intent must belong to the requesting authenticated customer
-    if (intent.customer_id && Number(intent.customer_id) !== Number(userId)) {
+    if (Number(intent.customer_id || intent.user_id || 0) !== userId) {
       logger.warn(
         { rzpOrderId: razorpay_order_id, requestingUser: userId, intentCustomer: intent.customer_id },
         "[Payment Cancel] Unauthorized cancellation attempt: user does not own payment intent"
       );
-      return res.status(403).json({
+      return statusResult({
         success: false,
         message: "You are not authorized to cancel this checkout session.",
-      });
+      }, 403);
     }
 
     // 2. State Guard: Cannot cancel a payment that is already completed or processing
     if (["reconciliation_escalated", "test_archived"].includes(intent.status)) {
-      return res.status(409).json({
+      return statusResult({
         success: false,
         code: "PAYMENT_REVIEW_REQUIRED",
         message: "This checkout requires staff review and cannot be cancelled automatically.",
-      });
+      }, 409);
     }
     if (intent.status === "paid" || intent.status === "order_created") {
       logger.warn(
         { rzpOrderId: razorpay_order_id, status: intent.status },
         "[Payment Cancel] Rejection: attempt to cancel an already finalized or paid intent"
       );
-      return res.status(409).json({
+      return statusResult({
         success: false,
         code: "CHECKOUT_ALREADY_PAID",
         message: "Cannot cancel a checkout session that has already been paid or completed.",
-      });
+      }, 409);
+    }
+    if (!["created", "cancelled", "abandoned"].includes(intent.status)) {
+      return statusResult({
+        success: false,
+        message: "Payment state changed. Please check status.",
+      }, 409);
     }
 
     // 3. Upstream Gateway Guard: Confirm payment hasn't already been captured on Razorpay
@@ -879,36 +902,30 @@ export const cancelPaymentOrder = async (req, res) => {
           { rzpOrderId: razorpay_order_id, rzpStatus: rzpOrder.status, amount_paid: rzpOrder.amount_paid },
           "[Payment Cancel] Upstream Razorpay order already marked paid/captured. Refusing cancellation and stock release."
         );
-        return res.status(409).json({
+        return statusResult({
           success: false,
           code: "PAYMENT_ALREADY_CAPTURED",
           message: "Payment has already been processed by the gateway. This session cannot be cancelled.",
-        });
+        }, 409);
       }
       const payments = await fetchRazorpayOrderPayments(razorpay_order_id);
-      if ((payments.items || []).some((payment) => ["authorized", "captured"].includes(payment.status))) {
-        return res.status(409).json({
+      if (!Array.isArray(payments?.items)) throw new Error("Invalid Razorpay payment list");
+      if (payments.items.some((payment) => payment?.status !== "failed")) {
+        return statusResult({
           success: false,
+          code: "PAYMENT_PROCESSING",
           message: "A payment is processing. Please check status before paying again.",
-        });
+        }, 409);
       }
     } catch (rzpErr) {
       logger.warn({ rzpOrderId: razorpay_order_id, err: rzpErr.message }, "[Payment Cancel] Gateway unavailable; retaining payment recovery");
-      return res.status(503).json({
+      return statusResult({
         success: false,
         message: "Payment status is uncertain. Please check again; do not pay again yet.",
-      });
+      }, 503);
     }
 
     // 4. Safe Cancellation & Stock Release
-    const isUnpaidAttempt = intent.status === "created" || ["cancelled", "abandoned"].includes(intent.status);
-    if (!isUnpaidAttempt) {
-      return res.status(409).json({
-        success: false,
-        message: "Payment state changed. Please check status.",
-      });
-    }
-
     if (intent.status === "created") {
       const cancelled = await updatePaymentIntentStatus({
         rzpOrderId: razorpay_order_id,
@@ -917,7 +934,7 @@ export const cancelPaymentOrder = async (req, res) => {
         errorReason: "Customer dismissed checkout; late captures remain recoverable.",
       });
       if (!cancelled) {
-        return res.status(409).json({ success: false, message: "Payment state changed. Please check status." });
+        return statusResult({ success: false, message: "Payment state changed. Please check status." }, 409);
       }
     }
 
@@ -939,7 +956,7 @@ export const cancelPaymentOrder = async (req, res) => {
       await deleteActiveCartIntentId(intent.customer_id, intent.cart_fingerprint);
     }
 
-    return res.status(200).json({
+    return statusResult({
       success: true,
       cancelled: true,
       terminal: true,
@@ -950,15 +967,28 @@ export const cancelPaymentOrder = async (req, res) => {
     });
   } catch (err) {
     if (err?.code === "LOCK_STORAGE_UNAVAILABLE") {
-      return res.status(503).json({
+      return statusResult({
         success: false,
         code: "SERVICE_UNAVAILABLE",
         message: "Payment verification storage is temporarily unavailable. Please try again shortly.",
-      });
+      }, 503);
     }
     logError(req, err, "[Payment Cancel] Error cancelling payment intent");
-    return res.status(500).json({ success: false, message: "Failed to cancel checkout session." });
+    return statusResult({ success: false, message: "Failed to cancel checkout session." }, 500);
   } finally {
     await lease?.release();
   }
+};
+
+export const cancelPaymentOrder = async (req, res) => {
+  const { razorpay_order_id } = req.body;
+  if (!razorpay_order_id) {
+    return res.status(400).json({ success: false, message: "razorpay_order_id is required." });
+  }
+  const userId = Number(req.wpUserId || req.user?.id || 0);
+  if (!Number.isSafeInteger(userId) || userId <= 0) {
+    return res.status(401).json({ success: false, message: "Authentication required to cancel checkout session." });
+  }
+  const outcome = await cancelUnpaidCheckout(req, razorpay_order_id, userId);
+  return res.status(outcome.status).json(outcome.body);
 };

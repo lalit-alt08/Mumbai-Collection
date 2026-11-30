@@ -342,7 +342,7 @@ export function OrderDetailsModal({
           {cancelConfirmPending ? (
             <div className="w-full flex flex-col gap-2">
               <p className="text-sm font-semibold text-rose-700 text-center">Cancel this order?</p>
-              <p className="text-xs text-gray-500 text-center">This action cannot be undone.</p>
+              <p className="text-xs text-gray-500 text-center">If the customer paid online, issue the refund separately in Razorpay.</p>
               <div className="flex gap-2 w-full">
                 <button
                   type="button"

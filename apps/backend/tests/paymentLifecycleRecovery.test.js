@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import service, { _setWpClientForTesting } from '../src/services/paymentIntentService.js';
-import { finalizePaymentAndCreateOrder, cancelPaymentOrder, handleWebhook } from '../src/controllers/paymentController.js';
+import { finalizePaymentAndCreateOrder, checkPaymentStatus, cancelPaymentOrder, handleWebhook } from '../src/controllers/paymentController.js';
 import { runPaymentReconciliation } from '../src/services/reconciliationService.js';
 import { refundRazorpayPayment, _setRazorpayInstanceForTesting } from '../src/services/razorpayService.js';
 import { _setAnomalyHandlerForTesting } from '../src/services/alertService.js';
@@ -347,4 +347,52 @@ test('Payment lifecycle recovery regressions (mock gateways; no money or HTTP se
     assert.equal(second.processed,1);
     assert.equal(cursors[10].eventId,'evt_backlog_0499');
   });
+
+  await t.test('status checks establish an owner and share one in-flight gateway read', async () => {
+    const req = (id) => ({ wpUserId: id, body: { razorpay_order_id: 'order_lifecycle' } });
+    let releaseRead;
+    let readStarted;
+    const started = new Promise(resolve => { readStarted = resolve; });
+    let gatewayReads = 0;
+    gateway.orders.fetchPayments = async () => {
+      gatewayReads++;
+      readStarted();
+      await new Promise(resolve => { releaseRead = resolve; });
+      return { items: [] };
+    };
+    const first = response();
+    const second = response();
+    const other = response();
+    const checking = checkPaymentStatus(req(7), first);
+    await started;
+    const checkingAgain = checkPaymentStatus(req(7), second);
+    await checkPaymentStatus(req(8), other);
+    assert.equal(other.statusCode, 404);
+    releaseRead();
+    await Promise.all([checking, checkingAgain]);
+    assert.equal(gatewayReads, 1);
+    assert.equal(first.body.payment_unpaid, true);
+    assert.deepEqual(first.body, second.body);
+
+    service.getPaymentIntent = async () => null;
+    const unknown = response();
+    await checkPaymentStatus(req(7), unknown);
+    assert.equal(unknown.statusCode, 404);
+    assert.equal(gatewayReads, 1);
+
+    order = { id: 88, customer_id: 7, status: 'pending' };
+    gateway.orders.fetchPayments = async () => ({ items: [{ status: 'created' }] });
+    const legacy = response();
+    await checkPaymentStatus(req(7), legacy);
+    assert.equal(legacy.body.processing, true);
+    assert.equal(legacy.body.can_cancel, false);
+
+    service.getPaymentIntent = async () => ({ ...intent, customer_id: null });
+    const unownedCancel = response();
+    await cancelPaymentOrder(req(7), unownedCancel);
+    assert.equal(unownedCancel.statusCode, 403);
+    assert.equal(released, 0);
+  });
+
+
 });

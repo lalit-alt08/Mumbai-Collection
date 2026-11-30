@@ -189,7 +189,7 @@ export const finalizePaymentAndCreateOrder = async ({
   // 2. Fetch Payment directly from Razorpay to verify status & amount
   let rzpPayment;
   try {
-    rzpPayment = await fetchRazorpayPayment(rzpPaymentId);
+    rzpPayment = await fetchRazorpayPayment(rzpPaymentId, { shareInFlight: true });
   } catch (err) {
     logger.warn({ rzpOrderId, rzpPaymentId, err: err.message }, "[Payment Finalize] Failed to fetch payment from Razorpay");
     return {

@@ -152,9 +152,18 @@ export const verifyPaymentSignature = ({ razorpay_order_id, razorpay_payment_id,
  * @param {string} paymentId - Razorpay payment ID (e.g. "pay_XXXXXXXXXXXXXX")
  * @returns {Promise<Object>} Razorpay payment object
  */
-export const fetchRazorpayPayment = async (paymentId) => {
+const pendingPaymentReads = new Map();
+
+export const fetchRazorpayPayment = async (paymentId, { shareInFlight = false } = {}) => {
   const razorpay = getRazorpayInstance();
-  return gatewayRead(() => razorpay.payments.fetch(paymentId));
+  const read = () => gatewayRead(() => razorpay.payments.fetch(paymentId));
+  if (!shareInFlight) return read();
+  const activeRead = pendingPaymentReads.get(paymentId);
+  if (activeRead) return activeRead;
+
+  const pending = read().finally(() => pendingPaymentReads.delete(paymentId));
+  pendingPaymentReads.set(paymentId, pending);
+  return pending;
 };
 
 /**

@@ -1,19 +1,32 @@
 import { Clock } from "lucide-react";
 import { Link } from "react-router-dom";
 
+const PAYMENT_LABELS = {
+  verifying: ["Verifying payment", "VERIFYING", "verifying"],
+  review: ["Payment Needs Review", "NEEDS REVIEW", "review"],
+  unpaid: ["No Payment Received", "UNPAID", "unpaid"],
+  confirming: ["Payment received", "CONFIRMING ORDER", "pending"],
+  refund_pending: ["Refund pending", "REFUND PENDING", "pending"],
+  processing: ["Bank processing payment", "PROCESSING", "pending"],
+  pending: ["Payment pending", "PENDING", "pending"],
+};
+
 export function CustomerPendingPaymentBanner({
   pendingPayment,
   pendingFeedback,
   checkingPending,
   cancellingPending,
   canCancelPending,
-  isPaymentUnpaid,
+  paymentState,
   onCheckPending,
   onCancelPending,
 }) {
   if (!pendingPayment) return null;
 
   const isSupport = Boolean(pendingPayment.support_required);
+  const isPaymentUnpaid = !isSupport && paymentState === "unpaid";
+  const labelState = checkingPending ? "verifying" : isSupport ? "review" : paymentState;
+  const [title, label, style] = PAYMENT_LABELS[labelState] || PAYMENT_LABELS.pending;
 
   return (
     <div className="mb-6 rounded-[24px] border border-[#E2E8F0] bg-[#FFFFFF] p-5 sm:p-6 shadow-[0_8px_30px_rgba(0,0,0,0.3)]">
@@ -32,37 +45,19 @@ export function CustomerPendingPaymentBanner({
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between sm:justify-start gap-2 flex-wrap">
               <h3 role="status" aria-live="polite" className="text-sm font-extrabold text-[#1E293B] whitespace-nowrap">
-                {checkingPending
-                  ? "Verifying payment"
-                  : isSupport
-                  ? "Payment Needs Review"
-                  : isPaymentUnpaid
-                  ? "No Payment Received"
-                  : "Payment pending"}
+                {title}
               </h3>
-              <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold border whitespace-nowrap ${
-                checkingPending
-                  ? "status-pill-verifying"
-                  : isSupport
-                  ? "status-pill-review"
-                  : isPaymentUnpaid
-                  ? "status-pill-unpaid"
-                  : "status-pill-pending"
-              }`}>
-                {checkingPending ? "VERIFYING" : isSupport ? "NEEDS REVIEW" : isPaymentUnpaid ? "UNPAID" : "PENDING"}
+              <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold border whitespace-nowrap status-pill-${style}`}>
+                {label}
               </span>
             </div>
             <p className="mt-1 text-xs text-[#64748B] leading-relaxed">
-              {isSupport
-                ? "Payment needs staff confirmation. If debited, please do not pay again."
-                : isPaymentUnpaid
-                ? (pendingFeedback || "No money was charged. You can try paying again or cancel this attempt.")
-                : (pendingFeedback || "Confirming with your bank. If money was debited, please do not pay again.")}
+              {pendingFeedback || "Check payment for the latest status. If money was debited, please do not pay again."}
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-          {isPaymentUnpaid && (
+          {isPaymentUnpaid && !checkingPending && !cancellingPending && (
             <Link
               to="/cart"
               className="rounded-full bg-[#22499F] px-4 py-2 text-xs font-black text-[#FFFFFF] shadow-xs hover:bg-[#1B3B82] active:scale-95 cursor-pointer"

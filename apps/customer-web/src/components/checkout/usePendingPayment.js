@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { checkPaymentStatus, cancelPaymentOrder } from "../../services/paymentService.js";
+import { canPollPaymentStatus, describePaymentStatus } from "../../utils/paymentStatus.js";
 import {
   getPendingPayment,
   setPendingPayment,
@@ -93,14 +94,16 @@ export function usePendingPayment({
       // Query payment finalization state by Razorpay order ID FIRST
       try {
         setCancelPermission(null);
+        setIsPaymentUnpaid(false);
         setCheckingPendingStatus(true);
         const res = await checkPaymentStatus(requestOrderId);
         if (!isCurrentAttempt()) return;
-        if (res?.can_cancel === true && !res?.support_required && !res?.terminal) {
+        const outcome = describePaymentStatus(res);
+        if (outcome.state === "unpaid" && res.can_cancel === true) {
           setCancelPermission({ userId: String(requestUserId), orderId: requestOrderId });
         }
 
-        if (res?.success && res?.order_id && !res?._flagged && res?.orderStatus !== "on-hold") {
+        if (outcome.state === "confirmed") {
           if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
           if (!isCurrentAttempt()) return;
           clearPendingPayment(requestUserId);
@@ -118,7 +121,7 @@ export function usePendingPayment({
           return;
         }
 
-        if (res?.support_required || res?._flagged || res?.orderStatus === "on-hold") {
+        if (outcome.state === "review") {
           if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
           setIsConfirmingOrder(false);
           setIsRefundPending(false);
@@ -128,64 +131,49 @@ export function usePendingPayment({
               {
                 ...pending,
                 support_required: true,
-                message: res.message || "This payment requires staff review. Please do not pay again.",
+                message: outcome.message,
               },
               requestUserId
             );
           }
           setIsPersistentPending(true);
-          setError(
-            res.message ||
-              "This payment requires staff review. Please do not pay again; contact support with your checkout reference."
-          );
+          setError(outcome.message);
           return;
         }
 
-        if (res?.refund_status === "pending" && !res?.refunded) {
+        if (outcome.state === "refund_pending") {
           setIsPaymentUnpaid(false);
           setIsConfirmingOrder(false);
           setIsRefundPending(true);
-          setPendingStatusFeedback(
-            res.message || "Refund pending — confirming your refund with Razorpay."
-          );
+          setPendingStatusFeedback(outcome.message);
           setError("");
-        } else if (res?.refunded || res?.terminal || res?.cancelled) {
+        } else if (outcome.state === "refunded" || outcome.state === "ended") {
           if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
           await refreshCart().catch(() => {});
           clearPendingPayment(requestUserId);
           retireCheckoutIdempotencyKey(requestUserId);
           if (!isCurrentAttempt()) return;
           if (idempotencyKeyRef) idempotencyKeyRef.current = generateUUID();
-          const finalMsg = res.message ||
-            (res.refunded
-              ? "Your payment was refunded."
-              : "This payment attempt has ended. You can start a fresh checkout.");
+          const finalMsg = outcome.message;
           setIsRefundPending(false);
           setIsConfirmingOrder(false);
           setError(finalMsg);
           setPendingStatusFeedback(finalMsg);
           setIsPersistentPending(false);
           return;
-        } else if (res?.confirming || res?.captured) {
-          setIsPaymentUnpaid(false);
-          setIsRefundPending(false);
-          setIsConfirmingOrder(true);
-          setPendingStatusFeedback(res.message || "Payment received · Confirming your order");
-        } else if (res?.processing) {
-          setIsPaymentUnpaid(false);
-          setIsRefundPending(false);
-          setIsConfirmingOrder(false);
-          setPendingStatusFeedback("Payment is processing with your bank. Please check again in a moment.");
         } else {
-          setIsPaymentUnpaid(true);
+          setIsPaymentUnpaid(outcome.state === "unpaid");
           setIsRefundPending(false);
-          setIsConfirmingOrder(false);
-          setPendingStatusFeedback(
-            "No payment received. You can try paying again or cancel this checkout."
-          );
+          setIsConfirmingOrder(outcome.state === "confirming");
+          setPendingStatusFeedback(outcome.message);
+          if (outcome.state === "unpaid") {
+            clearTimeout(pollTimerRef.current);
+            return;
+          }
         }
       } catch (err) {
         if (!isCurrentAttempt()) return;
+        setIsPaymentUnpaid(false);
         if (err?.response?.status === 401) {
           if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
           setSessionExpiredPending(true);
@@ -205,7 +193,7 @@ export function usePendingPayment({
         }
       }
 
-      if (!isCurrentAttempt()) return;
+      if (!isCurrentAttempt() || !canPollPaymentStatus()) return;
 
       // Schedule next backoff attempt: 2s, 4s, 8s, 15s, then every 30s (~3 min)
       setPollAttempt((prev) => {
@@ -215,7 +203,7 @@ export function usePendingPayment({
           const delay = BACKOFF_SCHEDULE[nextAttempt];
           if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
           pollTimerRef.current = setTimeout(() => {
-            if (isCurrentAttempt()) verifyPendingOrder(false);
+            if (isCurrentAttempt() && canPollPaymentStatus()) verifyPendingOrder(false);
           }, delay);
           setIsPersistentPending(false);
         } else {
@@ -359,28 +347,24 @@ export function usePendingPayment({
     setIsPaymentUnpaid(false);
     setIsConfirmingOrder(false);
     setIsRefundPending(false);
-    verifyPendingOrder(true);
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") {
-        verifyPendingOrder(true);
-      }
+    const resumeOrPause = () => {
+      if (canPollPaymentStatus()) verifyPendingOrder(true);
+      else clearTimeout(pollTimerRef.current);
     };
 
-    const handleOnline = () => {
-      verifyPendingOrder(true);
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("online", handleOnline);
+    resumeOrPause();
+    document.addEventListener("visibilitychange", resumeOrPause);
+    window.addEventListener("online", resumeOrPause);
+    window.addEventListener("offline", resumeOrPause);
 
     return () => {
       statusRequestSequenceRef.current += 1;
       statusRequestRef.current = null;
       cancelRequestSequenceRef.current += 1;
       if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("online", handleOnline);
+      document.removeEventListener("visibilitychange", resumeOrPause);
+      window.removeEventListener("online", resumeOrPause);
+      window.removeEventListener("offline", resumeOrPause);
     };
   }, [verifyPendingOrder]);
 
