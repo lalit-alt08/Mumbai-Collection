@@ -3,14 +3,14 @@ import axios from "axios";
 import { httpsAgent, httpAgent } from "../config/httpAgent.js";
 import { transformMediaUrls } from "../utils/mediaUrl.js";
 import { serverCache } from "../utils/memoryCache.js";
-import { getSessionValidation, checkSessionPhoneVerified, checkSessionSuspended } from "../middlewares/authMiddleware.js";
+import { getSessionValidation, rolesMatchAuthContext } from "../middlewares/authMiddleware.js";
 import { checkoutLimiter } from "../middlewares/rateLimiter.js";
 import { requireIdempotency } from "../middlewares/idempotencyMiddleware.js";
 import { logError, logger } from "../utils/logger.js";
 import storeHoursService from "../services/storeHoursService.js";
 import { fetchAllProductCategories } from "../services/productService.js";
 import { validateDeliveryAddress } from "../controllers/addressController.js";
-import { MIN_ORDER_VALUE_INR } from "../utils/paymentCheckoutUtils.js";
+import { MIN_ORDER_VALUE_INR, sendCartTokenMismatch } from "../utils/paymentCheckoutUtils.js";
 import api from "../config/woocommerce.js";
 
 const router = express.Router();
@@ -43,6 +43,21 @@ const ALLOWED_STORE_PATTERNS = [
   /^\/checkout(\/.*)?$/,
   /^\/products(\/.*)?$/,
 ];
+
+const isGuestCartOwner = (owner) => typeof owner === "string" && /^t_[a-z0-9]+$/i.test(owner);
+
+// Read the owner for comparison only. WooCommerce still verifies the token signature.
+const readCartTokenOwner = (token) => {
+  if (typeof token !== "string") return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const { user_id: owner } = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    return typeof owner === "string" || Number.isSafeInteger(owner) ? String(owner) : null;
+  } catch {
+    return null;
+  }
+};
 
 /**
  * Universal Store API Gateway Proxy
@@ -77,11 +92,72 @@ export async function proxyStoreApi(req, res) {
   }
 
   const targetUrl = `${WP_BASE_URL}/wp-json/wc/store/v1${targetPath}`;
+  const normalizedPath = targetPath.replace(/\/+$/, "");
+  const isCartPath = /^\/cart(?:\/|$)/.test(targetPath);
+  const isCheckoutPath = /^\/checkout(?:\/|$)/.test(targetPath);
+  const isReadRequest = req.method === "GET" || req.method === "HEAD";
+  const isCheckoutRequest = req.method === "POST" && normalizedPath === "/checkout";
+  const cartHeaders = {};
+  let sessionData;
+
+  if (isCartPath || isCheckoutPath) {
+    const customerAuth = req.cookies?.mumbai_customer_auth || req.cookies?.mumbai_wp_auth;
+    if (customerAuth) {
+      sessionData = req.storeCustomerSession || await getSessionValidation(customerAuth, "customer");
+      if (sessionData?.error === "AUTH_UNAVAILABLE" || sessionData?.error === "AUTH_TIMEOUT") {
+        return res.status(503).json({
+          success: false,
+          code: "SERVICE_UNAVAILABLE",
+          message: "Store authentication is temporarily unavailable. Please try again shortly.",
+        });
+      }
+    }
+
+    const validSession = sessionData?.valid && sessionData.userId;
+    const isCustomerSession = validSession && rolesMatchAuthContext("customer", sessionData.roles);
+    if (isCheckoutPath && !validSession) {
+      return res.status(401).json({ success: false, code: "AUTH_REQUIRED", message: "Please log in to place an order." });
+    }
+    if (isCheckoutPath && (!isCustomerSession || !sessionData.roles?.includes("customer"))) {
+      return res.status(403).json({
+        success: false,
+        code: "CUSTOMER_ROLE_REQUIRED",
+        message: "Store purchases are reserved for customer accounts. Staff accounts cannot place retail orders.",
+      });
+    }
+
+    if (isCustomerSession) {
+      cartHeaders.Cookie = customerAuth;
+    } else {
+      // Keep WooCommerce's guest cookie fallback without relaying WordPress or staff credentials.
+      const guestCookies = Object.entries(req.cookies || {})
+        .filter(([name, value]) =>
+          /^wp_woocommerce_session_[a-z0-9]+$/i.test(name) &&
+          typeof value === "string" && isGuestCartOwner(value.split("|", 1)[0]))
+        .map(([name, value]) => `${name}=${encodeURIComponent(value)}`);
+      if (guestCookies.length) cartHeaders.Cookie = guestCookies.join("; ");
+    }
+
+    const cartToken = req.headers["cart-token"];
+    const tokenOwner = readCartTokenOwner(cartToken);
+    const tokenMatches = isCustomerSession
+      ? tokenOwner === String(sessionData.userId)
+      : isGuestCartOwner(tokenOwner);
+    if (cartToken && !tokenMatches) {
+      // An ordinary cart read can refresh credentials after a browser switches accounts.
+      if (!isReadRequest || normalizedPath !== "/cart") {
+        return sendCartTokenMismatch(res, "Cart session does not belong to this account. Reload your cart and try again.");
+      }
+    } else {
+      if (cartToken) cartHeaders["Cart-Token"] = cartToken;
+      if (req.headers.nonce) cartHeaders.Nonce = req.headers.nonce;
+    }
+  }
 
   // Server-side enforcement for checkout order creation
   let checkoutCartItems = [];
 
-  if (req.method === "POST" && targetPath.replace(/\/+$/, "") === "/checkout") {
+  if (isCheckoutRequest) {
     if (!req.body?.payment_method || String(req.body.payment_method).toLowerCase() === "cod") {
       return res.status(400).json({ success: false, code: "PAYMENT_METHOD_UNAVAILABLE", message: "Cash on delivery is no longer available. Please pay online." });
     }
@@ -97,18 +173,6 @@ export async function proxyStoreApi(req, res) {
         return res.status(503).json({ success: false, code: "CHECKOUT_TOTAL_UNAVAILABLE", message: "Checkout is temporarily unavailable. Please try again shortly." });
       }
     }
-    const customerAuth =
-      req.cookies?.mumbai_customer_auth ||
-      req.cookies?.mumbai_wp_auth;
-
-    if (!customerAuth) {
-      return res.status(401).json({
-        success: false,
-        code: "AUTH_REQUIRED",
-        message: "Please log in to place an order.",
-      });
-    }
-
     // 1. Authoritative Store Hours Guard (Asia/Kolkata)
     const storeGuard = await storeHoursService.checkCheckoutStoreGuard(
       lastKnownStoreStatus,
@@ -116,37 +180,6 @@ export async function proxyStoreApi(req, res) {
     );
     if (!storeGuard.allowed) {
       return res.status(storeGuard.statusCode).json(storeGuard.payload);
-    }
-
-    // 2. Authoritative Unified Session Validation (Outage & Role & Suspension)
-    const sessionData = await getSessionValidation(customerAuth, "customer");
-
-    if (sessionData?.error === "AUTH_UNAVAILABLE" || sessionData?.error === "AUTH_TIMEOUT") {
-      return res.status(503).json({
-        success: false,
-        code: "SERVICE_UNAVAILABLE",
-        message: "Store checkout is momentarily synchronizing. Please try again in a few moments.",
-      });
-    }
-
-    if (!sessionData || !sessionData.valid || !sessionData.userId) {
-      return res.status(401).json({
-        success: false,
-        code: "AUTH_REQUIRED",
-        message: "Please log in to place an order.",
-      });
-    }
-
-    const roles = Array.isArray(sessionData.roles) ? sessionData.roles : [];
-    const isCustomer = roles.includes("customer");
-    const isStaff = roles.some((r) => ["administrator", "shop_manager", "employee"].includes(r));
-
-    if (!isCustomer || isStaff) {
-      return res.status(403).json({
-        success: false,
-        code: "CUSTOMER_ROLE_REQUIRED",
-        message: "Store purchases are reserved for customer accounts. Staff accounts cannot place retail orders.",
-      });
     }
 
     if (sessionData.isSuspended) {
@@ -194,14 +227,6 @@ export async function proxyStoreApi(req, res) {
       }
     }
     try {
-      const cartHeaders = { Cookie: customerAuth };
-      if (req.headers["cart-token"]) {
-        cartHeaders["Cart-Token"] = req.headers["cart-token"];
-      }
-      if (req.headers.nonce) {
-        cartHeaders["Nonce"] = req.headers.nonce;
-      }
-
       const cartRes = await storeUpstreamAxios.get(`${WP_BASE_URL}/wp-json/wc/store/v1/cart`, {
         headers: cartHeaders,
         httpAgent,
@@ -250,31 +275,13 @@ export async function proxyStoreApi(req, res) {
     }
   }
 
-  const forwardHeaders = {};
-  if (req.headers.nonce) forwardHeaders["Nonce"] = req.headers.nonce;
-  if (req.headers["cart-token"]) forwardHeaders["Cart-Token"] = req.headers["cart-token"];
+  const forwardHeaders = { ...cartHeaders };
   if (req.headers["content-type"]) forwardHeaders["Content-Type"] = req.headers["content-type"];
-  if (req.method === "POST" && targetPath.replace(/\/+$/, "") === "/checkout" && req.headers["x-mumbai-expected-total"]) {
+  if (isCheckoutRequest && req.headers["x-mumbai-expected-total"]) {
     forwardHeaders["X-Mumbai-Expected-Total"] = req.headers["x-mumbai-expected-total"];
   }
 
-  // Map customer auth cookie to native WordPress auth cookie so WooCommerce Store API resolves the logged-in customer
-  const customerAuth =
-    req.cookies?.mumbai_customer_auth ||
-    req.cookies?.mumbai_admin_auth ||
-    req.cookies?.mumbai_employee_auth ||
-    req.cookies?.mumbai_wp_auth;
-
-  if (customerAuth) {
-    forwardHeaders["Cookie"] = customerAuth;
-  } else if (req.headers.cookie) {
-    forwardHeaders["Cookie"] = req.headers.cookie;
-  }
-
   try {
-    const isCheckoutRequest =
-      req.method === "POST" && targetPath.replace(/\/+$/, "") === "/checkout";
-    const isReadRequest = req.method === "GET" || req.method === "HEAD";
     const requestTimeoutMs = isCheckoutRequest ? 25000 : 10000;
     const readAbortController = isReadRequest ? new AbortController() : null;
     let readTimeoutId = null;
@@ -516,11 +523,7 @@ const resolveCheckoutCustomer = async (req, res, next) => {
       });
     }
 
-    const roles = Array.isArray(sessionData.roles) ? sessionData.roles : [];
-    const isCustomer = roles.includes("customer");
-    const isStaff = roles.some((r) => ["administrator", "shop_manager", "employee"].includes(r));
-
-    if (!isCustomer || isStaff) {
+    if (!rolesMatchAuthContext("customer", sessionData.roles) || !sessionData.roles?.includes("customer")) {
       return res.status(403).json({
         success: false,
         code: "CUSTOMER_ROLE_REQUIRED",
@@ -573,6 +576,7 @@ const resolveCheckoutCustomer = async (req, res, next) => {
       }
     }
 
+    req.storeCustomerSession = sessionData;
     req.wpUserId = sessionData.userId;
     req.user = {
       id: sessionData.userId,

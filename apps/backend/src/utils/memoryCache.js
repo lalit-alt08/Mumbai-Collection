@@ -330,7 +330,7 @@ export class MemoryCache {
     return false;
   }
 
-  async getOrFetch(key, fetchFn, ttlMs = this.defaultTtlMs) {
+  async getOrFetch(key, fetchFn, ttlMs = this.defaultTtlMs, { localFallbackOnly = false } = {}) {
     if (this.inFlightFlush) {
       await this.inFlightFlush.catch(() => {});
     } else if (this.failedInvalidations.size > 0 && this.redisActiveCheck()) {
@@ -350,13 +350,16 @@ export class MemoryCache {
       }
     }
 
-    const local = this.get(key);
-    if (local !== null) return local;
+    const redis = this.redisProvider();
+    const cacheLocally = !localFallbackOnly || !redis;
+    if (cacheLocally) {
+      const local = this.get(key);
+      if (local !== null) return local;
+    }
 
     if (this.inFlight.has(key)) return this.inFlight.get(key);
 
     const ns = getNamespace(key);
-    const redis = this.redisProvider();
     const revision = this.revision;
     let capturedGlobal = null;
     let capturedNs = null;
@@ -420,7 +423,7 @@ export class MemoryCache {
                 currentGlobal === globalGen &&
                 currentNs === nsGen
               ) {
-                this._putLocal(key, parsed, finalLocalTtl);
+                if (cacheLocally) this._putLocal(key, parsed, finalLocalTtl);
                 return parsed;
               }
               capturedGlobal = currentGlobal;
@@ -448,7 +451,7 @@ export class MemoryCache {
           }
         }
         if (fetchRevision === this.revision && generationsStable && !this._isKeyAffected(key)) {
-          this._putLocal(key, result, ttlMs);
+          if (cacheLocally) this._putLocal(key, result, ttlMs);
           if (canWriteRedis && currentGlobal !== null && typeof redis.psetex === "function") {
             void redis.psetex(makeRedisKey(currentGlobal, ns, currentNs, key), ttlMs, JSON.stringify(result)).catch(() => {});
           }

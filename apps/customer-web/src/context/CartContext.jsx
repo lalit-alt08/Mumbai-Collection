@@ -426,12 +426,15 @@ export const useCart = () => useContext(CartContext);
 
 export function CartRouteManager() {
   const { cart, loading, cartConfirmed, cartLoadError, refreshCart, setLoading, hasPendingMerge } = useCart();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const location = useLocation();
   const hasAttemptedRef = useRef(false);
   const prevUserIdRef = useRef(user?.id ?? null);
 
   useEffect(() => {
+    // Wait for account restoration before treating an initial cart as a guest cart.
+    if (authLoading) return;
+
     const currentUserId = user?.id ?? null;
     if (prevUserIdRef.current !== currentUserId) {
       prevUserIdRef.current = currentUserId;
@@ -470,7 +473,7 @@ export function CartRouteManager() {
       setLoading(true);
       refreshCart().catch(() => {});
     }
-  }, [location.pathname, cart, cartConfirmed, cartLoadError, refreshCart, user?.id, loading, setLoading, hasPendingMerge]);
+  }, [location.pathname, cart, cartConfirmed, cartLoadError, refreshCart, user?.id, authLoading, loading, setLoading, hasPendingMerge]);
 
   return null;
 }
