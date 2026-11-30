@@ -1,0 +1,16 @@
+# Mumbai Collection
+
+> Mumbai Collection is a local online store in Vasai, Maharashtra, offering toys, games, stationery, art supplies, and electronics.
+
+## Storefront
+
+- [Store homepage](https://mumbaicollections.in/): Current storefront and featured collections.
+- [Browse categories](https://mumbaicollections.in/categories): Browse the public product catalog by category.
+- [Contact Mumbai Collection](https://mumbaicollections.in/contact): Customer support and store contact information.
+
+## Store policies
+
+- [Shipping and delivery](https://mumbaicollections.in/shipping-policy): Delivery coverage and shipping information.
+- [Returns and refunds](https://mumbaicollections.in/return-policy): Return eligibility and refund information.
+- [Privacy policy](https://mumbaicollections.in/privacy-policy): How the storefront handles personal information.
+- [Terms of service](https://mumbaicollections.in/terms): Conditions for using the storefront and placing orders.
