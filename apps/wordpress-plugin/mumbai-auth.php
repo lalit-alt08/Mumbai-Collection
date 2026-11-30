@@ -8491,11 +8491,31 @@ function mumbai_admin_get_customers(WP_REST_Request $request) {
 
         $phone = mumbai_get_user_contact_phone($user_id);
 
-        $addr1 = (string) get_user_meta($user_id, 'billing_address_1', true);
-        $addr2 = (string) get_user_meta($user_id, 'billing_address_2', true);
-        $city  = trim((string) get_user_meta($user_id, 'billing_city', true));
-        $state = trim((string) get_user_meta($user_id, 'billing_state', true));
-        $postcode = (string) get_user_meta($user_id, 'billing_postcode', true);
+        $saved_addresses = get_user_meta($user_id, '_mumbai_saved_addresses', true);
+        $saved_address = null;
+        if (is_array($saved_addresses)) {
+            foreach ($saved_addresses as $candidate) {
+                if (!is_array($candidate)) continue;
+                if ($saved_address === null) $saved_address = $candidate;
+                if (strtolower((string) ($candidate['type'] ?? '')) === 'home') {
+                    $saved_address = $candidate;
+                    break;
+                }
+            }
+        }
+        if ($saved_address !== null) {
+            $addr1 = trim((string) ($saved_address['address_line1'] ?? ''));
+            $addr2 = trim((string) ($saved_address['address_line2'] ?? ''));
+            $city = trim((string) ($saved_address['city'] ?? ''));
+            $state = trim((string) ($saved_address['state'] ?? ''));
+            $postcode = trim((string) ($saved_address['pincode'] ?? ''));
+        } else {
+            $addr1 = (string) get_user_meta($user_id, 'billing_address_1', true);
+            $addr2 = (string) get_user_meta($user_id, 'billing_address_2', true);
+            $city = trim((string) get_user_meta($user_id, 'billing_city', true));
+            $state = trim((string) get_user_meta($user_id, 'billing_state', true));
+            $postcode = (string) get_user_meta($user_id, 'billing_postcode', true);
+        }
 
         $state_postcode = implode(' - ', array_filter([$state, $postcode]));
         $address_parts = array_filter([$addr1, $addr2, $city, $state_postcode]);
@@ -8514,7 +8534,7 @@ function mumbai_admin_get_customers(WP_REST_Request $request) {
             'full_address'    => $full_address,
             'registered_at'   => $u['user_registered'] ? date('c', strtotime($u['user_registered'])) : null,
             'ordersCount'     => (int) ($u['orders_count'] ?? 0),
-            'lifetimeSpent'   => (int) round((float) ($u['lifetime_spent'] ?? 0)),
+            'lifetimeSpent'   => round((float) ($u['lifetime_spent'] ?? 0), 2),
             'lastOrderDate'   => !empty($u['last_order_date']) ? date('c', strtotime($u['last_order_date'])) : null,
             'lastOrderId'     => !empty($u['last_order_id']) ? (int) $u['last_order_id'] : null,
             'is_suspended'    => $is_suspended,

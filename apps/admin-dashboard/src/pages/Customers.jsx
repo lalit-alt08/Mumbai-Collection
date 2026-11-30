@@ -39,6 +39,9 @@ const getCustomerInitials = (name) =>
     .slice(0, 2)
     .toUpperCase();
 
+const formatRupees = (value) =>
+  (Number(value) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+
 // Fixed delivery zone filter options
 const LOCATION_FILTER_OPTIONS = [
   {
@@ -791,7 +794,7 @@ function Customers() {
                         {/* LTV */}
                         <td className="py-3.5 px-4">
                           <div className="font-black text-gray-900 text-xs tracking-tight tabular-nums">
-                            ₹{Math.round(Number(c.lifetimeSpent) || 0).toLocaleString("en-IN")}
+                            ₹{formatRupees(c.lifetimeSpent)}
                           </div>
                         </td>
 
@@ -852,7 +855,7 @@ function Customers() {
                     <div className="grid grid-cols-2 gap-2 text-[11px] bg-gray-50/70 p-2.5 rounded-xl border border-gray-100">
                       <div>
                         <span className="text-[10px] text-gray-400 block font-semibold uppercase">Lifetime Value</span>
-                        <span className="font-black text-gray-900 text-xs tabular-nums">₹{Math.round(Number(c.lifetimeSpent) || 0).toLocaleString("en-IN")}</span>
+                        <span className="font-black text-gray-900 text-xs tabular-nums">₹{formatRupees(c.lifetimeSpent)}</span>
                       </div>
                       <div>
                         <span className="text-[10px] text-gray-400 block font-semibold uppercase">Orders (LTV)</span>
@@ -1041,7 +1044,7 @@ function Customers() {
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Lifetime Spend</span>
                   <div className="text-sm sm:text-base font-black text-gray-900 mt-0.5 tabular-nums">
-                    ₹{Math.round(Number(selectedCustomer.lifetimeSpent) || 0).toLocaleString("en-IN")}
+                    ₹{formatRupees(selectedCustomer.lifetimeSpent)}
                   </div>
                 </div>
                 <div>
@@ -1053,7 +1056,7 @@ function Customers() {
                 <div>
                   <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Average Basket</span>
                   <div className="text-sm sm:text-base font-black text-gray-900 mt-0.5 tabular-nums">
-                    ₹{selectedCustomer.ordersCount > 0 ? Math.round((Number(selectedCustomer.lifetimeSpent) || 0) / selectedCustomer.ordersCount).toLocaleString("en-IN") : 0}
+                    ₹{formatRupees(selectedCustomer.ordersCount > 0 ? (Number(selectedCustomer.lifetimeSpent) || 0) / selectedCustomer.ordersCount : 0)}
                   </div>
                 </div>
               </div>
@@ -1080,7 +1083,7 @@ function Customers() {
                     )}
                   </div>
                   <div className="sm:col-span-2">
-                    <span className="text-gray-400 block text-[10px] font-bold uppercase">Delivery Address</span>
+                    <span className="text-gray-400 block text-[10px] font-bold uppercase">Saved Address</span>
                     <span className="font-medium text-gray-700 leading-relaxed block mt-0.5">
                       {selectedCustomer.full_address || selectedCustomer.location}
                     </span>
@@ -1257,7 +1260,7 @@ function Customers() {
                           </div>
                           {p.captured_amount_paise > 0 && p.captured_amount_paise !== p.amount_paise && (
                             <div className="text-[9px] text-gray-400">
-                              Cap: ₹{Math.round(p.captured_amount_paise / 100)}
+                              Cap: ₹{formatRupees(p.captured_amount_paise / 100)}
                             </div>
                           )}
                         </div>

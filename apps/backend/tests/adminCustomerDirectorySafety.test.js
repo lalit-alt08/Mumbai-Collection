@@ -43,6 +43,18 @@ test("customer directory refresh preserves other cache entries and hides upstrea
     assert.equal(calls, 1);
     assert.deepEqual(serverCache.get(marker), { preserved: true });
 
+    wp.get = async () => ({
+      data: {
+        success: true,
+        customers: [{ id: 1, first_name: "Test", lifetimeSpent: 123.45, ordersCount: 1 }],
+        total: 1,
+        totalPages: 1,
+      },
+    });
+    const withPaise = response();
+    await getAdminCustomers({ query: { refresh: "true", search: "paise-test" } }, withPaise);
+    assert.equal(withPaise.body.customers[0].lifetimeSpent, 123.45);
+
     wp.get = async () => {
       const error = new Error("private database path");
       error.response = { status: 503, data: { message: "secret SQL details" } };

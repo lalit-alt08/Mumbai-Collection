@@ -30,7 +30,7 @@ const getISTDate = (date = new Date()) => new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 }).format(date);
 
-const formatRupees = (value) => `₹${Math.round(Number(value) || 0).toLocaleString("en-IN")}`;
+const formatRupees = (value) => `₹${(Number(value) || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const formatDay = (date) => new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
   day: "numeric",

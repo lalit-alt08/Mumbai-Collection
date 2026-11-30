@@ -102,7 +102,8 @@ function AdminLayout() {
   };
 
   const customerStoreUrl =
-    import.meta.env.VITE_CUSTOMER_URL || "http://localhost:5173";
+    import.meta.env.VITE_CUSTOMER_URL ||
+    (import.meta.env.PROD ? "https://mumbaicollections.in" : "http://localhost:5173");
 
   return (
     <div className="flex min-h-screen w-full max-w-full overflow-x-hidden bg-[#F8F9FA] text-[#1E1E1E]">

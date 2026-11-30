@@ -61,7 +61,7 @@ export const getAdminCustomers = async (req, res) => {
             const formattedCustomers = response.data.customers.map((c) => ({
               ...c,
               name: formatCustomerDisplayName(c.first_name, c.last_name, c.name || "Customer"),
-              lifetimeSpent: Math.round(Number(c.lifetimeSpent) || 0),
+              lifetimeSpent: Number(c.lifetimeSpent) || 0,
               ordersCount: Number(c.ordersCount) || 0,
             }));
 
