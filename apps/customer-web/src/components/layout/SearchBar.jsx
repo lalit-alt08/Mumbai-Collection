@@ -1,5 +1,5 @@
 import { AlertCircle, ArrowRight, Loader2, Search, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { searchProducts } from "../../services/productService";
 import { cleanProductTitle } from "../../utils/productUtils";
@@ -39,14 +39,13 @@ function SuggestionThumbnail({ src }) {
   );
 }
 
-function SearchBar() {
+function SearchBar({ open, setOpen }) {
   const location = useLocation();
   const navigate = useNavigate();
   const routeQuery = location.pathname === "/search"
     ? normalizeSearchQuery(new URLSearchParams(location.search).get("q"))
     : "";
   const [query, setQuery] = useState(routeQuery);
-  const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [request, setRequest] = useState(null);
   const [retry, setRetry] = useState(0);
@@ -61,10 +60,13 @@ function SearchBar() {
   const products = current?.products || EMPTY_PRODUCTS;
   const loading = expanded && !current;
   const selected = expanded ? products[activeIndex] : null;
+  const dismiss = useCallback(() => {
+    setOpen(false);
+    setActiveIndex(-1);
+  }, [setOpen]);
 
   useEffect(() => {
     if (location.pathname === "/search") setQuery(routeQuery);
-    setOpen(false);
     setActiveIndex(-1);
   }, [location.pathname, location.search, routeQuery]);
 
@@ -92,25 +94,20 @@ function SearchBar() {
   }, [current, expanded, requestKey, retry]);
 
   useEffect(() => {
-    if (!expanded) return;
+    if (!open) return;
     const dismissOutside = (event) => {
       if (!formRef.current?.contains(event.target)) {
-        setOpen(false);
-        setActiveIndex(-1);
+        dismiss();
+        inputRef.current?.blur();
       }
     };
     document.addEventListener("pointerdown", dismissOutside);
     return () => document.removeEventListener("pointerdown", dismissOutside);
-  }, [expanded]);
+  }, [dismiss, open]);
 
   useEffect(() => {
     if (selected) document.getElementById(`search-suggestion-${activeIndex}`)?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, selected]);
-
-  const dismiss = () => {
-    setOpen(false);
-    setActiveIndex(-1);
-  };
 
   const openResults = () => {
     if (!canSearch) {
@@ -124,9 +121,10 @@ function SearchBar() {
 
   const handleKeyDown = (event) => {
     if (event.nativeEvent.isComposing || composing) return;
-    if (event.key === "Escape" && expanded) {
+    if (event.key === "Escape" && open) {
       event.preventDefault();
       dismiss();
+      inputRef.current?.blur();
     } else if (canSearch && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
       event.preventDefault();
       setOpen(true);
@@ -160,10 +158,16 @@ function SearchBar() {
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) dismiss();
       }}
-      className="relative w-full"
+      className="relative w-full min-w-0"
     >
-      <div className="store-search-capsule flex min-h-12 items-center rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3 shadow-sm transition focus-within:border-[#22499F] focus-within:ring-2 focus-within:ring-[#22499F]/20">
-        <Search size={19} aria-hidden="true" className="shrink-0 text-[#22499F]" />
+      <div className="store-search-capsule flex min-h-12 items-center rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-1 shadow-sm transition focus-within:border-[#22499F] focus-within:ring-2 focus-within:ring-[#22499F]/20">
+        <button
+          type="submit"
+          aria-label="Search catalog"
+          className="grid size-11 shrink-0 place-items-center rounded-full text-[#22499F] hover:bg-[#F0F8E8] focus-visible:outline-2 focus-visible:outline-[#22499F]"
+        >
+          <Search size={19} aria-hidden="true" />
+        </button>
         <input
           ref={inputRef}
           id="store-search-input"
@@ -191,25 +195,16 @@ function SearchBar() {
           onKeyDown={handleKeyDown}
           onCompositionStart={() => setComposing(true)}
           onCompositionEnd={() => setComposing(false)}
-          className="min-w-0 flex-1 border-0 bg-transparent px-2.5 text-base font-semibold text-[#1E293B] outline-none placeholder:text-[#64748B] [&::-webkit-search-cancel-button]:hidden"
+          className="w-0 min-w-0 flex-1 appearance-none border-0 bg-transparent pr-2.5 text-base font-semibold text-[#1E293B] outline-none placeholder:text-[#64748B] [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (
           <button
             type="button"
-            onClick={() => { setQuery(""); setRequest(null); dismiss(); inputRef.current?.focus(); }}
+            onClick={() => { setQuery(""); setRequest(null); setActiveIndex(-1); setOpen(true); inputRef.current?.focus(); }}
             aria-label="Clear search"
             className="grid size-11 shrink-0 place-items-center rounded-full text-[#64748B] hover:bg-[#F0F8E8] focus-visible:outline-2 focus-visible:outline-[#22499F]"
           >
             <X size={17} aria-hidden="true" />
-          </button>
-        )}
-        {canSearch && (
-          <button
-            type="submit"
-            aria-label="Search catalog"
-            className="grid size-11 shrink-0 place-items-center rounded-full text-[#22499F] hover:bg-[#F0F8E8] focus-visible:outline-2 focus-visible:outline-[#22499F]"
-          >
-            <ArrowRight size={20} aria-hidden="true" />
           </button>
         )}
       </div>

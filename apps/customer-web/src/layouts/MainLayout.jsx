@@ -1,3 +1,4 @@
+import { useCallback, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 
 import Header from "../components/layout/Header";
@@ -10,6 +11,11 @@ import InstallPrompt from "../components/common/InstallPrompt";
 function MainLayout() {
   const location = useLocation();
   const path = location.pathname;
+  const [activeSearchLocationKey, setActiveSearchLocationKey] = useState(null);
+  const isSearchActive = activeSearchLocationKey === location.key;
+  const setSearchActive = useCallback((active) => {
+    setActiveSearchLocationKey(active ? location.key : null);
+  }, [location.key]);
 
   const hideHeaderPages = [
     "/login",
@@ -93,7 +99,12 @@ function MainLayout() {
       }`}
     >
       <NetworkBanner />
-      {!isHeaderHidden && <Header />}
+      {!isHeaderHidden && (
+        <Header
+          isSearchActive={isSearchActive}
+          onSearchActiveChange={setSearchActive}
+        />
+      )}
 
       <main
         className={`w-full flex-1 ${
@@ -125,7 +136,7 @@ function MainLayout() {
 
       {isFooterVisible && <Footer />}
 
-      <FloatingCartBar />
+      <FloatingCartBar hiddenForSearch={isSearchActive || path === "/search"} />
       <InstallPrompt />
       <BottomNav />
     </div>

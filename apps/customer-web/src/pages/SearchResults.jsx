@@ -65,8 +65,8 @@ function SearchResults() {
     <main className="min-h-screen w-full bg-[#F0F8E8] px-4 pb-28 pt-4 text-[#1E293B] sm:px-6 md:pt-7">
       <div className="mx-auto max-w-7xl space-y-4 sm:space-y-5" aria-busy={loading}>
         <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b border-[#E2E8F0]/80 pb-3">
-          <div>
-            <h1 className="mt-1 text-xl font-extrabold tracking-tight sm:text-2xl">
+          <div className="min-w-0">
+            <h1 className="mt-1 wrap-anywhere text-xl font-extrabold tracking-tight sm:text-2xl">
               Results for “{query || "…"}”
             </h1>
           </div>

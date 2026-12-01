@@ -9,7 +9,7 @@ import CategoryIconBar from "../home/CategoryIconBar";
 import { getCachedCategories, getCategoriesSWR } from "../../services/productService";
 import { useStorefrontTheme } from "../../utils/storefrontTheme.js";
 
-function Header() {
+function Header({ isSearchActive, onSearchActiveChange }) {
   const { user } = useAuth();
   const theme = useStorefrontTheme();
   const location = useLocation();
@@ -137,7 +137,7 @@ function Header() {
             )}
 
             {/* ================= SEARCH BAR & CONTROLS ROW ================= */}
-            <div className="relative flex items-center gap-2.5 pb-1 sm:gap-3 md:gap-3.5 lg:gap-4">
+            <div className="relative flex min-w-0 items-center gap-2.5 pb-1 sm:gap-3 md:gap-3.5 lg:gap-4">
               {/* ================= CIRCULAR BACK BUTTON (Search page) ================= */}
               {isSearchPage && (
                 <HapticTapTarget className="h-11 w-11 shrink-0" radius="9999px">
@@ -160,7 +160,7 @@ function Header() {
               )}
 
               <div className="flex-1 min-w-0">
-                <SearchBar />
+                <SearchBar open={isSearchActive} setOpen={onSearchActiveChange} />
               </div>
 
               {/* ================= USER PROFILE — SEPARATE CIRCULAR BUTTON OUTSIDE SEARCHBOX ================= */}

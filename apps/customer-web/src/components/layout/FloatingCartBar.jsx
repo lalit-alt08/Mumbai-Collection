@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { useCart } from "../../context/CartContext";
 import { getCatalogImageUrl } from "../../utils/imageUtils";
 
-function FloatingCartBar() {
+function FloatingCartBar({ hiddenForSearch }) {
   const { cart } = useCart();
   const location = useLocation();
   const path = location.pathname;
@@ -125,7 +125,7 @@ function FloatingCartBar() {
     ? cart.items.reduce((total, item) => total + (Number(item.quantity) || 0), 0)
     : 0;
 
-  if (isModalOpen || hideOnPages.some((p) => path.startsWith(p)) || !hasItems || totalItems === 0) {
+  if (hiddenForSearch || isModalOpen || hideOnPages.some((p) => path.startsWith(p)) || !hasItems || totalItems === 0) {
     return null;
   }
 
