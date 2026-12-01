@@ -24,6 +24,8 @@ import { useAuth } from "../context/AuthContext";
 import { isValidPersonName } from "../utils/nameValidator";
 import { formatOrderPlacedDateTime } from "../utils/orderDateTime.js";
 
+const RESUME_REFRESH_COOLDOWN_MS = 1000;
+
 function TrackOrder() {
   const { orderId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -42,6 +44,8 @@ function TrackOrder() {
 
   const pollTimerRef = useRef(null);
   const pollCountRef = useRef(0);
+  const lastResumeRefreshRef = useRef(null);
+  const initialNetworkFailureRef = useRef(null);
   const requestControllerRef = useRef(null);
   const requestSequenceRef = useRef(0);
   const activeOrderIdRef = useRef(activeOrderId);
@@ -72,6 +76,7 @@ function TrackOrder() {
 
     try {
       if (!isBackground) {
+        initialNetworkFailureRef.current = null;
         setLoading(true);
         setError("");
         setOrder(null);
@@ -107,6 +112,7 @@ function TrackOrder() {
           // Keep the last successful order visible if a background refresh fails, and warn user
           setIsStale(true);
         } else if (!isBackground) {
+          if (!err.response) initialNetworkFailureRef.current = idToFetch;
           setError(getFriendlyErrorMessage(err, "Unable to load order tracking right now. Please try again."));
           setOrder(null);
         }
@@ -142,10 +148,30 @@ function TrackOrder() {
     };
   }, [activeOrderId, authLoading, user, fetchOrder]);
 
+  useEffect(() => {
+    if (!activeOrderId || authLoading || !user) return;
+
+    const retryInitialOrder = () => {
+      if (
+        document.hidden || navigator.onLine === false || requestControllerRef.current ||
+        initialNetworkFailureRef.current !== activeOrderId
+      ) return;
+
+      void fetchOrder(activeOrderId);
+    };
+
+    window.addEventListener("online", retryInitialOrder);
+    document.addEventListener("visibilitychange", retryInitialOrder);
+    return () => {
+      window.removeEventListener("online", retryInitialOrder);
+      document.removeEventListener("visibilitychange", retryInitialOrder);
+    };
+  }, [activeOrderId, authLoading, user, fetchOrder]);
+
   // Visibility-aware polling (about every 30 seconds while the order is active).
   useEffect(() => {
     const currentOrder = orderRef.current;
-    if (!activeOrderId || !currentOrder) {
+    if (!activeOrderId || !currentOrder || Number(currentOrder.id) !== Number(activeOrderId)) {
       return;
     }
 
@@ -164,9 +190,10 @@ function TrackOrder() {
     }
 
     let isDisposed = false;
+    const canPoll = () => !isDisposed && !document.hidden && navigator.onLine !== false;
 
     const scheduleNextPoll = () => {
-      if (!pollTimerRef.current && !document.hidden && !isDisposed) {
+      if (!pollTimerRef.current && canPoll()) {
         pollCountRef.current += 1;
         // Adaptive polling interval: 30s initial, 60s medium, 120s long-stay
         const baseInterval =
@@ -178,11 +205,9 @@ function TrackOrder() {
         const jitterMs = Math.floor(Math.random() * 5000);
         pollTimerRef.current = setTimeout(async () => {
           pollTimerRef.current = null;
-          if (document.hidden || isDisposed) return;
-          await fetchOrder(activeOrderId, true);
-          if (!isDisposed) {
-            scheduleNextPoll();
-          }
+          if (!canPoll()) return;
+          if (!requestControllerRef.current) await fetchOrder(activeOrderId, true);
+          scheduleNextPoll();
         }, baseInterval + jitterMs);
       }
     };
@@ -194,29 +219,44 @@ function TrackOrder() {
       }
     };
 
+    const refreshOnResume = () => {
+      if (!canPoll()) return;
+      const now = Date.now();
+      const lastRefresh = lastResumeRefreshRef.current;
+      if (requestControllerRef.current || (
+        lastRefresh?.orderId === activeOrderId && now - lastRefresh.at < RESUME_REFRESH_COOLDOWN_MS
+      )) {
+        scheduleNextPoll();
+        return;
+      }
+
+      lastResumeRefreshRef.current = { orderId: activeOrderId, at: now };
+      stopPolling();
+      pollCountRef.current = 0;
+      void fetchOrder(activeOrderId, true).finally(scheduleNextPoll);
+    };
+
     const handleVisibilityChange = () => {
       if (document.hidden) {
         stopPolling();
       } else {
-        if (isDisposed) return;
-        pollCountRef.current = 0; // Reset backoff counter when customer returns to tab
-        void fetchOrder(activeOrderId, true).finally(() => {
-          if (!isDisposed) {
-            scheduleNextPoll();
-          }
-        });
+        refreshOnResume();
       }
     };
 
     scheduleNextPoll();
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("online", refreshOnResume);
+    window.addEventListener("offline", stopPolling);
 
     return () => {
       isDisposed = true;
       stopPolling();
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("online", refreshOnResume);
+      window.removeEventListener("offline", stopPolling);
     };
-  }, [activeOrderId, order?.status, fetchOrder]);
+  }, [activeOrderId, order?.id, order?.status, fetchOrder]);
 
   const handleSearch = (e) => {
     e.preventDefault();

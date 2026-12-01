@@ -40,6 +40,7 @@ function GoogleAuthButtonInner({
   disabled = false,
   onBusyChange,
   scriptError = false,
+  onRetryScript,
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -65,8 +66,31 @@ function GoogleAuthButtonInner({
   const [loading, setLoading] = useState(false);
   const [internalError, setInternalError] = useState("");
   const [linked, setLinked] = useState(false);
-  const isBusy = loading || (!scriptLoadedSuccessfully && !scriptError);
-  const isDisabled = disabled || loading || !scriptLoadedSuccessfully;
+  const [waitingForGoogle, setWaitingForGoogle] = useState(false);
+  const [scriptTimedOut, setScriptTimedOut] = useState(false);
+  const isBusy = loading || waitingForGoogle;
+  const isDisabled = disabled || loading || waitingForGoogle;
+
+  useEffect(() => {
+    if (!waitingForGoogle) return;
+    if (scriptLoadedSuccessfully) {
+      setWaitingForGoogle(false);
+      setScriptTimedOut(false);
+      setInternalError("Google sign-in is ready. Please tap the button to continue.");
+      return;
+    }
+    if (scriptError) {
+      setWaitingForGoogle(false);
+      setInternalError("Google sign-in couldn't load. Tap the button to retry or sign in with email.");
+      return;
+    }
+    const timer = setTimeout(() => {
+      setWaitingForGoogle(false);
+      setScriptTimedOut(true);
+      setInternalError("Google sign-in is taking longer than expected. Tap the button to retry or sign in with email.");
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [waitingForGoogle, scriptLoadedSuccessfully, scriptError]);
 
   const handleLoginSuccess = async (codeResponse) => {
     const pendingAttempt = pendingPopupAttemptRef.current;
@@ -190,6 +214,15 @@ function GoogleAuthButtonInner({
         type="button"
         onClick={() => {
           if (isDisabled) return;
+          if (!scriptLoadedSuccessfully) {
+            setInternalError("");
+            if (scriptError || scriptTimedOut) {
+              onRetryScript();
+            } else {
+              setWaitingForGoogle(true);
+            }
+            return;
+          }
           const attemptId = ++authAttemptRef.current;
           const preAuthEpoch = typeof getAuthEpoch === "function" ? getAuthEpoch() : null;
           pendingPopupAttemptRef.current = { attemptId, preAuthEpoch };
@@ -217,14 +250,19 @@ function GoogleAuthButtonInner({
 
 export default function GoogleAuthButton(props) {
   const [scriptError, setScriptError] = useState(false);
+  const [scriptAttempt, setScriptAttempt] = useState(0);
 
   return (
     <GoogleOAuthProvider
+      key={scriptAttempt}
       clientId={GOOGLE_CLIENT_ID}
       onScriptLoadSuccess={() => setScriptError(false)}
       onScriptLoadError={() => setScriptError(true)}
     >
-      <GoogleAuthButtonInner {...props} scriptError={scriptError} />
+      <GoogleAuthButtonInner {...props} scriptError={scriptError} onRetryScript={() => {
+        setScriptError(false);
+        setScriptAttempt((attempt) => attempt + 1);
+      }} />
     </GoogleOAuthProvider>
   );
 }

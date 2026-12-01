@@ -1,7 +1,7 @@
 import { serverCache } from "../utils/memoryCache.js";
 import { logger } from "../utils/logger.js";
 
-const ORDER_DETAIL_TTL_MS = 20000;
+const ORDER_DETAIL_TTL_MS = 90_000;
 const getOrderCacheKey = (orderId) => `order:detail:${encodeURIComponent(orderId)}`;
 
 // Read Redis on each new request when available so status updates in another

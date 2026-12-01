@@ -6,6 +6,7 @@
  * 2. Namespace generation (mumbai:cache:ns_gen:v3:<ns>): Bumped on targeted invalidation
  *    (e.g. invalidatePrefix("catalog:")) so catalog updates do not touch unrelated
  *    caches (orders, employee, reviews, admin, etc.).
+ *    Order detail keys use their own short-lived generation per order.
  */
 import { getRedisClient, getRedisSubscriber, isRedisConfigured, isRedisActive } from "../config/redis.js";
 import { logger } from "./logger.js";
@@ -25,9 +26,15 @@ const defaultSpoolPath = () => {
 
 const CHANNEL = "mumbai:cache:invalidate:v3";
 const GLOBAL_GEN_KEY = "mumbai:cache:global_gen:v3";
+const ORDER_DETAIL_NAMESPACE_PREFIX = "order:detail:";
+const ORDER_DETAIL_GENERATION_TTL_MS = 5 * 60_000;
+
+const isOrderDetailNamespace = (value) =>
+  value.startsWith(ORDER_DETAIL_NAMESPACE_PREFIX) && value.length > ORDER_DETAIL_NAMESPACE_PREFIX.length;
 
 const getNamespace = (str = "") => {
   if (!str) return "global";
+  if (isOrderDetailNamespace(str)) return str;
   const idx = str.indexOf(":");
   return idx > 0 ? str.slice(0, idx).toLowerCase() : (str.toLowerCase() || "global");
 };
@@ -36,8 +43,24 @@ const getNsGenKey = (namespace) => `mumbai:cache:ns_gen:v3:${namespace}`;
 
 const getRedisGenerations = async (redis, ns) => {
   if (!redis) return ["0", "0"];
-  const [globalGen, nsGen] = await redis.mget(GLOBAL_GEN_KEY, getNsGenKey(ns));
+  const namespaceKey = getNsGenKey(ns);
+  let [globalGen, nsGen] = await redis.mget(GLOBAL_GEN_KEY, namespaceKey);
+  if (isOrderDetailNamespace(ns) && nsGen === null) {
+    // A fresh token prevents a slow read from reusing an expired generation.
+    await redis.set(namespaceKey, randomUUID(), "PX", ORDER_DETAIL_GENERATION_TTL_MS, "NX");
+    [globalGen, nsGen] = await redis.mget(GLOBAL_GEN_KEY, namespaceKey);
+    if (nsGen === null) throw new Error("Order detail cache generation is unavailable");
+  }
   return [globalGen || "0", nsGen || "0"];
+};
+
+const advanceRedisGeneration = async (redis, type, value) => {
+  if (type === "clear") return redis.incr(GLOBAL_GEN_KEY);
+  const ns = getNamespace(value);
+  if (isOrderDetailNamespace(ns)) {
+    return redis.set(getNsGenKey(ns), randomUUID(), "PX", ORDER_DETAIL_GENERATION_TTL_MS);
+  }
+  return redis.incr(getNsGenKey(ns));
 };
 
 const makeRedisKey = (globalGen, ns, nsGen, key) =>
@@ -118,6 +141,7 @@ export class MemoryCache {
     this.persistencePath = persistencePath;
     this.store = new Map();
     this.inFlight = new Map();
+    this.inFlightOrderGenerations = new WeakMap();
     this.source = randomUUID();
     this.revision = 0;
     this.pendingInvalidations = Promise.resolve();
@@ -357,10 +381,28 @@ export class MemoryCache {
       if (local !== null) return local;
     }
 
-    if (this.inFlight.has(key)) return this.inFlight.get(key);
-
     const ns = getNamespace(key);
+    const orderDetail = isOrderDetailNamespace(ns);
+    // Check Redis before joining an order read on this worker. Another worker
+    // may already have invalidated the order while Pub/Sub is still in transit.
+    const orderGenerations = orderDetail && redis
+      ? await this.generationReader(redis, ns).catch(() => null)
+      : null;
+    const pending = this.inFlight.get(key);
+    if (pending) {
+      const pendingGenerations = this.inFlightOrderGenerations.get(pending);
+      if (!orderDetail || (orderGenerations
+        ? pendingGenerations?.[0] === orderGenerations[0] && pendingGenerations[1] === orderGenerations[1]
+        : !pendingGenerations)) {
+        return pending;
+      }
+    }
+
     const revision = this.revision;
+    // Exact order invalidations remove only the affected in-flight read.
+    const isCurrentRead = (expectedRevision) => orderDetail
+      ? this.inFlight.get(key) === promise
+      : this.revision === expectedRevision;
     let capturedGlobal = null;
     let capturedNs = null;
 
@@ -375,9 +417,9 @@ export class MemoryCache {
         return await fetchFn();
       }
 
-      if (redis) {
+      if (redis && (!orderDetail || orderGenerations)) {
         try {
-          const [globalGen, nsGen] = await this.generationReader(redis, ns);
+          const [globalGen, nsGen] = orderGenerations ?? await this.generationReader(redis, ns);
           capturedGlobal = globalGen;
           capturedNs = nsGen;
           const redisKey = makeRedisKey(globalGen, ns, nsGen, key);
@@ -419,7 +461,7 @@ export class MemoryCache {
 
               if (
                 !isStale &&
-                revision === this.revision &&
+                isCurrentRead(revision) &&
                 currentGlobal === globalGen &&
                 currentNs === nsGen
               ) {
@@ -434,7 +476,7 @@ export class MemoryCache {
       }
       const fetchRevision = this.revision;
       const result = await fetchFn();
-      if (fetchRevision === this.revision && result !== undefined) {
+      if (isCurrentRead(fetchRevision) && result !== undefined) {
         let generationsStable = true;
         let canWriteRedis = Boolean(redis && capturedGlobal !== null);
         let currentGlobal = capturedGlobal;
@@ -450,7 +492,7 @@ export class MemoryCache {
             logger.debug({ err: err.message }, "Cache generation recheck unavailable");
           }
         }
-        if (fetchRevision === this.revision && generationsStable && !this._isKeyAffected(key)) {
+        if (isCurrentRead(fetchRevision) && generationsStable && !this._isKeyAffected(key)) {
           if (cacheLocally) this._putLocal(key, result, ttlMs);
           if (canWriteRedis && currentGlobal !== null && typeof redis.psetex === "function") {
             void redis.psetex(makeRedisKey(currentGlobal, ns, currentNs, key), ttlMs, JSON.stringify(result)).catch(() => {});
@@ -459,6 +501,7 @@ export class MemoryCache {
       }
       return result;
     })();
+    if (orderGenerations) this.inFlightOrderGenerations.set(promise, orderGenerations);
     this.inFlight.set(key, promise);
     try { return await promise; }
     finally { if (this.inFlight.get(key) === promise) this.inFlight.delete(key); }
@@ -483,12 +526,7 @@ export class MemoryCache {
           const version = this.invalidationVersions.get(item) || 0;
           try {
             const { type, value } = JSON.parse(item);
-            if (type === "clear") {
-              await redis.incr(GLOBAL_GEN_KEY);
-            } else {
-              const ns = getNamespace(value);
-              await redis.incr(getNsGenKey(ns));
-            }
+            await advanceRedisGeneration(redis, type, value);
             if (typeof redis.publish === "function") {
               await redis.publish(CHANNEL, JSON.stringify({ source: this.source, type, value }));
             }
@@ -540,14 +578,7 @@ export class MemoryCache {
     // 3. Redis is configured and active: perform generation bump and pub/sub broadcast.
     const task = (async () => {
       try {
-        if (type === "clear") {
-          // Bump the single global generation to invalidate all Redis entries across all namespaces
-          await redis.incr(GLOBAL_GEN_KEY);
-        } else {
-          // Targeted invalidation bumps only this specific namespace generation
-          const ns = getNamespace(value);
-          await redis.incr(getNsGenKey(ns));
-        }
+        await advanceRedisGeneration(redis, type, value);
         await redis.publish(CHANNEL, JSON.stringify({ source: this.source, type, value }));
       } catch (err) {
         this._queueFailedInvalidation(type, value);
