@@ -106,7 +106,7 @@ function Favorites() {
         ) : favorites.length === 0 ? (
           /* Empty State */
           <div className="flex min-h-[45vh] flex-col items-center justify-center rounded-[22px] bg-[#FFFFFF] p-8 text-center shadow-lg border border-[#E2E8F0]/80">
-            <div className="mb-3.5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#FFFFFF] text-pink-400 shadow-xs border border-[#E2E8F0]">
+            <div className="store-wishlist-heart mb-3.5 flex h-16 w-16 items-center justify-center rounded-2xl bg-[#FFFFFF] text-pink-400 shadow-xs border border-[#E2E8F0]">
               <Heart size={30} className="fill-pink-400 text-pink-400" />
             </div>
             <h2 className="text-base sm:text-lg font-extrabold text-[#1E293B]">

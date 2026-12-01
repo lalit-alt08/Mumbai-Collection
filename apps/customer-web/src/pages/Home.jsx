@@ -59,6 +59,19 @@ function Home() {
   const [stockWindow, setStockWindow] = useState(0);
   const nextOffsetRef = useRef(cachedHomeData.pagination?.next_offset ?? null);
   const sentinelRef = useRef(null);
+  const categoryInvitationObserverRef = useRef(null);
+  const observeCategoryInvitation = useCallback((element) => {
+    categoryInvitationObserverRef.current?.disconnect();
+    if (!element || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        element.classList.add("store-soft-fade");
+        observer.disconnect();
+      }
+    }, { threshold: 0.1 });
+    categoryInvitationObserverRef.current = observer;
+    observer.observe(element);
+  }, []);
   const isLoadingMoreRef = useRef(false);
   const generationRef = useRef(0);
   const mountedRef = useRef(false);
@@ -462,7 +475,7 @@ function Home() {
             )}
 
             {/* Explore All Categories Banner */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-5 sm:p-6 shadow-xs mt-6 sm:mt-8">
+            <div ref={observeCategoryInvitation} className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] p-5 sm:p-6 shadow-xs mt-6 sm:mt-8">
               <div className="text-center sm:text-left">
                 <h3 className="text-base sm:text-lg font-bold text-[#1E293B]">Looking for more categories?</h3>
                 <p className="text-sm sm:text-base font-semibold text-[#64748B] mt-0.5">Explore every department and collection in one place</p>

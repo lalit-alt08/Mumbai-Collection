@@ -682,6 +682,22 @@ body {
   box-shadow: none !important;
 }
 
+/* Small, one-time effects for the categories invitation and empty wishlist. */
+@keyframes store-soft-fade {
+  from { opacity: 0.75; }
+  to { opacity: 1; }
+}
+
+@keyframes store-heart-appear {
+  from { opacity: 0.75; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .store-soft-fade { animation: store-soft-fade 400ms ease-out both; }
+  .store-wishlist-heart { animation: store-heart-appear 400ms ease-out both; }
+}
+
 /* Respect user's device motion preferences (except essential progress/loading spinners & live badge cues) */
 @media (prefers-reduced-motion: reduce) {
   *:not(.animate-spin):not([data-animate="spin"]):not([data-animate="live"]):not([data-animate="live"] *),
