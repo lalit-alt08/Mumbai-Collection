@@ -158,7 +158,7 @@ function SearchBar({ open, setOpen }) {
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) dismiss();
       }}
-      className="relative w-full min-w-0"
+      className="w-full min-w-0"
     >
       <div className="store-search-capsule flex min-h-12 items-center rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-1 shadow-sm transition focus-within:border-[#22499F] focus-within:ring-2 focus-within:ring-[#22499F]/20">
         <button
@@ -210,8 +210,9 @@ function SearchBar({ open, setOpen }) {
       </div>
       <p role="status" className="sr-only">{expanded ? status : ""}</p>
 
+      {/* Position against the full header row, including its adjacent controls. */}
       {expanded && (
-        <div className="absolute inset-x-0 top-full z-50 mt-2 max-h-[min(55dvh,28rem)] overflow-y-auto overscroll-contain rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] shadow-xl">
+        <div className="absolute inset-x-0 top-full z-50 mt-1 max-h-[min(55dvh,28rem)] overflow-y-auto overscroll-contain rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF] shadow-xl">
           {products.length > 0 && (
             <div aria-hidden="true" className="flex justify-between border-b border-[#E2E8F0] px-3 py-2 text-xs font-semibold text-[#64748B]">
               <span>Products</span>
