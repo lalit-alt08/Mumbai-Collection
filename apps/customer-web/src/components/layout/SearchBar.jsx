@@ -155,6 +155,10 @@ function SearchBar({ open, setOpen }) {
       role="search"
       aria-label="Product search"
       onSubmit={(event) => { event.preventDefault(); if (!composing) openResults(); }}
+      onMouseDown={(event) => {
+        // Safari can blur the input before clicking a button, removing the dropdown mid-tap.
+        if (event.target.closest("button, a")) event.preventDefault();
+      }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) dismiss();
       }}
@@ -234,7 +238,6 @@ function SearchBar({ open, setOpen }) {
                   aria-selected={isSelected}
                   tabIndex={-1}
                   to={`/product/${product.id}`}
-                  onMouseDown={(event) => event.preventDefault()}
                   onClick={dismiss}
                   className={`flex min-h-14 items-center gap-2.5 border-b border-[#E2E8F0] px-3 py-2 text-[#1E293B] ${isSelected ? "bg-[#F0F8E8]" : "hover:bg-[#F0F8E8]/60"}`}
                 >

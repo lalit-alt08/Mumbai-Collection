@@ -105,7 +105,7 @@ function Header({ isSearchActive, onSearchActiveChange }) {
       id="storefront-header"
       className={`sticky z-50 w-full ${headerBgClass} px-3 sm:px-4 md:px-8 pb-2 sm:pb-2.5 md:pb-3`}
       style={{
-        top: isHomePage && !isInputFocused
+        top: isHomePage && !isInputFocused && !isSearchActive
           ? `calc(var(--network-banner-height, 0px) - ${searchAreaHeight}px)`
           : "var(--network-banner-height, 0px)",
         paddingTop: "max(8px, calc(var(--safe-area-top, env(safe-area-inset-top, 0px)) + 4px))",
