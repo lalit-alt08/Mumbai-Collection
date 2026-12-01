@@ -21,6 +21,7 @@ import {
 import {
   getEmployees,
   requestEmployeeAccess,
+  removeEmployeeInvitation,
   approveEmployee,
   rejectEmployee,
   updateEmployeeStatus,
@@ -45,7 +46,7 @@ function Employees() {
 
   // Action confirmation modals
   const [actionTarget, setActionTarget] = useState(null); // employee item
-  const [actionType, setActionType] = useState(null); // 'approve' | 'reject' | 'deactivate' | 'reactivate' | 'revoke'
+  const [actionType, setActionType] = useState(null);
   const [rejectReason, setRejectReason] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
 
@@ -138,12 +139,20 @@ function Employees() {
       } else if (actionType === "revoke") {
         const res = await revokeEmployeeSessions(actionTarget.id);
         showSuccess(res.message || "All sessions revoked successfully.");
+      } else if (actionType === "remove invitation") {
+        const res = await removeEmployeeInvitation(actionTarget.email);
+        showSuccess(res.message || "Staff invitation removed.");
       }
 
       setActionTarget(null);
       setActionType(null);
       fetchEmployeeList();
     } catch (err) {
+      if (err.response?.status === 409 || err.response?.data?.code === "SESSION_REVOCATION_INCOMPLETE") {
+        setActionTarget(null);
+        setActionType(null);
+        await fetchEmployeeList();
+      }
       setError(err.response?.data?.message || err.message || "Action failed.");
     } finally {
       setActionLoading(false);
@@ -520,9 +529,17 @@ function Employees() {
                         )}
 
                         {emp.status === "allowlisted" && (
-                          <span className="text-[11px] text-gray-400 font-semibold italic">
-                            Awaiting customer registration
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActionTarget(emp);
+                              setActionType("remove invitation");
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                          >
+                            <XCircle size={12} />
+                            Remove invitation
+                          </button>
                         )}
                       </div>
                     </td>
@@ -610,13 +627,13 @@ function Employees() {
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <div className="flex items-center gap-2">
                 {actionType === "approve" && <CheckCircle2 size={18} className="text-emerald-600" />}
-                {actionType === "reject" && <XCircle size={18} className="text-rose-600" />}
+                {(actionType === "reject" || actionType === "remove invitation") && <XCircle size={18} className="text-rose-600" />}
                 {actionType === "deactivate" && <Ban size={18} className="text-rose-600" />}
                 {actionType === "reactivate" && <RotateCcw size={18} className="text-emerald-600" />}
                 {actionType === "revoke" && <KeyRound size={18} className="text-amber-600" />}
 
                 <h3 className="text-base font-black text-gray-900 capitalize">
-                  {`${actionType} Employee Access`}
+                  {actionType === "remove invitation" ? "Remove Staff Invitation" : `${actionType} Employee Access`}
                 </h3>
               </div>
               <button
@@ -722,7 +739,7 @@ function Employees() {
                 className={`rounded-xl px-5 py-2 text-xs font-extrabold text-white shadow-xs transition active:scale-95 cursor-pointer disabled:opacity-50 ${
                   actionType === "approve" || actionType === "reactivate"
                     ? "bg-emerald-600 hover:bg-emerald-500"
-                    : actionType === "reject" || actionType === "deactivate"
+                    : actionType === "reject" || actionType === "deactivate" || actionType === "remove invitation"
                     ? "bg-rose-600 hover:bg-rose-500"
                     : "bg-[#121417] hover:bg-gray-800"
                 }`}

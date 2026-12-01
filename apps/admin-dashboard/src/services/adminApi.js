@@ -120,6 +120,11 @@ export const getEmployees = async (params = {}) => {
   return res.data;
 };
 
+export const removeEmployeeInvitation = async (email) => {
+  const res = await api.delete("/employees/invitation", { data: { email } });
+  return res.data;
+};
+
 export const requestEmployeeAccess = async (data) => {
   const res = await api.post("/employees/access", data);
   return res.data;

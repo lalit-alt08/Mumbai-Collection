@@ -627,6 +627,11 @@ add_action('rest_api_init', function () {
         'callback'            => 'mumbai_admin_request_employee_access',
         'permission_callback' => 'mumbai_internal_server_permission',
     ]);
+    register_rest_route('mumbai-auth/v1', '/admin/employees/invitation', [
+        'methods'             => 'DELETE',
+        'callback'            => 'mumbai_admin_remove_employee_invitation',
+        'permission_callback' => 'mumbai_internal_server_permission',
+    ]);
     register_rest_route('mumbai-auth/v1', '/admin/employees/approve', [
         'methods'             => 'POST',
         'callback'            => 'mumbai_admin_approve_employee',
@@ -1653,11 +1658,12 @@ function mumbai_register_locked(WP_REST_Request $request)
     mumbai_sync_customer_search_index($user_id);
 
     // Check if email was pre-allowlisted for employee access
-    $allowlist = get_option('_mumbai_employee_allowlist', []);
     $norm_email = strtolower(trim($email));
-    if (is_array($allowlist) && isset($allowlist[$norm_email])) {
+    $invitation_result = mumbai_with_employee_allowlist_lock(function () use ($user_id, $norm_email) {
+        $allowlist = (array) get_option('_mumbai_employee_allowlist', []);
+        if (!isset($allowlist[$norm_email])) return true;
         $entry = $allowlist[$norm_email];
-        update_user_meta($user_id, '_mumbai_employee_status', 'pending');
+        if (!add_user_meta($user_id, '_mumbai_employee_status', 'pending', true)) return true;
         update_user_meta($user_id, '_mumbai_employee_requested_at', $entry['requested_at'] ?? time());
         update_user_meta($user_id, '_mumbai_employee_notes', $entry['notes'] ?? '');
         if (!empty($entry['requested_role'])) {
@@ -1669,6 +1675,10 @@ function mumbai_register_locked(WP_REST_Request $request)
         unset($allowlist[$norm_email]);
         update_option('_mumbai_employee_allowlist', $allowlist);
         mumbai_log("Allowlisted employee registered as customer pending admin approval: {$user_id} ({$norm_email})");
+        return true;
+    });
+    if (is_wp_error($invitation_result)) {
+        mumbai_log("Staff invitation could not be processed during registration for user {$user_id}.");
     }
 
     $user = get_user_by('id', $user_id);
@@ -6272,6 +6282,56 @@ function mumbai_is_valid_employee_role($role) {
     return $role === 'employee';
 }
 
+function mumbai_with_employee_allowlist_lock(callable $callback) {
+    global $wpdb;
+    if ((int) $wpdb->get_var("SELECT GET_LOCK('mumbai_employee_allowlist', 5)") !== 1) {
+        return new WP_Error('employee_allowlist_busy', 'Staff invitations are being updated. Please try again.', ['status' => 503]);
+    }
+    try {
+        return $callback();
+    } finally {
+        $wpdb->get_var("SELECT RELEASE_LOCK('mumbai_employee_allowlist')");
+    }
+}
+
+function mumbai_admin_remove_employee_invitation(WP_REST_Request $request) {
+    $email = strtolower(trim(sanitize_email($request->get_param('email') ?? '')));
+    if (!is_email($email)) {
+        return new WP_Error('invalid_email', 'Please provide a valid email address.', ['status' => 400]);
+    }
+    return mumbai_with_employee_allowlist_lock(function () use ($email) {
+        $allowlist = (array) get_option('_mumbai_employee_allowlist', []);
+        if (!isset($allowlist[$email])) {
+            return new WP_Error('employee_invitation_conflict', 'This invitation has changed. Refresh the staff list.', ['status' => 409]);
+        }
+        unset($allowlist[$email]);
+        if (!update_option('_mumbai_employee_allowlist', $allowlist)) {
+            return new WP_Error('employee_invitation_write_failed', 'Unable to remove the staff invitation.', ['status' => 503]);
+        }
+        return rest_ensure_response(['success' => true, 'message' => 'Staff invitation removed.']);
+    });
+}
+
+// Read the current role and workflow state after acquiring the user's session lock.
+function mumbai_require_employee_transition($user_id, array $allowed_statuses) {
+    clean_user_cache($user_id);
+    $user = get_userdata($user_id);
+    if (!$user) {
+        return new WP_Error('user_not_found', 'User not found.', ['status' => 404]);
+    }
+    $roles = (array) $user->roles;
+    if (array_intersect(['administrator', 'shop_manager'], $roles)) {
+        return new WP_Error('invalid_target', 'This account cannot be managed through employee access.', ['status' => 400]);
+    }
+    $status = in_array('employee', $roles, true)
+        ? 'approved'
+        : (string) get_user_meta($user_id, '_mumbai_employee_status', true);
+    if (!in_array($status, $allowed_statuses, true)) {
+        return new WP_Error('employee_status_conflict', 'Employee access has changed. Refresh the list before trying again.', ['status' => 409]);
+    }
+    return $user;
+}
+
 /**
  * Get all employees, pending access requests, and allowlisted emails
  */
@@ -6287,7 +6347,7 @@ function mumbai_admin_get_employees(WP_REST_Request $request) {
             $roles = (array) $single_user->roles;
             $status = (string) get_user_meta($single_user->ID, '_mumbai_employee_status', true);
             $is_employee_role = in_array('employee', $roles, true);
-            if (empty($status) && $is_employee_role) {
+            if ($is_employee_role) {
                 $status = 'approved';
             }
             if (!empty($status) || $is_employee_role) {
@@ -6340,7 +6400,7 @@ function mumbai_admin_get_employees(WP_REST_Request $request) {
             continue;
         }
 
-        if (empty($status) && $is_employee_role) {
+        if ($is_employee_role) {
             $status = 'approved';
         }
 
@@ -6473,53 +6533,57 @@ function mumbai_admin_request_employee_access(WP_REST_Request $request) {
     $user = get_user_by('email', $norm_email);
 
     if ($user) {
-        if (in_array('administrator', (array)$user->roles, true)) {
-            return new WP_Error('invalid_target', 'Cannot manage administrator accounts via employee access.', ['status' => 400]);
-        }
-        if (mumbai_is_google_only_account($user)) {
-            return new WP_Error(
-                'google_only_account',
-                'This customer signed in with Google and has no store password. Staff access requires an email-and-password account.',
-                ['status' => 400]
-            );
-        }
+        return mumbai_with_user_session_lock($user->ID, function () use ($user, $notes, $admin_id) {
+            $current = mumbai_require_employee_transition($user->ID, ['', 'pending', 'rejected', 'deactivated']);
+            if (is_wp_error($current)) return $current;
+            if (mumbai_is_google_only_account($current)) {
+                return new WP_Error('google_only_account', 'Staff access requires an email-and-password account.', ['status' => 400]);
+            }
+            update_user_meta($user->ID, '_mumbai_employee_status', 'pending');
+            update_user_meta($user->ID, '_mumbai_employee_requested_at', time());
+            update_user_meta($user->ID, '_mumbai_employee_requested_role', 'employee');
+            update_user_meta($user->ID, '_mumbai_employee_notes', $notes);
+            if ($admin_id) {
+                update_user_meta($user->ID, '_mumbai_employee_added_by', $admin_id);
+            }
 
-        update_user_meta($user->ID, '_mumbai_employee_status', 'pending');
-        update_user_meta($user->ID, '_mumbai_employee_requested_at', time());
-        update_user_meta($user->ID, '_mumbai_employee_requested_role', 'employee');
-        update_user_meta($user->ID, '_mumbai_employee_notes', $notes);
-        if ($admin_id) {
-            update_user_meta($user->ID, '_mumbai_employee_added_by', $admin_id);
-        }
+            mumbai_log("Employee access requested for registered user {$user->ID}");
 
-        mumbai_log("Employee access requested for registered user {$user->ID} ({$norm_email})");
-
-        return rest_ensure_response([
-            'success'       => true,
-            'message'       => 'User added to pending approval queue.',
-            'is_registered' => true,
-            'user_id'       => $user->ID,
-        ]);
+            return rest_ensure_response([
+                'success'       => true,
+                'message'       => 'User added to pending approval queue.',
+                'is_registered' => true,
+                'user_id'       => $user->ID,
+            ]);
+        });
     }
 
     // User not registered yet: save to allowlist option
-    $allowlist = (array) get_option('_mumbai_employee_allowlist', []);
-    $allowlist[$norm_email] = [
-        'email'          => $norm_email,
-        'requested_role' => 'employee',
-        'notes'          => $notes,
-        'requested_at'   => time(),
-        'added_by'       => $admin_id,
-    ];
-    update_option('_mumbai_employee_allowlist', $allowlist);
+    return mumbai_with_employee_allowlist_lock(function () use ($norm_email, $notes, $admin_id) {
+        if (get_user_by('email', $norm_email)) {
+            return new WP_Error('employee_invitation_conflict', 'This account just registered. Submit the request again to queue it for approval.', ['status' => 409]);
+        }
+        $allowlist = (array) get_option('_mumbai_employee_allowlist', []);
+        $invitation = [
+            'email'          => $norm_email,
+            'requested_role' => 'employee',
+            'notes'          => $notes,
+            'requested_at'   => time(),
+            'added_by'       => $admin_id,
+        ];
+        if (($allowlist[$norm_email] ?? null) !== $invitation) {
+            $allowlist[$norm_email] = $invitation;
+            if (!update_option('_mumbai_employee_allowlist', $allowlist)) {
+                return new WP_Error('employee_invitation_write_failed', 'Unable to save the staff invitation.', ['status' => 503]);
+            }
+        }
 
-    mumbai_log("Employee email allowlisted: {$norm_email}");
-
-    return rest_ensure_response([
-        'success'       => true,
-        'message'       => 'Email allowlisted. Once the user registers with this email, they will appear in the pending approvals list.',
-        'is_registered' => false,
-    ]);
+        return rest_ensure_response([
+            'success'       => true,
+            'message'       => 'Email allowlisted. Once the user registers with this email, they will appear in the pending approvals list.',
+            'is_registered' => false,
+        ]);
+    });
 }
 
 /**
@@ -6557,7 +6621,11 @@ function mumbai_admin_approve_employee(WP_REST_Request $request) {
 
     try {
         $session_version = mumbai_with_user_session_lock($user_id, function () use ($user_id, $approved_by) {
-            $wp_user = new WP_User($user_id);
+            $wp_user = mumbai_require_employee_transition($user_id, ['pending']);
+            if (is_wp_error($wp_user)) return $wp_user;
+            if (mumbai_is_google_only_account($wp_user)) {
+                return new WP_Error('google_only_account', 'Staff access requires an email-and-password account.', ['status' => 400]);
+            }
             $wp_user->set_role('employee');
 
             update_user_meta($user_id, '_mumbai_employee_status', 'approved');
@@ -6609,17 +6677,25 @@ function mumbai_admin_reject_employee(WP_REST_Request $request) {
         return new WP_Error('invalid_target', 'Cannot modify administrator accounts.', ['status' => 400]);
     }
 
-    $wp_user = new WP_User($user_id);
-    $wp_user->set_role('customer');
-
-    update_user_meta($user_id, '_mumbai_employee_status', 'rejected');
-    update_user_meta($user_id, '_mumbai_employee_rejected_at', time());
-    update_user_meta($user_id, '_mumbai_employee_rejected_by', $rejected_by);
-    if (!empty($reason)) {
-        update_user_meta($user_id, '_mumbai_employee_rejection_reason', $reason);
+    try {
+        $session_version = mumbai_with_user_session_lock($user_id, function () use ($user_id, $rejected_by, $reason) {
+            $wp_user = mumbai_require_employee_transition($user_id, ['pending']);
+            if (is_wp_error($wp_user)) return $wp_user;
+            update_user_meta($user_id, '_mumbai_employee_status', 'rejected');
+            update_user_meta($user_id, '_mumbai_employee_rejected_at', time());
+            update_user_meta($user_id, '_mumbai_employee_rejected_by', $rejected_by);
+            if ($reason !== '') {
+                update_user_meta($user_id, '_mumbai_employee_rejection_reason', $reason);
+            } else {
+                delete_user_meta($user_id, '_mumbai_employee_rejection_reason');
+            }
+            return mumbai_revoke_all_user_sessions_locked($user_id);
+        });
+    } catch (\Throwable $e) {
+        mumbai_log("Employee rejection session revocation failed for user {$user_id}: " . $e->getMessage());
+        return new WP_Error('session_revocation_failed', 'Unable to revoke active sessions during rejection.', ['status' => 500]);
     }
 
-    $session_version = mumbai_revoke_all_user_sessions($user_id);
     if (is_wp_error($session_version)) {
         return $session_version;
     }
@@ -6663,7 +6739,8 @@ function mumbai_admin_update_employee_status(WP_REST_Request $request) {
     if ($status === 'deactivated') {
         try {
             $session_version = mumbai_with_user_session_lock($user_id, function () use ($user_id, $updated_by) {
-                $wp_user = new WP_User($user_id);
+                $wp_user = mumbai_require_employee_transition($user_id, ['approved']);
+                if (is_wp_error($wp_user)) return $wp_user;
                 $wp_user->set_role('customer');
                 update_user_meta($user_id, '_mumbai_employee_status', 'deactivated');
                 update_user_meta($user_id, '_mumbai_employee_deactivated_at', time());
@@ -6699,7 +6776,11 @@ function mumbai_admin_update_employee_status(WP_REST_Request $request) {
 
         try {
             $session_version = mumbai_with_user_session_lock($user_id, function () use ($user_id, $updated_by) {
-                $wp_user = new WP_User($user_id);
+                $wp_user = mumbai_require_employee_transition($user_id, ['deactivated', 'rejected']);
+                if (is_wp_error($wp_user)) return $wp_user;
+                if (mumbai_is_google_only_account($wp_user)) {
+                    return new WP_Error('google_only_account', 'Staff access requires an email-and-password account.', ['status' => 400]);
+                }
                 $wp_user->set_role('employee');
                 update_user_meta($user_id, '_mumbai_employee_status', 'approved');
                 update_user_meta($user_id, '_mumbai_employee_role', 'employee');
@@ -10855,9 +10936,6 @@ function mumbai_get_customer_suspension_details($user_id) {
         ];
     }
 
-    // Upgrade active legacy user-meta suspensions before exposing their status.
-    mumbai_is_customer_suspended($user_id);
-
     $is_suspended_meta = get_user_meta($user_id, '_mumbai_customer_suspended', true);
     $raw_suspended = ($is_suspended_meta === 'yes' || $is_suspended_meta === '1' || $is_suspended_meta === true);
     $expires_at = (int) get_user_meta($user_id, '_mumbai_customer_suspension_expires_at', true);
@@ -10868,16 +10946,16 @@ function mumbai_get_customer_suspension_details($user_id) {
     $identity_record = $user
         ? mumbai_get_identity_suspension_record($user->user_email, (string) get_user_meta($user_id, '_google_sub', true))
         : null;
-    $identity_store_error = is_wp_error($identity_record);
-    $is_active = $raw_suspended || $identity_store_error;
-    if ($identity_record && !is_wp_error($identity_record) && mumbai_suspension_record_is_active($identity_record)) {
+    if (is_wp_error($identity_record)) return $identity_record;
+    $is_active = $raw_suspended;
+    if ($identity_record && mumbai_suspension_record_is_active($identity_record)) {
         $raw_suspended = true;
         $expires_at = (int) $identity_record->expires_at;
         $reason = (string) $identity_record->reason;
         $duration = (string) $identity_record->duration;
         $is_active = true;
     }
-    if (!$identity_store_error && $raw_suspended && $expires_at > 0 && time() >= $expires_at) {
+    if ($raw_suspended && $expires_at > 0 && time() >= $expires_at) {
         $is_active = false;
     }
 
@@ -10948,6 +11026,7 @@ function mumbai_admin_customer_suspension_lookup(WP_REST_Request $request) {
     }
 
     $suspension = mumbai_get_customer_suspension_details($user->ID);
+    if (is_wp_error($suspension)) return $suspension;
 
     $first_name = (string) get_user_meta($user->ID, 'first_name', true);
     $last_name = (string) get_user_meta($user->ID, 'last_name', true);
@@ -11062,8 +11141,6 @@ function mumbai_admin_customer_suspension_suspend(WP_REST_Request $request) {
 
     mumbai_log("Customer {$user->ID} ({$email}) suspended for {$norm_duration} by admin {$admin_id}.");
 
-    $suspension = mumbai_get_customer_suspension_details($user->ID);
-
     return rest_ensure_response([
         'success'  => true,
         'message'  => 'Customer account suspended successfully.',
@@ -11072,10 +11149,10 @@ function mumbai_admin_customer_suspension_suspend(WP_REST_Request $request) {
             'email'                => strtolower(trim($user->user_email)),
             'is_suspended'         => true,
             'duration'             => $norm_duration,
-            'expires_at'           => $suspension['expires_at'],
-            'expires_at_timestamp' => $suspension['expires_at_timestamp'],
+            'expires_at'           => $expires_at > 0 ? date('c', $expires_at) : null,
+            'expires_at_timestamp' => $expires_at,
             'reason'               => $reason,
-            'is_permanent'         => $suspension['is_permanent'],
+            'is_permanent'         => $expires_at === 0,
         ],
     ]);
 }

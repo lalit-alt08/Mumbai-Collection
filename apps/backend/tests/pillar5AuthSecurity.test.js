@@ -559,7 +559,7 @@ test("Pillar 5 Fix #4 & #5: Failed forced logout preserves pending lock; Google-
     wpSource.indexOf("function mumbai_admin_update_employee_status("),
     wpSource.indexOf("function mumbai_admin_revoke_employee_sessions(")
   );
-  assert.match(reqAccessFn, /mumbai_is_google_only_account\(\$user\)/);
+  assert.match(reqAccessFn, /mumbai_is_google_only_account\(\$current\)/);
   assert.match(approveFn, /mumbai_is_google_only_account\(\$user\)/);
   assert.match(statusFn, /mumbai_is_google_only_account\(\$user\)/);
 

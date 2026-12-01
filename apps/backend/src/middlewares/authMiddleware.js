@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { EventEmitter } from "node:events";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -23,6 +24,7 @@ export const COOKIE_NAMES = {
 };
 
 const PRIVILEGED_ROLES = new Set(["administrator", "employee", "shop_manager"]);
+export const userSessionRevocations = new EventEmitter();
 
 /**
  * Cookie names isolate browser storage, but they are not an authorization
@@ -667,6 +669,7 @@ export const invalidateUserSessionCache = async (userId, targetVersion = null) =
   let effectiveVersion = (targetVersion !== null && targetVersion !== undefined && Number.isFinite(Number(targetVersion)))
     ? Number(targetVersion)
     : null;
+  userSessionRevocations.emit("revoke", { userId, userVersion: effectiveVersion, revAt: now });
 
   // 1. Clear matching sessions from local process memory
   for (const [cookie, data] of sessionCache.entries()) {
@@ -749,8 +752,9 @@ try {
     sub.on("message", (channel, message) => {
       if (channel === "mumbai:session:invalidate") {
         try {
-          const { userId, allKeys, keyHash, legacyHash, authCacheKey } = JSON.parse(message);
+          const { userId, userVersion, revAt, allKeys, keyHash, legacyHash, authCacheKey } = JSON.parse(message);
           if (userId) {
+            userSessionRevocations.emit("revoke", { userId, userVersion, revAt });
             for (const [key, data] of sessionCache.entries()) {
               if (data.userId === userId || Number(data.userId) === Number(userId)) {
                 sessionCache.delete(key);

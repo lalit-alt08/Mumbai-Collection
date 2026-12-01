@@ -346,4 +346,32 @@ test("Real-time Order Notification & SSE Stream Test Suite", async (t) => {
       "SSE clients must receive ORDER_ACKNOWLEDGED event"
     );
   });
+
+  await t.test("Revocation immediately closes only older streams for the affected employee", async () => {
+    const { userSessionRevocations } = await import("../src/middlewares/authMiddleware.js");
+    const connect = (id, userVersion) => {
+      const events = [];
+      let closed = false;
+      handleEmployeeOrderStream({ user: { id }, userVersion, on() {} }, {
+        writeHead() {},
+        write: (data) => events.push(data),
+        end: () => { closed = true; },
+      });
+      return { events, isClosed: () => closed };
+    };
+
+    const old = connect(771, 2);
+    const current = connect(771, 3);
+    const other = connect(772, 2);
+    userSessionRevocations.emit("revoke", { userId: 771, userVersion: 3, revAt: Date.now() });
+    broadcastToEmployeeClients({ event: "ORDER_CREATED", orderId: 555 });
+
+    assert.equal(old.isClosed(), true);
+    assert.ok(old.events.some((event) => event.includes("session_revoked")));
+    assert.ok(!old.events.some((event) => event.includes("order_event")));
+    for (const stream of [current, other]) {
+      assert.equal(stream.isClosed(), false);
+      assert.ok(stream.events.some((event) => event.includes("order_event")));
+    }
+  });
 });

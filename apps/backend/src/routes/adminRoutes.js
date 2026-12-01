@@ -32,6 +32,7 @@ import {
 import {
   getAdminEmployees,
   requestEmployeeAccess,
+  removeEmployeeInvitation,
   approveEmployee,
   rejectEmployee,
   updateEmployeeStatus,
@@ -271,6 +272,14 @@ router.post(
   requireRole(["administrator"]),
   validateRequest({ body: schemas.employeeAccess }),
   requestEmployeeAccess
+);
+
+router.delete(
+  "/employees/invitation",
+  requireAuth("admin"),
+  requireRole(["administrator"]),
+  validateRequest({ body: schemas.employeeInvitation }),
+  removeEmployeeInvitation
 );
 
 router.patch(

@@ -10,7 +10,7 @@ import { logger } from "../utils/logger.js";
 import { serverCache } from "../utils/memoryCache.js";
 import { enqueuePushOutboxJob } from "./pushNotificationService.js";
 import { alertStaffAnomaly } from "./alertService.js";
-import { getSessionKeyHashes, checkDurableRevocation, checkDurableUserRevocation } from "../middlewares/authMiddleware.js";
+import { getSessionKeyHashes, checkDurableRevocation, checkDurableUserRevocation, userSessionRevocations } from "../middlewares/authMiddleware.js";
 
 export const ORDER_EVENTS_CHANNEL = "orders:events";
 
@@ -100,6 +100,16 @@ const terminateClient = (client, event, data) => {
   evictClient(client);
   try { client.end(); } catch (_) {}
 };
+
+userSessionRevocations.on("revoke", ({ userId, userVersion, revAt }) => {
+  for (const client of employeeClients) {
+    if (client._userId !== String(userId)) continue;
+    const revoked = userVersion != null && client._userVersion != null
+      ? Number(client._userVersion) < Number(userVersion)
+      : client._validatedAt <= revAt;
+    if (revoked) terminateClient(client, "session_revoked", { revoked: true, reason: "SESSION_REVOKED" });
+  }
+});
 
 /**
  * Broadcasts an order event to all connected employee SSE client streams.

@@ -1,7 +1,6 @@
 import api from "../config/woocommerce.js";
 import axios from "axios";
 import { httpAgent, httpsAgent } from "../config/httpAgent.js";
-import { checkSessionSuspended } from "../middlewares/authMiddleware.js";
 import { formatCustomerDisplayName } from "../utils/nameFormatter.js";
 import { logError, logger } from "../utils/logger.js";
 import { serverCache } from "../utils/memoryCache.js";
@@ -358,15 +357,24 @@ export const createOrUpdateReview = async (req, res) => {
       });
     }
 
-    // Customer Suspension Guard
-    const isSuspended =
-      typeof req.user?.is_suspended === "boolean"
-        ? req.user.is_suspended
-        : typeof req.isSuspended === "boolean"
-        ? req.isSuspended
-        : req.wpAuthCookie
-        ? await checkSessionSuspended(req.wpAuthCookie)
-        : false;
+    const userId = req.user?.id || req.wpUserId;
+    if (!userId) {
+      return res.status(401).json({ success: false, message: "Please sign in to submit a review." });
+    }
+
+    let isSuspended;
+    try {
+      const { data } = await wp.get(`/wp-json/mumbai-auth/v1/internal/customer-suspension/${userId}`, { timeout: 8000 });
+      if (typeof data?.is_suspended !== "boolean") throw new Error("Invalid suspension status");
+      isSuspended = data.is_suspended;
+    } catch (error) {
+      logError(req, error, "Review suspension check failed");
+      return res.status(503).json({
+        success: false,
+        code: "SUSPENSION_STATUS_UNAVAILABLE",
+        message: "Unable to verify review eligibility. Please try again.",
+      });
+    }
 
     if (isSuspended) {
       return res.status(403).json({
@@ -397,15 +405,6 @@ export const createOrUpdateReview = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Review cannot exceed 2000 characters.",
-      });
-    }
-
-    const userId = req.user?.id || req.wpUserId;
-    const hasAuth = Boolean(userId || req.user?.email || req.wpUserEmail || req.wpAuthCookie);
-    if (!hasAuth) {
-      return res.status(401).json({
-        success: false,
-        message: "Please sign in to submit a review.",
       });
     }
 

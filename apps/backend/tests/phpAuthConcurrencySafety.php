@@ -116,6 +116,7 @@ $GLOBALS['cache_deletes'] = [];
 $GLOBALS['wpdb'] = new class {
     public $prefix = 'wp_';
     public $usermeta = 'wp_usermeta';
+    public $postmeta = 'wp_postmeta';
     public $last_error = '';
     public function prepare($q, ...$args) {
         $i = 0;
@@ -158,7 +159,12 @@ $GLOBALS['wpdb'] = new class {
         }
         return 1;
     }
-    public function get_results($q) { return []; }
+    public function get_results($q) {
+        if (str_contains($q, 'customer_suspensions') && !empty($GLOBALS['test_suspension_store_unavailable'])) {
+            $this->last_error = 'Suspension store unavailable';
+        }
+        return [];
+    }
     public function replace($table, $data, $format = null) { return 1; }
     public function delete($table, $where, $format = null) { return 1; }
     public function get_charset_collate() { return ''; }
@@ -174,6 +180,8 @@ function register_deactivation_hook(...$a) {}
 function is_wp_error($v) { return $v instanceof WP_Error; }
 function absint($v) { return abs((int) $v); }
 function sanitize_text_field($v) { return trim((string) $v); }
+function sanitize_textarea_field($v) { return trim((string) $v); }
+function rest_ensure_response($value) { return $value; }
 function sanitize_email($v) { return trim((string) $v); }
 function sanitize_user($v, $strict = false) { return preg_replace('/[^a-zA-Z0-9_.-]/', '', (string) $v); }
 function is_email($v) { return (bool) filter_var($v, FILTER_VALIDATE_EMAIL); }
@@ -283,8 +291,8 @@ function wp_generate_auth_cookie($id, $exp, $scheme, $tok) { return "cookie_{$id
 function wp_create_nonce($act) { return 'nonce_123'; }
 function wp_salt($scheme = 'auth') { return 'test_wp_salt_' . $scheme; }
 function current_time($type, $gmt = 0) { return $type === 'timestamp' ? time() : gmdate('Y-m-d H:i:s'); }
-function get_option($k, $d = false) { return $d; }
-function update_option($k, $v) { return true; }
+function get_option($k, $d = false) { return $GLOBALS['test_options'][$k] ?? $d; }
+function update_option($k, $v) { $GLOBALS['test_options'][$k] = $v; return true; }
 function wc_get_orders($args) {
     $uid = (int) ($args['customer_id'] ?? 0);
     if (($args['return'] ?? '') === 'ids') {
@@ -723,5 +731,37 @@ mumbai_otp_invalidate(new WP_REST_Request([
     'otp_hash' => 'reset_hash_new',
 ]));
 assert_true(get_user_meta(101, '_mumbai_otp_hash', true) === '', '7f: Matching reset_password invalidation clears OTP');
+
+$employee = new WP_User(801, 'employee@example.com', ['employee']);
+update_user_meta(801, '_mumbai_employee_status', 'pending');
+$duplicate = mumbai_admin_request_employee_access(new WP_REST_Request(['email' => $employee->user_email]));
+assert_true(is_wp_error($duplicate) && $duplicate->get_error_code() === 'employee_status_conflict', '8a: Existing employee role blocks re-queuing even if legacy metadata says pending');
+
+$candidate = new WP_User(802, 'candidate@example.com');
+update_user_meta(802, '_mumbai_employee_status', 'pending');
+$staff_request = new WP_REST_Request(['user_id' => 802]);
+$rejected = mumbai_admin_reject_employee($staff_request);
+assert_true(!is_wp_error($rejected) && $rejected['status'] === 'rejected', '8b: Pending candidate can be rejected');
+$stale_approval = mumbai_admin_approve_employee($staff_request);
+assert_true(is_wp_error($stale_approval) && $stale_approval->get_error_code() === 'employee_status_conflict', '8b: Stale approval cannot restore rejected access');
+assert_true($candidate->roles === ['customer'], '8b: Rejected candidate remains a customer');
+$reactivated = mumbai_admin_update_employee_status(new WP_REST_Request(['user_id' => 802, 'status' => 'active']));
+assert_true(!is_wp_error($reactivated) && $candidate->roles === ['employee'], '8c: Explicit reactivation still grants staff access');
+$stale_rejection = mumbai_admin_reject_employee($staff_request);
+assert_true(is_wp_error($stale_rejection) && $stale_rejection->get_error_code() === 'employee_status_conflict', '8c: Stale rejection cannot demote active staff');
+
+$invitation_request = new WP_REST_Request(['email' => 'unregistered@example.com']);
+$invited = mumbai_admin_request_employee_access($invitation_request);
+assert_true(!is_wp_error($invited) && !$invited['is_registered'], '9a: Unregistered staff email can be invited');
+$removed = mumbai_admin_remove_employee_invitation($invitation_request);
+assert_true(!is_wp_error($removed) && get_option('_mumbai_employee_allowlist') === [], '9b: Removing an invitation clears it without changing any account');
+$removed_again = mumbai_admin_remove_employee_invitation($invitation_request);
+assert_true(is_wp_error($removed_again) && $removed_again->get_error_code() === 'employee_invitation_conflict', '9c: A stale removal reports a conflict');
+
+$GLOBALS['test_suspension_store_unavailable'] = true;
+$details = mumbai_get_customer_suspension_details(802);
+assert_true(is_wp_error($details) && $details->get_error_code() === 'suspension_store_unavailable', '10: Admin sees a lookup error instead of a permanent suspension');
+assert_true(mumbai_is_customer_suspended(802), '10: Enforcement continues to fail closed during a suspension store failure');
+unset($GLOBALS['test_suspension_store_unavailable']);
 
 echo "ALL_PHP_CONCURRENCY_AND_RECOVERY_TESTS_PASSED\n";

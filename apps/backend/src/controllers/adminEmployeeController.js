@@ -123,9 +123,21 @@ export const requestEmployeeAccess = async (req, res) => {
   }
 };
 
-/**
- * Approve employee access with employee role
- */
+export const removeEmployeeInvitation = async (req, res) => {
+  try {
+    const response = await wp.delete("/wp-json/mumbai-auth/v1/admin/employees/invitation", {
+      data: { email: req.body.email.trim().toLowerCase() },
+    });
+    return res.json(response.data);
+  } catch (error) {
+    logError(req, error, "Remove employee invitation error");
+    return res.status(error.response?.status || 500).json({
+      success: false,
+      message: error.response?.data?.message || "Failed to remove the staff invitation.",
+    });
+  }
+};
+
 export const approveEmployee = async (req, res) => {
   try {
     const targetUserId = parseInt(req.params.id, 10);
@@ -222,12 +234,6 @@ export const rejectEmployee = async (req, res) => {
       }
     );
 
-    try {
-      await removeSubscriptionsForEmployee(targetUserId);
-    } catch (pushErr) {
-      logError(req, pushErr, "Failed purging push subscriptions on session revocation");
-    }
-
     const revoked = await applyAuthoritativeStaffRevocation(
       req,
       res,
@@ -235,6 +241,11 @@ export const rejectEmployee = async (req, res) => {
       response.data,
       "Session revocation"
     );
+    try {
+      await removeSubscriptionsForEmployee(targetUserId);
+    } catch (pushErr) {
+      logError(req, pushErr, "Failed purging push subscriptions on session revocation");
+    }
     if (!revoked) return;
 
     return res.json(response.data);
@@ -291,14 +302,6 @@ export const updateEmployeeStatus = async (req, res) => {
       }
     );
 
-    if (status === "deactivated") {
-      try {
-        await removeSubscriptionsForEmployee(targetUserId);
-      } catch (pushErr) {
-        logError(req, pushErr, "Failed purging push subscriptions on employee deactivation");
-      }
-    }
-
     const revoked = await applyAuthoritativeStaffRevocation(
       req,
       res,
@@ -306,6 +309,13 @@ export const updateEmployeeStatus = async (req, res) => {
       response.data,
       `Employee ${status === "deactivated" ? "deactivation" : "reactivation"}`
     );
+    if (status === "deactivated") {
+      try {
+        await removeSubscriptionsForEmployee(targetUserId);
+      } catch (pushErr) {
+        logError(req, pushErr, "Failed purging push subscriptions on employee deactivation");
+      }
+    }
     if (!revoked) return;
 
     return res.json(response.data);
@@ -352,12 +362,6 @@ export const revokeEmployeeSessions = async (req, res) => {
       }
     );
 
-    try {
-      await removeSubscriptionsForEmployee(targetUserId);
-    } catch (pushErr) {
-      logError(req, pushErr, "Failed purging push subscriptions on session revocation");
-    }
-
     const revoked = await applyAuthoritativeStaffRevocation(
       req,
       res,
@@ -365,6 +369,11 @@ export const revokeEmployeeSessions = async (req, res) => {
       response.data,
       "Session revocation"
     );
+    try {
+      await removeSubscriptionsForEmployee(targetUserId);
+    } catch (pushErr) {
+      logError(req, pushErr, "Failed purging push subscriptions on session revocation");
+    }
     if (!revoked) return;
 
     return res.json(response.data);

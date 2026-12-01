@@ -179,6 +179,7 @@ export const schemas = {
     status: z.enum(["pending", "processing", "packed", "out-for-delivery", "dispatched", "completed", "cancelled", "failed"]),
   }),
   employeeAccess: z.object({ email, role: z.literal("employee").optional(), notes: boundedString(500).optional() }),
+  employeeInvitation: z.object({ email }),
   employeeRole: z.object({ role: z.literal("employee").optional() }),
   employeeReject: z.object({ reason: boundedString(500).optional() }),
   employeeStatus: z.object({ status: z.enum(["active", "deactivated"]) }),

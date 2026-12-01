@@ -9,6 +9,7 @@ import {
   deleteReview,
 } from "../src/controllers/reviewController.js";
 import api from "../src/config/woocommerce.js";
+import wp from "../src/services/wordpress.js";
 import { serverCache } from "../src/utils/memoryCache.js";
 import reviewRoutes from "../src/routes/reviewRoutes.js";
 import { requireAuth } from "../src/middlewares/authMiddleware.js";
@@ -66,6 +67,7 @@ describe("Product Reviews & Ratings Suite", () => {
   let originalPost;
   let originalPut;
   let originalDelete;
+  let originalWpGet;
 
   beforeEach(() => {
     serverCache.clear();
@@ -73,6 +75,13 @@ describe("Product Reviews & Ratings Suite", () => {
     originalPost = api.post;
     originalPut = api.put;
     originalDelete = api.delete;
+    originalWpGet = wp.get;
+    wp.get = async (url) => {
+      if (/^\/wp-json\/mumbai-auth\/v1\/internal\/customer-suspension\/\d+$/.test(url)) {
+        return { data: { is_suspended: false } };
+      }
+      throw new Error("Use the WooCommerce compatibility lookup in this test");
+    };
   });
 
   afterEach(() => {
@@ -81,6 +90,7 @@ describe("Product Reviews & Ratings Suite", () => {
     api.post = originalPost;
     api.put = originalPut;
     api.delete = originalDelete;
+    wp.get = originalWpGet;
   });
 
   // -------------------------------------------------------------
@@ -516,10 +526,11 @@ describe("Product Reviews & Ratings Suite", () => {
   });
 
   test("18. Customer Suspension Guard: Suspended customer cannot create or update a review (HTTP 403)", async () => {
+    wp.get = async () => ({ data: { is_suspended: true } });
     const { req, res } = createMockContext({
       params: { productId: "123" },
       body: { rating: 5, review: "Trying to post while suspended" },
-      user: { id: 101, email: "suspended@example.com", is_suspended: true },
+      user: { id: 101, email: "suspended@example.com", is_suspended: false },
       wpUserId: 101,
     });
 
@@ -528,6 +539,18 @@ describe("Product Reviews & Ratings Suite", () => {
     assert.equal(res.getData()?.success, false);
     assert.equal(res.getData()?.code, "CUSTOMER_SUSPENDED");
     assert.match(res.getData()?.message, /Your account is currently suspended/);
+  });
+
+  test("Review writes fail closed if current suspension status is unavailable", async () => {
+    wp.get = async () => ({ data: {} });
+    const { req, res } = createMockContext({
+      params: { productId: "123" },
+      body: { rating: 5, review: "A review" },
+    });
+
+    await createOrUpdateReview(req, res);
+    assert.equal(res.getStatus(), 503);
+    assert.equal(res.getData()?.code, "SUSPENSION_STATUS_UNAVAILABLE");
   });
 
   test("19. Customer Suspension Guard: Suspended customer CAN still read public reviews", async () => {
