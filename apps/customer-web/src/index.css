@@ -676,6 +676,19 @@ body {
   outline-offset: 2px;
 }
 
+.store-search-submit { color: #22499F; }
+html[data-store-theme="dark"] .store-search-submit { color: #FFBF80; }
+
+@media (hover: hover) {
+  .store-search-submit:hover {
+    background-color: color-mix(in srgb, currentColor 10%, transparent);
+  }
+}
+
+.store-search-submit:active {
+  background-color: color-mix(in srgb, currentColor 15%, transparent);
+}
+
 /* The search capsule already provides its own rounded focus indicator. */
 #store-search-input:focus-visible {
   outline: none !important;

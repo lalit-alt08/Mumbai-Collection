@@ -168,7 +168,7 @@ function SearchBar({ open, setOpen }) {
         <button
           type="submit"
           aria-label="Search catalog"
-          className="grid size-11 shrink-0 place-items-center rounded-full text-[#22499F] hover:bg-[#F0F8E8] focus-visible:outline-2 focus-visible:outline-[#22499F]"
+          className="store-search-submit grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-current"
         >
           <Search size={19} aria-hidden="true" />
         </button>
@@ -199,7 +199,7 @@ function SearchBar({ open, setOpen }) {
           onKeyDown={handleKeyDown}
           onCompositionStart={() => setComposing(true)}
           onCompositionEnd={() => setComposing(false)}
-          className="w-0 min-w-0 flex-1 appearance-none border-0 bg-transparent pr-2.5 text-base font-semibold text-[#1E293B] outline-none placeholder:text-[#64748B] [&::-webkit-search-cancel-button]:hidden"
+          className="w-0 min-w-0 flex-1 appearance-none border-0 bg-transparent ps-1.5 pe-2.5 text-base font-semibold text-[#1E293B] outline-none placeholder:text-[#64748B] [&::-webkit-search-cancel-button]:hidden"
         />
         {query && (
           <button
