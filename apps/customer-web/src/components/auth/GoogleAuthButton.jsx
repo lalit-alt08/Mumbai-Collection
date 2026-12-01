@@ -65,12 +65,8 @@ function GoogleAuthButtonInner({
   const [loading, setLoading] = useState(false);
   const [internalError, setInternalError] = useState("");
   const [linked, setLinked] = useState(false);
-
-  useEffect(() => {
-    if (scriptLoadedSuccessfully && internalError.startsWith("Google Sign-In is still initializing")) {
-      setInternalError("");
-    }
-  }, [scriptLoadedSuccessfully, internalError]);
+  const isBusy = loading || (!scriptLoadedSuccessfully && !scriptError);
+  const isDisabled = disabled || loading || !scriptLoadedSuccessfully;
 
   const handleLoginSuccess = async (codeResponse) => {
     const pendingAttempt = pendingPopupAttemptRef.current;
@@ -193,17 +189,7 @@ function GoogleAuthButtonInner({
       <button
         type="button"
         onClick={() => {
-          if (disabled || loading) return;
-          if (!scriptLoadedSuccessfully) {
-            if (scriptError) {
-              const msg = "Unable to load Google Sign-In. Please check your connection and try again.";
-              setInternalError(msg);
-              if (onError) onError(msg);
-            } else {
-              setInternalError("Google Sign-In is still initializing. Please tap again in a second.");
-            }
-            return;
-          }
+          if (isDisabled) return;
           const attemptId = ++authAttemptRef.current;
           const preAuthEpoch = typeof getAuthEpoch === "function" ? getAuthEpoch() : null;
           pendingPopupAttemptRef.current = { attemptId, preAuthEpoch };
@@ -212,22 +198,18 @@ function GoogleAuthButtonInner({
           onBusyChange?.(true);
           login();
         }}
-        disabled={loading || disabled}
+        disabled={isDisabled}
+        aria-busy={isBusy}
         className="flex h-[46px] sm:h-[50px] md:h-[52px] w-full items-center justify-center gap-2.5 rounded-xl sm:rounded-2xl border border-[#E2E8F0] bg-[#F0F8E8] px-4 text-[14px] sm:text-[15px] font-bold text-[#1E293B] shadow-sm transition-all hover:border-[#22499F]/60 hover:bg-[#FFFFFF] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
       >
-        {loading ? (
-          <>
-            <Loader2 size={16} className="animate-spin text-[#22499F]" />
-            <span className="text-[#64748B] text-xs sm:text-sm">Connecting to Google...</span>
-          </>
+        {isBusy ? (
+          <Loader2 size={16} className="shrink-0 text-[#22499F] motion-safe:animate-spin" aria-hidden="true" />
         ) : (
-          <>
-            <GoogleIcon className="h-4.5 w-4.5 sm:h-5 sm:w-5 shrink-0" />
-            <span>
-              {mode === "link" ? "Link Google account" : mode === "signup" ? "Sign up with Google" : "Sign in with Google"}
-            </span>
-          </>
+          <GoogleIcon className="h-4.5 w-4.5 sm:h-5 sm:w-5 shrink-0" />
         )}
+        <span>
+          {mode === "link" ? "Link Google account" : mode === "signup" ? "Sign up with Google" : "Sign in with Google"}
+        </span>
       </button>
     </div>
   );
