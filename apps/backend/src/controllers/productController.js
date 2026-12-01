@@ -334,8 +334,8 @@ export const searchAllProducts = async (req, res) => {
 
     res.status(status).json({
       success: false,
-      code: error.code || "SEARCH_ERROR",
-      message: error.message || "Failed to search products",
+      code: ["SEARCH_INDEX_WARMING_UP", "SEARCH_PAGE_RECONCILING"].includes(error.code) ? error.code : "SEARCH_ERROR",
+      message: status === 503 ? "Search is briefly unavailable. Please try again." : "Couldn’t search products. Please try again.",
     });
   }
 };

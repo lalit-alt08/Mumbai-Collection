@@ -1,7 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { getProductById } from "../services/productService";
-import { recordRecentlyViewedProduct } from "../utils/recentlyViewedProducts.js";
 import { buildProductOfferSchema } from "../utils/productUtils.js";
 
 import ProductGallery from "../components/product/ProductGallery";
@@ -142,10 +141,6 @@ function ProductDetails() {
       controller.abort();
     };
   }, [id, retryCount]);
-
-  useEffect(() => {
-    if (product?.id) recordRecentlyViewedProduct(product.id);
-  }, [product?.id]);
 
   const isConfirmedNotFound = Boolean(!loading && !product && error?.type === "not_found");
   useNoIndex(isConfirmedNotFound);

@@ -22,7 +22,6 @@ function Header() {
     "/reset-password",
   ].some((p) => location.pathname.startsWith(p));
 
-  const isRecentlyViewedPage = location.pathname === "/recently-viewed";
   const isHomePage = location.pathname === "/";
   const isSearchPage = location.pathname.startsWith("/search");
 
@@ -117,7 +116,7 @@ function Header() {
         <div ref={searchAreaRef} className="grid relative z-20">
           <div className="min-h-0 overflow-visible">
             {/* ================= CENTERED BRAND LOGO ABOVE SEARCH BAR ================= */}
-            {!isSearchPage && !isRecentlyViewedPage && (
+            {!isSearchPage && (
               <div className="mb-2 sm:mb-2.5 flex items-center justify-center">
                 <Link
                   to="/"
@@ -138,11 +137,7 @@ function Header() {
             )}
 
             {/* ================= SEARCH BAR & CONTROLS ROW ================= */}
-            <div
-              className={`relative flex items-center gap-2.5 pb-1 sm:gap-3 md:gap-3.5 lg:gap-4 ${
-                isRecentlyViewedPage ? "justify-end" : ""
-              }`}
-            >
+            <div className="relative flex items-center gap-2.5 pb-1 sm:gap-3 md:gap-3.5 lg:gap-4">
               {/* ================= CIRCULAR BACK BUTTON (Search page) ================= */}
               {isSearchPage && (
                 <HapticTapTarget className="h-11 w-11 shrink-0" radius="9999px">
@@ -164,25 +159,21 @@ function Header() {
                 </HapticTapTarget>
               )}
 
-              {!isRecentlyViewedPage && (
-                <div className="flex-1 min-w-0">
-                  <SearchBar />
-                </div>
-              )}
+              <div className="flex-1 min-w-0">
+                <SearchBar />
+              </div>
 
               {/* ================= USER PROFILE — SEPARATE CIRCULAR BUTTON OUTSIDE SEARCHBOX ================= */}
-              {!isRecentlyViewedPage && (
-                <HapticTapTarget className="h-11 w-11 shrink-0" radius="9999px">
-                  <Link
-                    to={user ? "/account" : "/login"}
-                    onClick={() => triggerHaptic("light")}
-                    aria-label={user ? "Profile" : "Sign In"}
-                    className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${surfaceClasses} text-[#22499F] shadow-xs transition-all hover:bg-[#F0F8E8] hover:border-[#22499F]/70 active:scale-95 cursor-pointer`}
-                  >
-                    <User size={20} strokeWidth={2.2} />
-                  </Link>
-                </HapticTapTarget>
-              )}
+              <HapticTapTarget className="h-11 w-11 shrink-0" radius="9999px">
+                <Link
+                  to={user ? "/account" : "/login"}
+                  onClick={() => triggerHaptic("light")}
+                  aria-label={user ? "Profile" : "Sign In"}
+                  className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${surfaceClasses} text-[#22499F] shadow-xs transition-all hover:bg-[#F0F8E8] hover:border-[#22499F]/70 active:scale-95 cursor-pointer`}
+                >
+                  <User size={20} strokeWidth={2.2} />
+                </Link>
+              </HapticTapTarget>
             </div>
           </div>
         </div>

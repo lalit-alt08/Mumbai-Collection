@@ -1,10 +1,40 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { runInNewContext } from "node:vm";
+
+test("first paint is light on a dark device and honors saved choices", async () => {
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const script = html.match(/<script>\s*([\s\S]*?mumbai_storefront_theme[\s\S]*?)<\/script>/)?.[1];
+  assert.ok(script);
+  assert.match(html, /<html [^>]*data-store-theme="light"[^>]*>/);
+
+  for (const [stored, expectedTheme, expectedPreference] of [
+    [null, "light", "light"],
+    ["invalid", "light", "light"],
+    ["light", "light", "light"],
+    ["dark", "dark", "dark"],
+    ["system", "dark", "system"],
+  ]) {
+    const documentElement = { dataset: {}, style: {} };
+    runInNewContext(script, {
+      localStorage: { getItem: () => stored },
+      window: { matchMedia: () => ({ matches: true }) },
+      document: { documentElement, querySelector: () => ({ setAttribute() {} }) },
+    });
+    assert.equal(documentElement.dataset.storeTheme, expectedTheme);
+    assert.equal(documentElement.dataset.storeThemePreference, expectedPreference);
+  }
+});
 
 test("store appearance persists, updates browser chrome, and follows other tabs", async () => {
   const values = new Map();
   const handlers = {};
+  let systemDark = true;
+  const media = {
+    get matches() { return systemDark; },
+    addEventListener: (_event, handler) => { handlers.systemChange = handler; },
+  };
   const meta = { value: null, setAttribute(_key, value) { this.value = value; } };
   globalThis.window = {
     localStorage: {
@@ -12,12 +42,21 @@ test("store appearance persists, updates browser chrome, and follows other tabs"
       setItem: (key, value) => values.set(key, value),
     },
     addEventListener: (event, fn) => { handlers[event] = fn; },
+    matchMedia: () => media,
   };
   globalThis.document = {
     documentElement: { dataset: {}, style: {} },
     querySelector: () => meta,
   };
   const { setStorefrontTheme, THEME_STORAGE_KEY } = await import("../src/utils/storefrontTheme.js");
+  assert.equal(document.documentElement.dataset.storeThemePreference, "light");
+  assert.equal(document.documentElement.dataset.storeTheme, "light");
+  assert.equal(values.has(THEME_STORAGE_KEY), false);
+  setStorefrontTheme("system");
+  assert.equal(document.documentElement.dataset.storeTheme, "dark");
+  systemDark = false;
+  handlers.systemChange();
+  assert.equal(document.documentElement.dataset.storeTheme, "light");
   setStorefrontTheme("dark");
   assert.equal(values.get(THEME_STORAGE_KEY), "dark");
   assert.equal(document.documentElement.dataset.storeTheme, "dark");

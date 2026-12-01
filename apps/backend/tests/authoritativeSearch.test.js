@@ -135,6 +135,16 @@ describe("Authoritative Search Index Relevance & Hydration", () => {
     assert.ok(typoIds.includes(104), "Should retrieve Camel Pastels despite typo");
   });
 
+  test("short transposed catalog terms recover an exact title match without broad fuzzy results", () => {
+    searchIndexService.buildFromFixtures([
+      { id: 1, name: "Blue Pen", sku: "BLUE-01" },
+      { id: 2, name: "Pencil Set", sku: "PENCIL-01" },
+    ]);
+    assert.ok(searchIndexService.rankMatchingIds("pen").includes(1));
+    assert.deepEqual(searchIndexService.rankMatchingIds("pne"), [1]);
+    assert.deepEqual(searchIndexService.rankMatchingIds("pne99"), []);
+  });
+
   test("different age numbers are not treated as interchangeable typos", () => {
     const age3Matches = searchIndexService.rankMatchingIds("monster truck 3+");
     assert.ok(age3Matches.includes(103), "Should match product with 3+");

@@ -535,7 +535,10 @@ html[data-store-theme="dark"] .store-theme-options button[aria-pressed="true"] {
 }
 html[data-store-theme="dark"] :focus-visible { outline-color: #FF942F; }
 html[data-store-theme="dark"] :is(button, a):is([aria-label="Back"], [aria-label="Go back"], [aria-label="Go Back"], [aria-label="Back to Account"], [aria-label="Back to My Orders"]) { color: #FFBF80; }
-html[data-store-theme="dark"] #store-search-input:focus-visible { outline: 2px solid #FFBF80 !important; outline-offset: 2px; }
+html[data-store-theme="dark"] .store-search-capsule:focus-within {
+  border-color: #FFBF80;
+  box-shadow: 0 0 0 2px rgb(255 191 128 / 35%);
+}
 html[data-store-theme="dark"] :is(input, textarea)::placeholder { color: #C4C9CE; opacity: 1; }
 html[data-store-theme="dark"] .store-primary-action:not(:disabled) { background: #FF942F; color: #1F272E; }
 html[data-store-theme="dark"] .store-primary-action:not(:disabled):hover { background: #FFAC5C; color: #1F272E; }

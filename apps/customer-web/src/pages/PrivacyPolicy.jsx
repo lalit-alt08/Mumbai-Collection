@@ -124,7 +124,7 @@ function PrivacyPolicy() {
               <Bell size={18} className="text-[#22499F]" /> 5. Cookies & Browser Storage
             </h2>
             <p>
-              We use cookies and browser storage to support sign-in, protect sessions, remember your cart and selected address, and help recover an unfinished checkout. We store the reference for your selected address on your device and fetch the full saved addresses from your account when needed. We also store preferences such as your theme and recently viewed products on your device. Some information lasts only for a browser session. Other information may remain until it is cleared or replaced.
+              We use cookies and browser storage to support sign-in, protect sessions, remember your cart and selected address, and help recover an unfinished checkout. We store the reference for your selected address on your device and fetch the full saved addresses from your account when needed. We also store preferences such as your theme on your device. Some information lasts only for a browser session. Other information may remain until it is cleared or replaced.
             </p>
             <p className="mt-3">
               Services you choose to use, such as Google sign-in and Razorpay checkout, may also use cookies or similar technologies under their own policies. You can clear or block cookies and site data in your browser settings. Doing so may sign you out, clear your cart or preferences, or affect checkout recovery.

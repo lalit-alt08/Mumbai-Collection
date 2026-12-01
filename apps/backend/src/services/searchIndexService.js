@@ -703,6 +703,18 @@ class SearchIndexService {
       } catch {}
     }
 
+    // A transposed pair costs two edits in MiniSearch. Try exact adjacent
+    // swaps only on an otherwise empty short word, keeping SKU/number filters.
+    if (!candidateMap.size && !isExplicitSkuQuery && terms.length === 1 && /^[a-z]{3,5}$/.test(normalizedQuery)) {
+      for (let i = 0; i < normalizedQuery.length - 1; i++) {
+        if (normalizedQuery[i] === normalizedQuery[i + 1]) continue;
+        const swapped = normalizedQuery.slice(0, i) + normalizedQuery[i + 1] + normalizedQuery[i] + normalizedQuery.slice(i + 2);
+        for (const match of this.index.search(swapped, { fields: ["title", "categories"], fuzzy: false, prefix: false })) {
+          candidateMap.set(match.id, Math.max(candidateMap.get(match.id) || 0, match.score));
+        }
+      }
+    }
+
     if (candidateMap.size === 0 && terms.length > 1) {
       try {
         const orResults = this.index.search(normalizedQuery, { ...searchOptions, combineWith: "OR" });

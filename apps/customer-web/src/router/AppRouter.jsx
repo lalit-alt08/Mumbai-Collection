@@ -44,7 +44,6 @@ const Terms = lazy(() => import("../pages/Terms"));
 const PrivacyPolicy = lazy(() => import("../pages/PrivacyPolicy"));
 const Categories = lazy(() => import("../pages/Categories"));
 const Favorites = lazy(() => import("../pages/Favorites"));
-const RecentlyViewed = lazy(() => import("../pages/RecentlyViewed"));
 
 import { CartRouteManager } from "../context/CartContext";
 
@@ -68,7 +67,6 @@ function AppRouter() {
             <Route path="/cart" element={<Cart />} />
             <Route path="/checkout" element={<Navigate to="/cart" replace />} />
             <Route path="/favorites" element={<Favorites />} />
-            <Route path="/recently-viewed" element={<RecentlyViewed />} />
             <Route path="/categories" element={<Categories />} />
             <Route path="/search" element={<SearchResults />} />
             <Route path="/category" element={<Navigate to="/categories" replace />} />

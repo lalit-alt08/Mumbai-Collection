@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { normalizeSearchQuery, SEARCH_MAX_PAGE } from "../src/utils/searchQuery.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,8 +17,8 @@ test("Search Autocomplete Visibility & Header Overflow Protection Suite", async 
 
   await t.test("1. Header does not hard-clip autocomplete dropdown when search row is visible", () => {
     assert.ok(
-      headerSource.includes('showSearchRow ? "overflow-visible" : "overflow-hidden"'),
-      "Collapsible container must use overflow-visible when showSearchRow is true"
+      headerSource.includes('className="min-h-0 overflow-visible"'),
+      "Search container must keep overflow visible"
     );
     assert.ok(
       !headerSource.includes('<div className="overflow-hidden min-h-0">'),
@@ -54,9 +55,12 @@ test("Search Autocomplete Visibility & Header Overflow Protection Suite", async 
       searchBarSource.includes("HighlightMatch"),
       "SearchBar suggestions must highlight query match in product title"
     );
-    assert.ok(
-      searchBarSource.includes("isSelected"),
-      "SearchBar suggestions must reflect keyboard and mouse selection states"
-    );
+    assert.match(searchBarSource, /aria-selected=\{isSelected\}/);
+  });
+
+  await t.test("Search input and direct result URLs use bounded, normalized queries", () => {
+    assert.equal(normalizeSearchQuery("  blue   pen  "), "blue pen");
+    assert.equal(normalizeSearchQuery("x".repeat(101)).length, 100);
+    assert.equal(SEARCH_MAX_PAGE, 500);
   });
 });

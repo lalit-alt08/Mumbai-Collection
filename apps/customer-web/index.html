@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-store-theme="light" data-store-theme-preference="light">
   <head>
     <meta charset="UTF-8" />
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
@@ -14,11 +14,12 @@
     <meta name="theme-color" content="#F0F8E8" />
     <script>
       try {
-        var storePref = localStorage.getItem('mumbai_storefront_theme');
-        var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-        var storeTheme = storePref === 'dark' ? 'dark' : (storePref === 'light' ? 'light' : (systemDark ? 'dark' : 'light'));
+        var stored = localStorage.getItem('mumbai_storefront_theme');
+        var storePref = stored === 'dark' || stored === 'system' ? stored : 'light';
+        var systemDark = storePref === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var storeTheme = storePref === 'dark' || systemDark ? 'dark' : 'light';
         document.documentElement.dataset.storeTheme = storeTheme;
-        document.documentElement.dataset.storeThemePreference = storePref || 'system';
+        document.documentElement.dataset.storeThemePreference = storePref;
         document.documentElement.style.colorScheme = storeTheme;
         document.querySelector('meta[name="theme-color"]').setAttribute('content', storeTheme === 'dark' ? '#1F272E' : '#F0F8E8');
       } catch (_) {}

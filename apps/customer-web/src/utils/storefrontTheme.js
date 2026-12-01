@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import safeStorage from "./safeStorage.js";
 
 export const THEME_STORAGE_KEY = "mumbai_storefront_theme";
+const DEFAULT_THEME_PREFERENCE = "light";
 const listeners = new Set();
 
 export function getSystemTheme() {
@@ -16,13 +17,12 @@ export function readThemePreference() {
   if (stored === "dark" || stored === "light" || stored === "system") {
     return stored;
   }
-  return "system";
+  return DEFAULT_THEME_PREFERENCE;
 }
 
 export function resolveActiveTheme(preference) {
-  if (preference === "dark") return "dark";
-  if (preference === "light") return "light";
-  return getSystemTheme();
+  if (preference === "system") return getSystemTheme();
+  return preference === "dark" ? "dark" : DEFAULT_THEME_PREFERENCE;
 }
 
 let currentPreference = readThemePreference();
@@ -31,7 +31,7 @@ let currentTheme = resolveActiveTheme(currentPreference);
 export function applyStorefrontTheme(preference) {
   currentPreference = (preference === "dark" || preference === "light" || preference === "system")
     ? preference
-    : "system";
+    : DEFAULT_THEME_PREFERENCE;
   currentTheme = resolveActiveTheme(currentPreference);
 
   if (typeof document !== "undefined") {
@@ -100,6 +100,6 @@ export function useStorefrontThemePreference() {
       return () => listeners.delete(listener);
     },
     () => currentPreference,
-    () => "system"
+    () => DEFAULT_THEME_PREFERENCE
   );
 }
