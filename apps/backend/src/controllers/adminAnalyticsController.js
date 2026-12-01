@@ -177,6 +177,7 @@ export const getDashboardOverview = async (req, res) => {
       wp.get("/wp-json/mumbai-auth/v1/admin/analytics-summary", {
         headers: { "X-Mumbai-Internal-Key": process.env.MUMBAI_INTERNAL_API_KEY },
         params: {
+          scope: "overview",
           today_after: todayBounds?.after,
           today_before: todayBounds?.before,
           month_after: monthAfter,
@@ -415,11 +416,11 @@ export const getAdminAnalytics = async (req, res) => {
         success: true,
         data: {
           revenue: {
-            totalRevenue: Math.round(Number(s.totalRevenue) || 0),
-            completedRevenue: Math.round(Number(s.completedRevenue) || 0),
-            shippingRevenue: Math.round(Number(s.shippingRevenue) || 0),
-            discountTotal: Math.round(Number(s.discountTotal) || 0),
-            avgOrderValue: Math.round(Number(s.avgOrderValue) || 0),
+            totalRevenue: Number(s.totalRevenue) || 0,
+            completedRevenue: Number(s.completedRevenue) || 0,
+            shippingRevenue: Number(s.shippingRevenue) || 0,
+            discountTotal: Number(s.discountTotal) || 0,
+            avgOrderValue: Number(s.avgOrderValue) || 0,
             dailyTrend: Array.from(dailyRevenueMap.values()),
           },
           orders: {
@@ -434,12 +435,12 @@ export const getAdminAnalytics = async (req, res) => {
           payments: {
             cod: {
               count: codCount,
-              revenue: Math.round(Number(codRevenue) || 0),
+              revenue: Number(codRevenue) || 0,
               percentage: validOrderCount > 0 ? Math.round((codCount / validOrderCount) * 100) : 0,
             },
             online: {
               count: onlineCount,
-              revenue: Math.round(Number(onlineRevenue) || 0),
+              revenue: Number(onlineRevenue) || 0,
               percentage: validOrderCount > 0 ? Math.round((onlineCount / validOrderCount) * 100) : 0,
             },
           },
@@ -499,8 +500,8 @@ export const getAdminAnalyticsReport = async (req, res) => {
     const { date_from: dateFrom, date_to: dateTo, product_id: rawProductId, refresh } = req.query || {};
     const start = parseReportDate(dateFrom);
     const end = parseReportDate(dateTo);
-    if (start === null || end === null || end < start) {
-      return res.status(400).json({ success: false, message: "Choose a valid start and end date." });
+    if (start === null || end === null || end < start || end - start >= 366 * 86400000) {
+      return res.status(400).json({ success: false, message: "Choose a valid date range of up to 366 days." });
     }
     const productId = rawProductId ? Number(rawProductId) : 0;
     if (rawProductId && (!Number.isSafeInteger(productId) || productId <= 0)) {

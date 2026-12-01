@@ -118,6 +118,7 @@ $GLOBALS['wpdb'] = new class {
     public $usermeta = 'wp_usermeta';
     public $postmeta = 'wp_postmeta';
     public $last_error = '';
+    public $last_query = '';
     public function prepare($q, ...$args) {
         $i = 0;
         return preg_replace_callback('/%[sd]/', function ($m) use ($args, &$i) {
@@ -152,6 +153,7 @@ $GLOBALS['wpdb'] = new class {
         return 1;
     }
     public function query($q) {
+        $this->last_query = $q;
         if (preg_match("/SELECT RELEASE_LOCK\('([^']+)'/", $q, $m)) {
             $name = $m[1];
             $GLOBALS['lock_log'][] = ['release', $name];
@@ -763,5 +765,35 @@ $details = mumbai_get_customer_suspension_details(802);
 assert_true(is_wp_error($details) && $details->get_error_code() === 'suspension_store_unavailable', '10: Admin sees a lookup error instead of a permanent suspension');
 assert_true(mumbai_is_customer_suspended(802), '10: Enforcement continues to fail closed during a suspension store failure');
 unset($GLOBALS['test_suspension_store_unavailable']);
+
+$sales_payment = [
+    'id' => 'pay_SalesTest1', 'status' => 'captured', 'amount' => 100055,
+    'currency' => 'INR', 'captured' => true,
+];
+$sales_refund = [
+    'id' => 'rfnd_SalesTest1', 'payment_id' => $sales_payment['id'],
+    'status' => 'processed', 'amount' => 20025, 'currency' => 'INR',
+];
+$sales_event = [
+    'event' => 'payment.captured', 'created_at' => 1761998400,
+    'payload' => ['payment' => ['entity' => $sales_payment]],
+];
+assert_true(mumbai_record_sales_payment_event($sales_event, '2026-11-02 00:00:00'), '11a: Captured INR payment is projected');
+assert_true(str_contains($GLOBALS['wpdb']->last_query, "mumbai_sales_captures") &&
+    str_contains($GLOBALS['wpdb']->last_query, "100055"), '11a: Recorded capture keeps exact paise');
+$sales_event['event'] = 'refund.processed';
+$sales_event['payload']['refund'] = ['entity' => $sales_refund];
+assert_true(mumbai_record_sales_payment_event($sales_event, '2026-11-03 00:00:00'), '11b: Successful manual refund is projected');
+$refund_sql = $GLOBALS['wpdb']->last_query;
+assert_true(str_contains($refund_sql, "mumbai_sales_refunds") && str_contains($refund_sql, '20025') &&
+    str_contains($refund_sql, 'ON DUPLICATE KEY UPDATE'), '11b: Refund keeps exact paise and handles webhook retries');
+$GLOBALS['wpdb']->last_query = '';
+$sales_event['payload']['payment']['entity']['captured'] = false;
+assert_true(mumbai_record_sales_payment_event($sales_event, '2026-11-03 00:00:00') &&
+    $GLOBALS['wpdb']->last_query === '', '11c: Auto-refund of an uncaptured payment is excluded');
+$sales_event['payload']['payment']['entity']['captured'] = true;
+$sales_event['event'] = 'refund.failed';
+assert_true(mumbai_record_sales_payment_event($sales_event, '2026-11-03 00:00:00') &&
+    $GLOBALS['wpdb']->last_query === '', '11d: Failed refunds are excluded');
 
 echo "ALL_PHP_CONCURRENCY_AND_RECOVERY_TESTS_PASSED\n";

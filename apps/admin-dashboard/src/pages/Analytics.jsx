@@ -146,6 +146,7 @@ function Analytics() {
 
   const daily = report?.daily || EMPTY_ARRAY;
   const products = report?.products || [];
+  const paymentActivity = report?.payment_activity;
   const maxDailyRevenue = Math.max(1, ...daily.map((entry) => Number(entry.revenue) || 0));
 
   const applyRange = () => {
@@ -339,11 +340,24 @@ function Analytics() {
             <span>The product filter narrows the product table and units card; sales, order count, and daily totals remain store-wide. Totals are grouped by order date and reflect current status and recorded refunds.</span>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricCard icon={<IndianRupee size={18} />} label="Sales in period" value={formatRupees(report.summary?.revenue)} note={`Completed orders: ${formatRupees(report.summary?.completed_revenue)}`} />
-            <MetricCard icon={<ShoppingBag size={18} />} label="Orders in period" value={Number(report.summary?.orders || 0).toLocaleString("en-IN")} note="Cancelled, failed, refunded and pending orders excluded" />
+            <MetricCard icon={<IndianRupee size={18} />} label="Sales by order date" value={formatRupees(report.summary?.revenue)} note={`Completed orders: ${formatRupees(report.summary?.completed_revenue)}`} />
+            <MetricCard icon={<ShoppingBag size={18} />} label="Orders in sales total" value={Number(report.summary?.orders || 0).toLocaleString("en-IN")} note="Processing and completed orders" />
             <MetricCard icon={<TrendingUp size={18} />} label="Average order value" value={formatRupees(report.summary?.average_order)} note="Sales divided by valid orders" />
-            <MetricCard icon={<PackageSearch size={18} />} label={appliedProduct ? "Selected product units" : "Units in listed products"} value={products.reduce((sum, product) => sum + Number(product.quantity || 0), 0).toLocaleString("en-IN")} note={appliedProduct ? appliedProduct.name : `Across ${products.length} products shown`} />
+            <MetricCard icon={<PackageSearch size={18} />} label={appliedProduct ? "Selected product units" : "Units sold"} value={Number(report.summary?.product_units || 0).toLocaleString("en-IN")} note={appliedProduct ? appliedProduct.name : "Includes products beyond the table"} />
           </div>
+
+          <section className="space-y-3" aria-labelledby="payment-activity">
+            <h2 id="payment-activity" className="font-extrabold text-gray-900">Razorpay payment activity</h2>
+            {paymentActivity ? (
+              <div className="grid gap-4 sm:grid-cols-3">
+                <MetricCard icon={<IndianRupee size={18} />} label="Recorded captures" value={formatRupees(paymentActivity.captured_paise / 100)} note="Payments confirmed in the selected dates" />
+                <MetricCard icon={<IndianRupee size={18} />} label="Recorded refunds" value={formatRupees(paymentActivity.refunded_paise / 100)} note="Successful Razorpay refund events in the selected dates" />
+                <MetricCard icon={<IndianRupee size={18} />} label="Cancelled order balance" value={formatRupees(paymentActivity.cancelled_balance_paise / 100)} note="All-time cancelled payments less confirmed refunds" />
+              </div>
+            ) : (
+              <p className="text-sm text-gray-600">Payment totals are unavailable while payment history is being imported or verified.</p>
+            )}
+          </section>
 
           <div className="grid gap-5 xl:grid-cols-[1.1fr_1.4fr]">
             <section className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
@@ -355,7 +369,7 @@ function Analytics() {
                 {daily.map((day) => (
                   <div key={day.date} className="grid grid-cols-[48px_1fr_auto] items-center gap-3 text-xs">
                     <span className="font-semibold text-gray-500">{formatDay(day.date)}</span>
-                    <div className="h-2.5 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full bg-orange-400" style={{ width: `${Math.max(2, (Number(day.revenue || 0) / maxDailyRevenue) * 100)}%` }} /></div>
+                    <div className="h-2.5 overflow-hidden rounded-full bg-gray-100"><div className="h-full rounded-full bg-orange-400" style={{ width: `${(Number(day.revenue || 0) / maxDailyRevenue) * 100}%` }} /></div>
                     <span className="min-w-20 text-right font-bold text-gray-800">{formatRupees(day.revenue)}</span>
                   </div>
                 ))}
@@ -365,7 +379,7 @@ function Analytics() {
             <section className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
               <div className="border-b border-gray-100 p-5">
                 <h2 className="font-extrabold text-gray-900">Product sales</h2>
-                <p className="mt-1 text-xs text-gray-500">Product line revenue, units, and number of orders in the selected period</p>
+                <p className="mt-1 text-xs text-gray-500">Line revenue and units reflect refunds recorded against specific WooCommerce items. Order-level refunds can reduce store sales without changing these rows.</p>
               </div>
               {products.length ? <div className="overflow-x-auto">
                 <table className="w-full min-w-[520px] text-left text-sm">
@@ -373,7 +387,7 @@ function Analytics() {
                   <tbody className="divide-y divide-gray-100">{products.map((product) => <tr key={`${product.id}-${product.name}`}><td className="max-w-[220px] truncate px-5 py-3 font-semibold text-gray-800">{product.name}</td><td className="px-4 py-3 text-right tabular-nums text-gray-600">{Number(product.quantity).toLocaleString("en-IN")}</td><td className="px-4 py-3 text-right tabular-nums text-gray-600">{Number(product.orders).toLocaleString("en-IN")}</td><td className="px-5 py-3 text-right font-bold tabular-nums text-gray-900">{formatRupees(product.revenue)}</td></tr>)}</tbody>
                 </table>
               </div> : <EmptyState text={appliedProduct ? "This product has no sales in the selected period." : "No product sales in this date range."} />}
-              {!appliedProduct && products.length === 100 && <p className="border-t border-gray-100 px-5 py-3 text-xs text-gray-500">Showing the 100 highest-revenue product/name entries. Search for a product to see its exact results.</p>}
+              {report.summary?.product_entries > products.length && <p className="border-t border-gray-100 px-5 py-3 text-xs text-gray-500">Showing the {products.length} highest-revenue entries of {report.summary.product_entries}.</p>}
             </section>
           </div>
         </>

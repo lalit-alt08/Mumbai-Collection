@@ -7018,15 +7018,29 @@ function mumbai_save_store_hours(WP_REST_Request $request) {
 
 /** Name of the materialized per-customer order-metrics table. */
 /** Shared read-only reporting source: one row per sale, net of recorded refunds. */
-function mumbai_reporting_orders_source() {
+function mumbai_reporting_orders_source($with_gateway_refunds = false) {
     global $wpdb;
     $table = $wpdb->prefix . 'wc_orders';
+    $refund_amount = 'COALESCE(refunds.amount, 0)';
+    $refund_join = "LEFT JOIN (SELECT parent_order_id, SUM(ABS(total_amount)) AS amount FROM {$table}
+        WHERE type = 'shop_order_refund' GROUP BY parent_order_id) refunds ON refunds.parent_order_id = sale.id";
+    if ($with_gateway_refunds) {
+        $refund_join = '';
+        $refund_amount = "COALESCE((SELECT SUM(ABS(w.total_amount)) FROM {$table} w
+            WHERE w.parent_order_id = sale.id AND w.type = 'shop_order_refund'), 0)";
+    }
+    if ($with_gateway_refunds && get_option('mumbai_sales_reporting_schema_v1')) {
+        $gateway_refunds = $wpdb->prefix . 'mumbai_sales_refunds';
+        // A WooCommerce refund may mirror the same Razorpay refund. Never add both totals.
+        $refund_amount = "GREATEST({$refund_amount}, IF(sale.payment_method = 'razorpay',
+            COALESCE((SELECT SUM(g.amount_paise) / 100 FROM {$gateway_refunds} g
+                WHERE g.payment_id = sale.transaction_id), 0), 0))";
+    }
     return "(SELECT sale.id, sale.type, sale.status, sale.customer_id, sale.billing_email,
         sale.date_created_gmt, sale.payment_method, sale.currency,
-        GREATEST(0, sale.total_amount - COALESCE(refunds.amount, 0)) AS total_amount
+        GREATEST(0, sale.total_amount - {$refund_amount}) AS total_amount
         FROM {$table} sale
-        LEFT JOIN (SELECT parent_order_id, SUM(ABS(total_amount)) AS amount FROM {$table}
-            WHERE type = 'shop_order_refund' GROUP BY parent_order_id) refunds ON refunds.parent_order_id = sale.id
+        {$refund_join}
         WHERE sale.type = 'shop_order')";
 }
 
@@ -9107,7 +9121,7 @@ function mumbai_staff_adjust_product(WP_REST_Request $request) {
 
 function mumbai_admin_get_analytics_summary(WP_REST_Request $request) {
     global $wpdb;
-    $reporting_source = mumbai_reporting_orders_source();
+    $reporting_source = mumbai_reporting_orders_source(true);
     if (!mumbai_require_reporting_hpos()) return new WP_Error('hpos_required', 'Enable authoritative HPOS storage for reports.', ['status' => 503]);
 
     $type = sanitize_text_field($request->get_param('type') ?? 'all');
@@ -9163,8 +9177,6 @@ function mumbai_admin_get_analytics_summary(WP_REST_Request $request) {
             ARRAY_A
         );
     if ($wpdb->last_error) return new WP_Error("report_query_failed", "Reporting is temporarily unavailable. Check the server logs.", ["status" => 503]);
-        $valid_revenue_where = "REPLACE(LOWER(TRIM(o.status)), 'wc-', '') IN ('processing', 'completed')";
-        $join_dm_sql = "LEFT JOIN (SELECT order_id, MAX(meta_value) AS meta_value FROM {$table_meta} WHERE meta_key = '_delivery_status' GROUP BY order_id) dm ON dm.order_id = o.id";
     } else {
         $status_rows = $wpdb->get_results(
             "SELECT 
@@ -9176,13 +9188,13 @@ function mumbai_admin_get_analytics_summary(WP_REST_Request $request) {
             ARRAY_A
         );
     if ($wpdb->last_error) return new WP_Error("report_query_failed", "Reporting is temporarily unavailable. Check the server logs.", ["status" => 503]);
-        $valid_revenue_where = "REPLACE(LOWER(TRIM(o.status)), 'wc-', '') NOT IN ('pending', 'cancelled', 'failed', 'refunded', 'trash', 'on-hold', 'checkout-draft')";
-        $join_dm_sql = "";
     }
+    $valid_revenue_where = "o.currency = 'INR' AND o.status IN ('wc-processing', 'wc-completed', 'processing', 'completed')";
 
     $status_counts = [
         'completed'        => 0,
         'processing'       => 0,
+        'packed'           => 0,
         'on-hold'          => 0,
         'out-for-delivery' => 0,
         'dispatched'       => 0,
@@ -9230,7 +9242,6 @@ function mumbai_admin_get_analytics_summary(WP_REST_Request $request) {
                 COALESCE(SUM(op.discount_total_amount), 0) AS discount_total,
                 COUNT(o.id) AS valid_order_count
              FROM {$reporting_source} o
-             {$join_dm_sql}
              LEFT JOIN {$table_operational} op ON op.order_id = o.id
              WHERE {$valid_revenue_where}",
             ARRAY_A
@@ -9244,7 +9255,6 @@ function mumbai_admin_get_analytics_summary(WP_REST_Request $request) {
                 0 AS discount_total,
                 COUNT(o.id) AS valid_order_count
              FROM {$reporting_source} o
-             {$join_dm_sql}
              WHERE {$valid_revenue_where}",
             ARRAY_A
         );
@@ -9255,7 +9265,7 @@ function mumbai_admin_get_analytics_summary(WP_REST_Request $request) {
     $shipping_revenue = (float) ($rev_row['shipping_revenue'] ?? 0);
     $discount_total = (float) ($rev_row['discount_total'] ?? 0);
     $valid_order_count = (int) ($rev_row['valid_order_count'] ?? 0);
-    $avg_order_value = $valid_order_count > 0 ? (int) round($total_revenue / $valid_order_count) : 0;
+    $avg_order_value = $valid_order_count > 0 ? round($total_revenue / $valid_order_count, 2) : 0;
 
     // Today's Sales in IST (respecting operational status overrides)
     $today_after = $request->get_param('today_after') ? gmdate('Y-m-d H:i:s', strtotime($request->get_param('today_after'))) : '';
@@ -9265,7 +9275,6 @@ function mumbai_admin_get_analytics_summary(WP_REST_Request $request) {
         $today_row = $wpdb->get_row($wpdb->prepare(
             "SELECT COALESCE(SUM(o.total_amount), 0) AS today_sales
              FROM {$reporting_source} o
-             {$join_dm_sql}
              WHERE o.date_created_gmt >= %s AND o.date_created_gmt <= %s
                AND {$valid_revenue_where}",
             $today_after,
@@ -9284,7 +9293,6 @@ function mumbai_admin_get_analytics_summary(WP_REST_Request $request) {
         $month_row = $wpdb->get_row($wpdb->prepare(
             "SELECT COALESCE(SUM(o.total_amount), 0) AS month_sales, COUNT(o.id) AS month_orders
              FROM {$reporting_source} o
-             {$join_dm_sql}
              WHERE o.date_created_gmt >= %s AND o.date_created_gmt < %s
                AND {$valid_revenue_where}",
             $month_after,
@@ -9302,7 +9310,6 @@ function mumbai_admin_get_analytics_summary(WP_REST_Request $request) {
             COUNT(o.id) AS orders_count,
             COALESCE(SUM(o.total_amount), 0) AS daily_revenue
          FROM {$reporting_source} o
-         {$join_dm_sql}
          WHERE o.date_created_gmt >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 8 DAY)
            AND {$valid_revenue_where}
          GROUP BY ist_date
@@ -9317,10 +9324,29 @@ function mumbai_admin_get_analytics_summary(WP_REST_Request $request) {
             $weekly_trend[$ds['ist_date']] = [
                 'date'    => $ds['ist_date'],
                 'orders'  => (int) $ds['orders_count'],
-                'revenue' => (int) round((float) $ds['daily_revenue']),
+                'revenue' => round((float) $ds['daily_revenue'], 2),
             ];
         }
     }
+
+    $summary_payload = [
+        'success'           => true,
+        'totalRevenue'      => round($total_revenue, 2),
+        'completedRevenue'  => round($completed_revenue, 2),
+        'shippingRevenue'   => round($shipping_revenue, 2),
+        'discountTotal'     => round($discount_total, 2),
+        'todaySales'        => round($today_sales, 2),
+        'monthSales'        => round($month_sales, 2),
+        'monthOrdersCount'  => $month_orders,
+        'validOrderCount'   => $valid_order_count,
+        'totalOrders'       => $total_orders,
+        'avgOrderValue'     => $avg_order_value,
+        'statusCounts'      => $status_counts,
+        'weeklyTrend'       => $weekly_trend,
+        'wp_timezone'      => wp_timezone_string(),
+        'gmt_offset'        => (float) get_option('gmt_offset', 0),
+    ];
+    if ($request->get_param('scope') === 'overview') return rest_ensure_response($summary_payload);
 
     // Payment methods breakdown (valid orders only)
     $payment_rows = $wpdb->get_results(
@@ -9329,7 +9355,6 @@ function mumbai_admin_get_analytics_summary(WP_REST_Request $request) {
             COUNT(o.id) AS count,
             COALESCE(SUM(o.total_amount), 0) AS revenue
          FROM {$reporting_source} o
-         {$join_dm_sql}
          WHERE {$valid_revenue_where}
          GROUP BY o.payment_method",
         ARRAY_A
@@ -9470,22 +9495,10 @@ function mumbai_admin_get_analytics_summary(WP_REST_Request $request) {
         }
     }
 
-    return rest_ensure_response([
-        'success'           => true,
-        'totalRevenue'      => (int) round($total_revenue),
-        'completedRevenue'  => (int) round($completed_revenue),
-        'shippingRevenue'   => (int) round($shipping_revenue),
-        'discountTotal'     => (int) round($discount_total),
-        'todaySales'        => (int) round($today_sales),
-        'monthSales'        => (int) round($month_sales),
-        'monthOrdersCount'  => $month_orders,
-        'validOrderCount'   => $valid_order_count,
-        'totalOrders'       => $total_orders,
-        'avgOrderValue'     => $avg_order_value,
-        'statusCounts'      => $status_counts,
+    return rest_ensure_response($summary_payload + [
         'payments'          => [
-            'cod'    => ['count' => $cod_count, 'revenue' => (int) round($cod_revenue)],
-            'online' => ['count' => $online_count, 'revenue' => (int) round($online_revenue)],
+            'cod'    => ['count' => $cod_count, 'revenue' => round($cod_revenue, 2)],
+            'online' => ['count' => $online_count, 'revenue' => round($online_revenue, 2)],
         ],
         'topProducts'       => $top_products,
         'topCustomers'      => $top_customers ?: [],
@@ -9493,19 +9506,175 @@ function mumbai_admin_get_analytics_summary(WP_REST_Request $request) {
             'totalUniqueCustomers' => $total_unique_cust,
             'repeatCustomerRate'   => $repeat_rate,
         ],
-        'weeklyTrend'       => $weekly_trend,
-        'wp_timezone'       => wp_timezone_string(),
-        'gmt_offset'        => (float) get_option('gmt_offset', 0),
     ]);
 }
 
-/**
- * Date-filtered sales and product report. This is read-only: historical orders
- * remain untouched, and all date bounds are supplied as UTC by the Node API.
- */
+function mumbai_prepare_sales_reporting() {
+    global $wpdb;
+    if (!get_option('mumbai_payment_clock_utc_v1')) return;
+    if (!get_option('mumbai_sales_reporting_schema_v1')) {
+        $lock = $wpdb->prefix . 'mumbai_sales_reporting';
+        if ((int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $lock)) !== 1) return;
+        try {
+            if (!get_option('mumbai_sales_reporting_schema_v1')) {
+                $refunds = $wpdb->prefix . 'mumbai_sales_refunds';
+                $captures = $wpdb->prefix . 'mumbai_sales_captures';
+                $intents = $wpdb->prefix . 'mumbai_payment_intents';
+                $collation = $wpdb->get_charset_collate();
+                $created = $wpdb->query("CREATE TABLE IF NOT EXISTS {$refunds} (
+                    refund_id varchar(64) NOT NULL PRIMARY KEY,
+                    payment_id varchar(64) NOT NULL,
+                    amount_paise bigint unsigned NOT NULL,
+                    occurred_at datetime NOT NULL,
+                    KEY payment_refunds (payment_id, amount_paise),
+                    KEY refund_date (occurred_at)
+                ) ENGINE=InnoDB {$collation}");
+                if ($created === false) return;
+                if ($wpdb->query("CREATE TABLE IF NOT EXISTS {$captures} (
+                    payment_id varchar(64) NOT NULL PRIMARY KEY,
+                    amount_paise bigint unsigned NOT NULL,
+                    occurred_at datetime NOT NULL,
+                    KEY capture_date (occurred_at)
+                ) ENGINE=InnoDB {$collation}") === false) return;
+                $index = $wpdb->get_var("SHOW INDEX FROM {$intents} WHERE Key_name = 'sales_first_paid'");
+                if ($wpdb->last_error) return;
+                if ($index === null && $wpdb->query("ALTER TABLE {$intents} ADD INDEX sales_first_paid (first_paid_at), ALGORITHM=INPLACE, LOCK=NONE") === false) return;
+                update_option('mumbai_sales_reporting_schema_v1', 1, false);
+            }
+        } finally {
+            $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
+        }
+    }
+    if (!get_option('mumbai_sales_payment_backfill_done') && !wp_next_scheduled('mumbai_sales_payment_backfill')) {
+        wp_schedule_single_event(time() + 5, 'mumbai_sales_payment_backfill');
+    }
+}
+add_action('mumbai_prepare_sales_reporting', 'mumbai_prepare_sales_reporting');
+add_action('init', static function () {
+    if (get_option('mumbai_payment_clock_utc_v1') &&
+        !get_option('mumbai_sales_payment_backfill_done') &&
+        !wp_next_scheduled('mumbai_prepare_sales_reporting') &&
+        !wp_next_scheduled('mumbai_sales_payment_backfill')) {
+        wp_schedule_single_event(time() + 5, 'mumbai_prepare_sales_reporting');
+    }
+}, 12);
+
+/** Project verified capture and refund events independently of fulfillment. */
+function mumbai_record_sales_payment_event($raw_payload, $received_at) {
+    global $wpdb;
+    $payload = is_array($raw_payload) ? $raw_payload : json_decode((string) $raw_payload, true);
+    $event = $payload['event'] ?? '';
+    $is_refund = $event === 'refund.processed';
+    if ($is_refund && ($payload['payload']['payment']['entity']['captured'] ?? null) === false) return true;
+    $entity = $payload['payload'][$is_refund ? 'refund' : 'payment']['entity'] ?? [];
+    $id = $entity['id'] ?? '';
+    $payment_id = $is_refund ? ($entity['payment_id'] ?? '') : $id;
+    $amount = filter_var($entity['amount'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if (!in_array($event, ['refund.processed', 'payment.captured', 'order.paid'], true) ||
+        ($entity['status'] ?? '') !== ($is_refund ? 'processed' : 'captured') ||
+        ($entity['currency'] ?? '') !== 'INR' || $amount === false ||
+        !is_string($payment_id) || !preg_match('/\Apay_[A-Za-z0-9]{1,60}\z/', $payment_id) ||
+        ($is_refund && (!is_string($id) || !preg_match('/\Arfnd_[A-Za-z0-9]{1,59}\z/', $id)))) return true;
+
+    $event_time = filter_var($payload['created_at'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 253402300799]]);
+    $occurred_at = $event_time ? gmdate('Y-m-d H:i:s', $event_time) : $received_at;
+    if (!$is_refund) {
+        $table = $wpdb->prefix . 'mumbai_sales_captures';
+        return $wpdb->query($wpdb->prepare(
+            "INSERT INTO {$table} (payment_id, amount_paise, occurred_at)
+             VALUES (%s, %d, %s) AS incoming
+             ON DUPLICATE KEY UPDATE occurred_at = LEAST({$table}.occurred_at, incoming.occurred_at)",
+            $payment_id, $amount, $occurred_at
+        )) !== false;
+    }
+    $table = $wpdb->prefix . 'mumbai_sales_refunds';
+    return $wpdb->query($wpdb->prepare(
+        "INSERT INTO {$table} (refund_id, payment_id, amount_paise, occurred_at)
+         VALUES (%s, %s, %d, %s) AS incoming
+         ON DUPLICATE KEY UPDATE occurred_at = LEAST({$table}.occurred_at, incoming.occurred_at)",
+        $id, $payment_id, $amount, $occurred_at
+    )) !== false;
+}
+
+function mumbai_sales_payment_backfill() {
+    global $wpdb;
+    if (!get_option('mumbai_sales_reporting_schema_v1') || get_option('mumbai_sales_payment_backfill_done')) return;
+    $lock = $wpdb->prefix . 'mumbai_sales_payment_backfill';
+    if ((int) $wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s, 0)', $lock)) !== 1) return;
+    try {
+        $cursor = (string) get_option('mumbai_sales_payment_backfill_cursor', '');
+        $events = $wpdb->prefix . 'mumbai_webhook_events';
+        $page = $wpdb->get_results($wpdb->prepare(
+            "SELECT event_id, created_at,
+                    CASE WHEN event_type IN ('refund.processed', 'payment.captured', 'order.paid') AND status <> 'test_archived'
+                         THEN raw_payload END AS payment_payload
+             FROM {$events} WHERE event_id > %s ORDER BY event_id LIMIT 500",
+            $cursor
+        ), ARRAY_A);
+        if ($wpdb->last_error) return;
+        foreach ($page as $row) {
+            if ($row['payment_payload'] !== null && !mumbai_record_sales_payment_event($row['payment_payload'], $row['created_at'])) return;
+        }
+        if (count($page) < 500) {
+            update_option('mumbai_sales_payment_backfill_done', 1, false);
+        } else {
+            update_option('mumbai_sales_payment_backfill_cursor', end($page)['event_id'], false);
+        }
+    } finally {
+        $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock));
+        if (!get_option('mumbai_sales_payment_backfill_done')) {
+            wp_schedule_single_event(time() + 15, 'mumbai_sales_payment_backfill');
+        }
+    }
+}
+add_action('mumbai_sales_payment_backfill', 'mumbai_sales_payment_backfill');
+
+function mumbai_get_sales_payment_activity($date_after, $date_before) {
+    global $wpdb;
+    if (!get_option('mumbai_sales_reporting_schema_v1') || !get_option('mumbai_sales_payment_backfill_done')) return null;
+    $intents = $wpdb->prefix . 'mumbai_payment_intents';
+    $captures = $wpdb->prefix . 'mumbai_sales_captures';
+    $refunds = $wpdb->prefix . 'mumbai_sales_refunds';
+    $orders = $wpdb->prefix . 'wc_orders';
+    $row = $wpdb->get_row($wpdb->prepare(
+        "SELECT
+            (SELECT COALESCE(SUM(c.amount_paise), 0) FROM {$captures} c
+             WHERE c.occurred_at >= %s AND c.occurred_at < %s)
+            + (SELECT COALESCE(SUM(i.captured_amount_paise), 0) FROM {$intents} i
+               WHERE i.first_paid_at >= %s AND i.first_paid_at < %s
+                 AND i.captured_amount_paise > 0 AND i.rzp_payment_id <> '' AND i.status <> 'test_archived'
+                 AND NOT EXISTS (SELECT 1 FROM {$captures} c WHERE c.payment_id = i.rzp_payment_id)) AS captured_paise,
+            (SELECT COALESCE(SUM(r.amount_paise), 0) FROM {$refunds} r
+             WHERE r.occurred_at >= %s AND r.occurred_at < %s) AS refunded_paise,
+            (SELECT COALESCE(SUM(GREATEST(0, CAST(COALESCE(c.amount_paise, i.captured_amount_paise, 0) AS DECIMAL(20,0)) - COALESCE(
+                (SELECT SUM(r.amount_paise) FROM {$refunds} r WHERE r.payment_id = o.transaction_id), 0))), 0)
+             FROM {$orders} o
+             LEFT JOIN {$captures} c ON c.payment_id = o.transaction_id
+             LEFT JOIN {$intents} i ON i.rzp_payment_id = o.transaction_id AND i.wc_order_id = o.id
+             WHERE o.type = 'shop_order' AND o.status IN ('wc-cancelled', 'cancelled')
+               AND o.payment_method = 'razorpay' AND o.currency = 'INR'
+               AND o.transaction_id <> '' AND COALESCE(i.status, '') NOT IN ('refunded', 'test_archived')) AS cancelled_balance_paise",
+        $date_after, $date_before, $date_after, $date_before, $date_after, $date_before
+    ), ARRAY_A);
+    return $wpdb->last_error || !$row ? null : array_map('intval', $row);
+}
+
+/** Read all parts of the report from the same HPOS snapshot. */
 function mumbai_admin_get_analytics_report(WP_REST_Request $request) {
     global $wpdb;
-    $reporting_source = mumbai_reporting_orders_source();
+    if ($wpdb->query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY') === false) {
+        return new WP_Error('report_query_failed', 'Sales reporting is temporarily unavailable.', ['status' => 503]);
+    }
+    try {
+        return mumbai_build_analytics_report($request);
+    } finally {
+        $wpdb->query('ROLLBACK');
+    }
+}
+
+function mumbai_build_analytics_report(WP_REST_Request $request) {
+    global $wpdb;
+    $reporting_source = mumbai_reporting_orders_source(true);
     if (!mumbai_require_reporting_hpos()) return new WP_Error('hpos_required', 'Enable authoritative HPOS storage for reports.', ['status' => 503]);
 
     $table_orders = $wpdb->prefix . 'wc_orders';
@@ -9516,43 +9685,21 @@ function mumbai_admin_get_analytics_report(WP_REST_Request $request) {
     $date_after = sanitize_text_field($request->get_param('date_after') ?? '');
     $date_before = sanitize_text_field($request->get_param('date_before') ?? '');
     $product_id = absint($request->get_param('product_id') ?? 0);
-    if (!$date_after || !$date_before || strtotime($date_after) === false || strtotime($date_before) === false || strtotime($date_after) >= strtotime($date_before)) {
+    $start = strtotime($date_after);
+    $end = strtotime($date_before);
+    if ($start === false || $end === false || $start >= $end || $end - $start > 366 * 86400) {
         return new WP_Error('invalid_date_range', 'A valid start and end date are required.', ['status' => 400]);
     }
-
-    $date_after = gmdate('Y-m-d H:i:s', strtotime($date_after));
-    $date_before = gmdate('Y-m-d H:i:s', strtotime($date_before));
-    $table_meta = $wpdb->prefix . 'wc_orders_meta';
-    $has_meta = $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $table_meta)) === $table_meta;
-    if ($has_meta) {
-        $join_status = "LEFT JOIN (SELECT order_id, MAX(meta_value) AS meta_value FROM {$table_meta} WHERE meta_key = '_delivery_status' GROUP BY order_id) dm ON dm.order_id = o.id";
-        $valid_status = "REPLACE(LOWER(TRIM(o.status)), 'wc-', '') IN ('processing', 'completed')";
-        $completed_status = "REPLACE(LOWER(TRIM(o.status)), 'wc-', '') = 'completed'";
-    } else {
-        $join_status = '';
-        $valid_status = "REPLACE(LOWER(TRIM(o.status)), 'wc-', '') NOT IN ('pending', 'cancelled', 'failed', 'refunded', 'trash', 'on-hold', 'checkout-draft')";
-        $completed_status = "REPLACE(LOWER(TRIM(o.status)), 'wc-', '') IN ('completed', 'delivered')";
-    }
-
-    $summary = $wpdb->get_row($wpdb->prepare(
-        "SELECT COUNT(DISTINCT o.id) AS orders_count,
-                COALESCE(SUM(o.total_amount), 0) AS revenue,
-                COALESCE(SUM(CASE WHEN {$completed_status} THEN o.total_amount ELSE 0 END), 0) AS completed_revenue
-         FROM {$reporting_source} o
-         {$join_status}
-         WHERE o.date_created_gmt >= %s AND o.date_created_gmt < %s
-           AND {$valid_status}",
-        $date_after,
-        $date_before
-    ), ARRAY_A);
-    if ($wpdb->last_error) return new WP_Error("report_query_failed", "Reporting is temporarily unavailable. Check the server logs.", ["status" => 503]);
+    $date_after = gmdate('Y-m-d H:i:s', $start);
+    $date_before = gmdate('Y-m-d H:i:s', $end);
+    $valid_status = "o.currency = 'INR' AND o.status IN ('wc-processing', 'wc-completed', 'processing', 'completed')";
 
     $daily_rows = $wpdb->get_results($wpdb->prepare(
         "SELECT DATE(DATE_ADD(o.date_created_gmt, INTERVAL 330 MINUTE)) AS report_date,
                 COUNT(DISTINCT o.id) AS orders_count,
-                COALESCE(SUM(o.total_amount), 0) AS revenue
+                ROUND(SUM(o.total_amount) * 100) AS revenue_paise,
+                ROUND(SUM(CASE WHEN o.status IN ('wc-completed', 'completed') THEN o.total_amount ELSE 0 END) * 100) AS completed_paise
          FROM {$reporting_source} o
-         {$join_status}
          WHERE o.date_created_gmt >= %s AND o.date_created_gmt < %s
            AND {$valid_status}
          GROUP BY report_date
@@ -9565,69 +9712,96 @@ function mumbai_admin_get_analytics_report(WP_REST_Request $request) {
     $table_items = $wpdb->prefix . 'woocommerce_order_items';
     $table_itemmeta = $wpdb->prefix . 'woocommerce_order_itemmeta';
     $products = [];
-    if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $table_items)) === $table_items &&
-        $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $table_itemmeta)) === $table_itemmeta) {
-        $table_itemmeta = mumbai_reporting_itemmeta_source();
-        $product_clause = '';
-        $product_args = [$date_after, $date_before];
-        if ($product_id > 0) {
-            $product_clause = ' AND CAST(product_meta.meta_value AS UNSIGNED) = %d';
-            $product_args[] = $product_id;
-        }
-        $product_rows = $wpdb->get_results($wpdb->prepare(
-            "SELECT CAST(product_meta.meta_value AS UNSIGNED) AS product_id,
-                    items.order_item_name AS product_name,
-                    COUNT(DISTINCT o.id) AS orders_count,
-                    COALESCE(SUM(CAST(quantity_meta.meta_value AS DECIMAL(12,2))), 0) AS units_sold,
-                    COALESCE(SUM(CAST(total_meta.meta_value AS DECIMAL(12,2))), 0) AS product_revenue
-             FROM {$reporting_source} o
-             {$join_status}
-             INNER JOIN {$table_items} items ON items.order_id = o.id AND items.order_item_type = 'line_item'
-             INNER JOIN {$table_itemmeta} product_meta ON product_meta.order_item_id = items.order_item_id AND product_meta.meta_key = '_product_id'
-             LEFT JOIN {$table_itemmeta} quantity_meta ON quantity_meta.order_item_id = items.order_item_id AND quantity_meta.meta_key = '_qty'
-             LEFT JOIN {$table_itemmeta} total_meta ON total_meta.order_item_id = items.order_item_id AND total_meta.meta_key = '_line_total'
-             WHERE o.date_created_gmt >= %s AND o.date_created_gmt < %s
-               AND {$valid_status}{$product_clause}
-             GROUP BY product_id, product_name
-             ORDER BY product_revenue DESC, units_sold DESC
-             LIMIT 100",
-            ...$product_args
-        ), ARRAY_A);
-    if ($wpdb->last_error) return new WP_Error("report_query_failed", "Reporting is temporarily unavailable. Check the server logs.", ["status" => 503]);
-
-        foreach ($product_rows ?: [] as $row) {
-            $products[] = [
-                'id'       => (int) $row['product_id'],
-                'name'     => (string) $row['product_name'],
-                'orders'   => (int) $row['orders_count'],
-                'quantity' => (float) $row['units_sold'],
-                'revenue'  => (float) $row['product_revenue'],
-            ];
-        }
+    $product_clause = '';
+    $product_args = [$date_after, $date_before];
+    if ($product_id > 0) {
+        $product_clause = ' AND CAST(product_meta.meta_value AS UNSIGNED) = %d';
+        $product_args[] = $product_id;
     }
+    $product_rows = $wpdb->get_results($wpdb->prepare(
+        "WITH eligible_lines AS (
+            SELECT li.order_item_id, li.order_id, li.order_item_name,
+                   CAST(MAX(product_meta.meta_value) AS UNSIGNED) AS product_id
+            FROM {$table_orders} o
+            JOIN {$table_items} li ON li.order_id = o.id AND li.order_item_type = 'line_item'
+            JOIN {$table_itemmeta} product_meta ON product_meta.order_item_id = li.order_item_id AND product_meta.meta_key = '_product_id'
+            WHERE o.type = 'shop_order' AND {$valid_status}
+              AND o.date_created_gmt >= %s AND o.date_created_gmt < %s{$product_clause}
+            GROUP BY li.order_item_id, li.order_id, li.order_item_name
+        ), line_amounts AS (
+            SELECT l.order_item_id,
+                   MAX(CASE WHEN m.meta_key = '_qty' THEN CAST(m.meta_value AS DECIMAL(20,6)) END) AS qty,
+                   MAX(CASE WHEN m.meta_key = '_line_total' THEN CAST(m.meta_value AS DECIMAL(20,6)) END) AS amount
+            FROM eligible_lines l JOIN {$table_itemmeta} m ON m.order_item_id = l.order_item_id
+            WHERE m.meta_key IN ('_qty', '_line_total')
+            GROUP BY l.order_item_id
+        ), line_refunds AS (
+            SELECT l.order_item_id,
+                   SUM(CASE WHEN m.meta_key = '_qty' THEN ABS(CAST(m.meta_value AS DECIMAL(20,6))) ELSE 0 END) AS qty,
+                   SUM(CASE WHEN m.meta_key = '_line_total' THEN ABS(CAST(m.meta_value AS DECIMAL(20,6))) ELSE 0 END) AS amount
+            FROM eligible_lines l
+            STRAIGHT_JOIN {$table_orders} refund ON refund.parent_order_id = l.order_id AND refund.type = 'shop_order_refund'
+            STRAIGHT_JOIN {$table_items} li ON li.order_id = refund.id AND li.order_item_type = 'line_item'
+            STRAIGHT_JOIN {$table_itemmeta} reference ON reference.order_item_id = li.order_item_id
+                AND reference.meta_key = '_refunded_item_id' AND reference.meta_value = CAST(l.order_item_id AS CHAR)
+            STRAIGHT_JOIN {$table_itemmeta} m ON m.order_item_id = li.order_item_id AND m.meta_key IN ('_qty', '_line_total')
+            GROUP BY l.order_item_id
+        ), products AS (
+            SELECT l.product_id, l.order_item_name AS product_name,
+                   COUNT(DISTINCT l.order_id) AS orders_count,
+                   SUM(GREATEST(0, COALESCE(a.qty, 0) - COALESCE(r.qty, 0))) AS units_sold,
+                   SUM(GREATEST(0, COALESCE(a.amount, 0) - COALESCE(r.amount, 0))) AS product_revenue
+            FROM eligible_lines l
+            LEFT JOIN line_amounts a ON a.order_item_id = l.order_item_id
+            LEFT JOIN line_refunds r ON r.order_item_id = l.order_item_id
+            GROUP BY l.product_id, l.order_item_name
+        )
+        SELECT products.*, SUM(units_sold) OVER () AS total_units, COUNT(*) OVER () AS total_entries
+        FROM products ORDER BY product_revenue DESC, units_sold DESC, product_id, product_name
+        LIMIT 100",
+        ...$product_args
+    ), ARRAY_A);
+    if ($wpdb->last_error) return new WP_Error('report_query_failed', 'Product sales reporting is temporarily unavailable.', ['status' => 503]);
 
-    if ($wpdb->last_error) return new WP_Error('report_query_failed', 'Sales reporting is temporarily unavailable.', ['status' => 503]);
+    foreach ($product_rows ?: [] as $row) {
+        $products[] = [
+            'id'       => (int) $row['product_id'],
+            'name'     => (string) $row['product_name'],
+            'orders'   => (int) $row['orders_count'],
+            'quantity' => (float) $row['units_sold'],
+            'revenue'  => round((float) $row['product_revenue'], 2),
+        ];
+    }
+    $orders_count = 0;
+    $revenue_paise = 0;
+    $completed_paise = 0;
+    foreach ($daily_rows as $row) {
+        $orders_count += (int) $row['orders_count'];
+        $revenue_paise += (int) $row['revenue_paise'];
+        $completed_paise += (int) $row['completed_paise'];
+    }
     return rest_ensure_response([
         'success' => true,
         'data'    => [
-            'date_from' => gmdate('Y-m-d', strtotime($date_after . ' UTC') + 19800),
-            'date_to'   => gmdate('Y-m-d', strtotime($date_before . ' UTC') + 19800 - 1),
+            'date_from' => gmdate('Y-m-d', $start + 19800),
+            'date_to'   => gmdate('Y-m-d', $end + 19800 - 1),
             'summary'   => [
-                'orders'           => (int) ($summary['orders_count'] ?? 0),
-                'revenue'          => (float) ($summary['revenue'] ?? 0),
-                'completed_revenue'=> (float) ($summary['completed_revenue'] ?? 0),
-                'average_order'    => !empty($summary['orders_count'])
-                    ? (float) $summary['revenue'] / (int) $summary['orders_count']
-                    : 0,
+                'orders'            => $orders_count,
+                'revenue'           => $revenue_paise / 100,
+                'completed_revenue' => $completed_paise / 100,
+                'average_order'     => $orders_count ? round($revenue_paise / $orders_count) / 100 : 0,
+                'product_units'     => (float) ($product_rows[0]['total_units'] ?? 0),
+                'product_entries'   => (int) ($product_rows[0]['total_entries'] ?? 0),
             ],
             'daily'    => array_map(static function ($row) {
                 return [
                     'date'    => $row['report_date'],
                     'orders'  => (int) $row['orders_count'],
-                    'revenue' => (float) $row['revenue'],
+                    'revenue' => (int) $row['revenue_paise'] / 100,
                 ];
             }, $daily_rows ?: []),
             'products' => $products,
+            'payment_activity' => mumbai_get_sales_payment_activity($date_after, $date_before),
         ],
     ]);
 }
@@ -11936,6 +12110,12 @@ function mumbai_webhook_event_store(WP_REST_Request $request) {
     if ($inserted === false) {
         return new WP_Error('db_insert_failed', 'Failed to insert webhook event into database.', ['status' => 500]);
     }
+    if (in_array($event_type, ['refund.processed', 'payment.captured', 'order.paid'], true) &&
+        get_option('mumbai_sales_reporting_schema_v1') && !mumbai_record_sales_payment_event($raw_payload, $now)) {
+        // The durable inbox has accepted the event. Order processing can go
+        // ahead and the existing replay path retries the reporting write.
+        mumbai_log('Payment reporting projection will be retried for a stored webhook.');
+    }
 
     return rest_ensure_response([
         'success'   => true,
@@ -11960,6 +12140,16 @@ function mumbai_webhook_event_update_status(WP_REST_Request $request) {
     }
 
     $table = $wpdb->prefix . 'mumbai_webhook_events';
+    if ($status === 'processed' && get_option('mumbai_sales_reporting_schema_v1')) {
+        $payment_event = $wpdb->get_row($wpdb->prepare(
+            "SELECT raw_payload, created_at FROM {$table}
+             WHERE event_id = %s AND event_type IN ('refund.processed', 'payment.captured', 'order.paid') AND status <> 'test_archived'",
+            $event_id
+        ), ARRAY_A);
+        if ($wpdb->last_error || ($payment_event && !mumbai_record_sales_payment_event($payment_event['raw_payload'], $payment_event['created_at']))) {
+            return new WP_Error('payment_reporting_write_failed', 'Payment reporting requires retry.', ['status' => 503]);
+        }
+    }
     $now = gmdate('Y-m-d H:i:s');
     $inc_attempts = (bool) $request->get_param('increment_attempts');
     $next_retry_sec = $request->get_param('next_retry_seconds');

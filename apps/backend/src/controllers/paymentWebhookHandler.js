@@ -268,6 +268,9 @@ export const handleWebhook = async (req, res) => {
         message: "Failed to persist webhook event durably. Please retry.",
       });
     }
+    if (["refund.processed", "payment.captured", "order.paid"].includes(event)) {
+      serverCache.invalidatePrefix("admin:analytics");
+    }
 
     if (eventId) {
       const cacheKey = `webhook:event:${eventId}`;

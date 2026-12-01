@@ -397,6 +397,9 @@ const _updatePaymentIntentStatusImpl = async ({
     });
 
     const isUpdated = res.data?.updated === true;
+    if (isUpdated && (capturedAmountPaise > 0 || toStatus === "refunded")) {
+      serverCache.invalidatePrefix("admin:analytics");
+    }
 
     if (isUpdated || !fromStatus || wcOrderId) {
       // Confirmed transition OR unconditional update (no CAS fromStatus condition) OR post-order creation:

@@ -55,11 +55,24 @@ test("Admin filtered reports", async (t) => {
 
   await t.test("report SQL keeps the order summary independent of the product filter", () => {
     const php = readFileSync(new URL("../../wordpress-plugin/mumbai-auth.php", import.meta.url), "utf8");
-    const report = php.slice(php.indexOf("function mumbai_admin_get_analytics_report("));
-    const summary = report.slice(0, report.indexOf("$summary ="));
-    const productQuery = report.slice(report.indexOf("$table_items ="), report.indexOf("'daily'"));
-    assert.doesNotMatch(summary, /\$reporting_source\s*=\s*\$wpdb->prepare/);
+    const report = php.slice(php.indexOf("function mumbai_build_analytics_report("), php.indexOf("function mumbai_get_order_delivery_location_key("));
+    const summary = report.slice(0, report.indexOf("$table_items ="));
+    const productQuery = report.slice(report.indexOf("$table_items ="));
+    assert.doesNotMatch(summary, /product_clause|product_meta/);
     assert.match(productQuery, /product_clause\s*=\s*' AND CAST\(product_meta\.meta_value AS UNSIGNED\) = %d'/);
+    assert.match(productQuery, /SUM\(units_sold\) OVER \(\) AS total_units[\s\S]+LIMIT 100/);
+  });
+
+  await t.test("bounds the inclusive sales report to 366 days before querying WordPress", async () => {
+    let calls = 0;
+    wp.get = async () => { calls++; return { data: { success: true, data: {} } }; };
+    const request = { query: { date_from: "2024-01-01", date_to: "2024-12-31" } };
+    const res = { status(code) { this.code = code; return this; }, json() {} };
+    await getAdminAnalyticsReport(request, res);
+    assert.equal(calls, 1);
+    await getAdminAnalyticsReport({ query: { ...request.query, date_to: "2025-01-01" } }, res);
+    assert.equal(res.code, 400);
+    assert.equal(calls, 1);
   });
 
   await t.test("report hides unexpected upstream server details", async () => {
