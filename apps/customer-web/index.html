@@ -64,6 +64,10 @@
           var path = window.location.pathname || "/";
           var host = window.location.hostname || "";
           if ((path !== "/" && path !== "") || host === "localhost" || host === "127.0.0.1") return;
+          var connection = window.navigator.connection;
+          var preferImage = Boolean(connection && (connection.saveData || /^(slow-2g|2g|3g)$/.test(connection.effectiveType)));
+          // Keep the same connection decision when React mounts the banner.
+          window.__MUMBAI_BANNER_IMAGE_ONLY__ = preferImage;
           var controller = typeof AbortController === "function" ? new AbortController() : null;
           var timer = controller ? setTimeout(function () { controller.abort(); }, 3500) : null;
           var clearDeadline = function () { if (timer) { clearTimeout(timer); timer = null; } };
@@ -118,9 +122,17 @@
                   break;
                 }
               }
-              if (first && (first.desktop_image || first.mobile_image)) {
+              var isMobile = window.matchMedia && window.matchMedia("(max-width: 767px)").matches;
+              var thin = data.thin_banner;
+              var useThinBanner = isMobile && thin && thin.is_active !== false && thin.image;
+              var primary = useThinBanner ? thin : first;
+              var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+              // The video element makes the media request. Preload an image only when it will be displayed first.
+              if (primary && (primary.media_type !== "video" || !primary.video_url || reducedMotion || preferImage)) {
                 var isSmall = window.matchMedia && window.matchMedia("(max-width: 639px)").matches;
-                var raw = isSmall ? (first.mobile_image || first.desktop_image) : (first.desktop_image || first.mobile_image);
+                var raw = useThinBanner ? thin.image : isSmall
+                  ? (primary.mobile_image || primary.desktop_image)
+                  : (primary.desktop_image || primary.mobile_image);
                 var href = normalizeHref(raw);
                 if (href) {
                   var link = document.createElement("link");

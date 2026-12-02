@@ -8,18 +8,13 @@ export function useHomepageBanners() {
 
   useEffect(() => {
     let mounted = true;
-    let pending = null;
-    let queuedRefresh = false;
+    let pending = false;
     let timer;
 
     const refresh = async (force = false) => {
-      if (!mounted || document.visibilityState === "hidden") return;
-      if (pending !== null) {
-        if (!pending && force) queuedRefresh = true;
-        return;
-      }
+      if (!mounted || pending || document.visibilityState === "hidden") return;
       clearTimeout(timer);
-      pending = force;
+      pending = true;
       let needsRecovery = true;
       try {
         const next = await getBanners({ force });
@@ -28,18 +23,16 @@ export function useHomepageBanners() {
       } catch {
         if (mounted) setData((current) => current ?? {});
       } finally {
-        pending = null;
+        pending = false;
         if (mounted) {
-          const revalidate = queuedRefresh || needsRecovery;
-          const delay = queuedRefresh ? 0 : needsRecovery ? BANNERS_RECOVERY_DELAY_MS : REFRESH_INTERVAL_MS;
-          queuedRefresh = false;
-          timer = setTimeout(() => refresh(revalidate), delay);
+          const delay = needsRecovery ? BANNERS_RECOVERY_DELAY_MS : REFRESH_INTERVAL_MS;
+          timer = setTimeout(() => refresh(needsRecovery), delay);
         }
       }
     };
 
     const onVisible = () => {
-      if (document.visibilityState === "visible") void refresh(true);
+      if (document.visibilityState === "visible") void refresh();
     };
     const onPageShow = (event) => {
       if (event.persisted) onVisible();

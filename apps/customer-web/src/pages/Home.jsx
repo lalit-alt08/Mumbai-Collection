@@ -379,7 +379,7 @@ function Home() {
         </div>
 
         {/* Mobile welcome banner takes the hero's former top position. */}
-        <div className="order-1 md:order-3">
+        <div className="order-1 md:hidden">
           <MobileThinBanner banner={homepageBanners?.thin_banner} loading={homepageBanners === null} />
         </div>
       </div>
