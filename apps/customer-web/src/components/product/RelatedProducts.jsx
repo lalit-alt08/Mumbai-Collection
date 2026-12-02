@@ -1,13 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { getProductsByIds, getRelatedProducts } from "../../services/productService";
 import { getProductStock } from "../../utils/productUtils";
 import ProductCard from "./ProductCard";
-import { useLiveProductStock } from "../../hooks/useLiveProductStock";
 
-function RelatedProducts({ product }) {
-  const [products, setProducts] = useState([]);
-  useLiveProductStock(products, setProducts);
-
+function RelatedProducts({ product, products, onProductsChange }) {
   const productId = product?.id;
   const primaryCategoryId =
     typeof product?.categories?.[0] === "object"
@@ -25,7 +21,7 @@ function RelatedProducts({ product }) {
   useEffect(() => {
     const controller = new AbortController();
     let isMounted = true;
-    setProducts([]);
+    onProductsChange(productId, []);
 
     const loadRelatedProducts = async () => {
       if (!productId) return;
@@ -40,7 +36,7 @@ function RelatedProducts({ product }) {
             .map((id) => productById.get(id))
             .filter((item) => item && !getProductStock(item).isOutOfStock);
           if (isMounted && !controller.signal.aborted && orderedCurated.length > 0) {
-            setProducts(orderedCurated.slice(0, 6));
+            onProductsChange(productId, orderedCurated.slice(0, 6));
             return;
           }
         }
@@ -71,11 +67,11 @@ function RelatedProducts({ product }) {
         }
 
         if (isMounted && !controller.signal.aborted) {
-          setProducts(inStock.slice(0, 6));
+          onProductsChange(productId, inStock.slice(0, 6));
         }
       } catch (err) {
         if (controller.signal.aborted || err.name === "CanceledError" || err.code === "ERR_CANCELED") return;
-        if (isMounted) setProducts([]);
+        if (isMounted) onProductsChange(productId, []);
       }
     };
 
@@ -84,7 +80,7 @@ function RelatedProducts({ product }) {
       isMounted = false;
       controller.abort();
     };
-  }, [productId, primaryCategoryId, configuredIdsKey]);
+  }, [productId, primaryCategoryId, configuredIdsKey, onProductsChange]);
 
   if (!products.length) return null;
 

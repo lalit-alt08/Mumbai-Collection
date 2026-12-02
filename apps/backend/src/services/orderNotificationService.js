@@ -119,6 +119,9 @@ export const broadcastToEmployeeClients = (payload) => {
 
   serverCache.invalidatePrefix("employee:orders_scan");
   serverCache.invalidatePrefix("employee:overview");
+  if (payload.event === "ORDER_CREATED" || payload.event === "ORDER_STATUS_UPDATED") {
+    serverCache.delete("employee:packing:newest");
+  }
 
   const dataString = `event: order_event\ndata: ${JSON.stringify(payload)}\n\n`;
   const now = Date.now();
@@ -149,6 +152,7 @@ export const publishOrderEvent = async ({ event, orderId, status, total, employe
     logger.debug({ event, orderId }, "[OrderNotification] Ignored invalid order event parameters");
     return false;
   }
+  if (event === "ORDER_CREATED") serverCache.delete("employee:packing:newest");
 
   const payload = {
     event: String(event),

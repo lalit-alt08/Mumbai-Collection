@@ -49,6 +49,11 @@ export const getProducts = async (params = {}, config = {}) => {
   return res.data;
 };
 
+export const getProductOptions = async (search, config = {}) => {
+  const res = await api.get("/products/options", { ...config, params: { search } });
+  return res.data;
+};
+
 export const updateProduct = async (id, data) => {
   const res = await api.put(`/products/${id}`, data);
   return res.data;

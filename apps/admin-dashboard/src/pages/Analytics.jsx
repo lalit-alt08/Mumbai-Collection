@@ -11,7 +11,7 @@ import {
   TrendingUp,
   X,
 } from "lucide-react";
-import { getAnalyticsReport, getProducts } from "../services/adminApi";
+import { getAnalyticsReport, getProductOptions } from "../services/adminApi";
 import DateRangePicker from "../components/common/DateRangePicker";
 
 const ANALYTICS_PRESETS = [
@@ -85,8 +85,8 @@ function Analytics() {
       const requestId = ++searchRequestId.current;
       try {
         setProductSearchLoading(true);
-        const result = await getProducts(
-          { search: productQuery.trim(), page: 1, per_page: 10 },
+        const result = await getProductOptions(
+          productQuery.trim(),
           { signal: controller.signal }
         );
         if (requestId === searchRequestId.current && !controller.signal.aborted) {
@@ -154,7 +154,9 @@ function Analytics() {
       setError("Choose a valid date range. The start date must not be after the end date.");
       return;
     }
-    setAppliedRange({ from: dateFrom, to: dateTo });
+    setAppliedRange((current) => current.from === dateFrom && current.to === dateTo
+      ? current
+      : { from: dateFrom, to: dateTo });
     setAppliedProduct(selectedProduct);
   };
 

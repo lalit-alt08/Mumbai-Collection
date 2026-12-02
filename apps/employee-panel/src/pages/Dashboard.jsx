@@ -20,7 +20,7 @@ import {
   Send,
   Fan,
 } from "lucide-react";
-import { getOverview, updateOrderStatus, getPackingAlarms, acknowledgeOrder } from "../services/employeeApi.js";
+import { getOverview, updateOrderStatus, getPackingAlarms } from "../services/employeeApi.js";
 import { useEmployeeAuth } from "../context/EmployeeAuthContext.jsx";
 import { getDashboardCache, setDashboardCache, mergeDegradedOverview } from "../utils/dashboardCache.js";
 import { OrdersPipelineCoordinator } from "../utils/ordersPipelineCoordinator.js";
@@ -225,15 +225,7 @@ function Dashboard() {
       setUpdatingId(orderId);
       await updateOrderStatus(orderId, newStatus);
       showToast(`Order #${orderId} marked as ${newStatus}.`);
-      acknowledgeOrderAlarm(orderId);
-      try {
-        const ack = await acknowledgeOrder(orderId);
-        if (!ack?.success || ack.shared === false) {
-          showToast(`Order #${orderId} updated, but its alert may still ring on other devices.`, "error");
-        }
-      } catch (_) {
-        showToast(`Order #${orderId} updated, but its alert could not be confirmed on other devices.`, "error");
-      }
+      alarmCoordinatorRef.current.markAlarmHandled(orderId);
       await fetchOverview(true);
     } catch (err) {
       showToast(

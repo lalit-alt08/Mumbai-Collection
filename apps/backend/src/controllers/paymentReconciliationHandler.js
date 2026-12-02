@@ -2,6 +2,7 @@ import api from "../config/woocommerce.js";
 import wp from "../services/wordpress.js";
 import { logger, logError } from "../utils/logger.js";
 import { serverCache } from "../utils/memoryCache.js";
+import { invalidateAllProductStock } from "../services/stockReadCache.js";
 import { acquirePaymentLease } from "../services/paymentLease.js";
 import { fetchRazorpayOrderPayments } from "../services/razorpayService.js";
 import { invalidateOrderDetailCache } from "../services/orderDetailCache.js";
@@ -223,7 +224,7 @@ export const reconcileOrder = async (req, res) => {
       serverCache.invalidatePrefix("admin_products:");
       serverCache.invalidatePrefix("catalog:products:");
       serverCache.invalidatePrefix("catalog:category:");
-      serverCache.invalidatePrefix("stock:enrichment:product:");
+      invalidateAllProductStock();
 
       // Explicitly handle failed Redis distributed cache flush while preserving successful outcome
       let cachePropagationDegraded = false;

@@ -137,188 +137,185 @@ function normalizeOrderDateToIso(dateGmt, dateLocal, explicitTimezone = null) {
   return "";
 }
 
-export const getDashboardOverview = async (req, res) => {
-  try {
-    const isRefresh = req.query.refresh === "true" || req.query.refresh === "1";
-    if (isRefresh) serverCache.delete(PRODUCT_STOCK_COUNTS_CACHE_KEY);
-    if (!isRefresh) {
-      const cachedOverview = serverCache.get("admin:analytics:overview");
-      if (cachedOverview) {
-        if (typeof res.set === "function") {
-          res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
-        }
-        return res.json({
-          ...cachedOverview,
-          lowStockProducts: transformMediaUrls(cachedOverview.lowStockProducts, req),
-          data: {
-            ...cachedOverview.data,
-            lowStockProducts: transformMediaUrls(cachedOverview.data?.lowStockProducts || cachedOverview.lowStockProducts, req),
-          },
-        });
-      }
-    }
+const OVERVIEW_CACHE_KEY = "admin:analytics:overview";
+const loadDashboardOverview = async () => {
+  const todayBounds = getISTDateBoundaries("today");
+  const { istMonthStartUTC, istNextMonthStartUTC } = getISTMonthBoundaries();
+  const monthAfter = new Date(istMonthStartUTC).toISOString();
+  const monthBefore = new Date(istNextMonthStartUTC).toISOString();
 
-    const overviewFence = await serverCache.createFence("admin:analytics:overview");
+  const todayDateString = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 
-    const todayBounds = getISTDateBoundaries("today");
-    const { istMonthStartUTC, istNextMonthStartUTC } = getISTMonthBoundaries();
-    const monthAfter = new Date(istMonthStartUTC).toISOString();
-    const monthBefore = new Date(istNextMonthStartUTC).toISOString();
+  // Parallel fetch: direct low stock query, 10 recent orders, live stock counts, and HPOS analytics summary
+  const [summaryRes, recentOrdersRes, lowStockRes, stockCounts] = await Promise.all([
+    wp.get("/wp-json/mumbai-auth/v1/admin/analytics-summary", {
+      headers: { "X-Mumbai-Internal-Key": process.env.MUMBAI_INTERNAL_API_KEY },
+      params: {
+        scope: "overview",
+        today_after: todayBounds?.after,
+        today_before: todayBounds?.before,
+        month_after: monthAfter,
+        month_before: monthBefore,
+      },
+      timeout: 6000,
+    }).catch(() => null),
 
-    const todayDateString = new Intl.DateTimeFormat("en-CA", {
+    api.get("orders", {
+      per_page: 10,
+      orderby: "date",
+      order: "desc",
+    }).catch(() => null),
+
+    api.get("products", {
+      ...EDITABLE_PRODUCT_SCOPE,
+      stock_status: "lowstock",
+      per_page: 6,
+    }).catch(() => null),
+
+    fetchStockCounts().catch(() => null),
+  ]);
+
+  const inventoryAvailable = Array.isArray(lowStockRes?.data) && stockCounts !== null;
+  const lowStockProducts = (Array.isArray(lowStockRes?.data) ? lowStockRes.data : []).slice(0, 6).map((p) => ({
+    id: p.id,
+    name: p.name,
+    image: p.images?.[0]?.src || null,
+    stock_quantity: p.stock_quantity,
+    stock_status: p.stock_status,
+    price: p.price,
+  }));
+
+  const recentOrdersAvailable = recentOrdersRes !== null && Array.isArray(recentOrdersRes?.data);
+  const rawRecentOrders = recentOrdersAvailable ? recentOrdersRes.data : [];
+  const wpSiteTimezone = summaryRes?.data?.wp_timezone || null;
+  if (wpSiteTimezone) {
+    serverCache.set("wp:site_timezone", { timezone: wpSiteTimezone, gmt_offset: summaryRes?.data?.gmt_offset }, 3600000);
+  }
+  const recentOrders = rawRecentOrders.map((o) => {
+    const effectiveStatus = getEffectiveStatus(o);
+    const formattedUtcDate = normalizeOrderDateToIso(o.date_created_gmt, o.date_created, wpSiteTimezone);
+    return {
+      id: o.id,
+      order_number: o.number || String(o.id),
+      customer_name:
+        formatCustomerDisplayName(o.billing?.first_name, o.billing?.last_name, o.billing?.email || "Guest Customer"),
+      customer_email: o.billing?.email || "",
+      customer_phone: o.billing?.phone || "",
+      total: o.total,
+      status: effectiveStatus,
+      date: formattedUtcDate,
+      items_count: o.line_items?.reduce((sum, i) => sum + (i.quantity || 1), 0) || 0,
+      payment_method: o.payment_method_title || (o.payment_method === "cod" ? "Cash on Delivery" : o.payment_method === "razorpay" ? "Online Payment" : "Unspecified"),
+    };
+  });
+
+  // Last 7 days map for sales chart (IST keys)
+  const last7DaysMap = new Map();
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date();
+    d.setUTCDate(d.getUTCDate() - i);
+    const dateKey = new Intl.DateTimeFormat("en-CA", {
       timeZone: "Asia/Kolkata",
       year: "numeric",
       month: "2-digit",
       day: "2-digit",
-    }).format(new Date());
+    }).format(d);
+    const dayLabel = d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric" });
+    last7DaysMap.set(dateKey, { date: dateKey, label: dayLabel, revenue: 0, orders: 0 });
+  }
 
-    // Parallel fetch: direct low stock query, 10 recent orders, live stock counts, and HPOS analytics summary
-    const [summaryRes, recentOrdersRes, lowStockRes, stockCounts] = await Promise.all([
-      wp.get("/wp-json/mumbai-auth/v1/admin/analytics-summary", {
-        headers: { "X-Mumbai-Internal-Key": process.env.MUMBAI_INTERNAL_API_KEY },
-        params: {
-          scope: "overview",
-          today_after: todayBounds?.after,
-          today_before: todayBounds?.before,
-          month_after: monthAfter,
-          month_before: monthBefore,
-        },
-        timeout: 6000,
-      }).catch(() => null),
+  let summaryData = null;
 
-      api.get("orders", {
-        per_page: 10,
-        orderby: "date",
-        order: "desc",
-      }).catch(() => null),
+  if (summaryRes?.data?.success) {
+    const s = summaryRes.data;
+    const sc = s.statusCounts || {};
+    const activeOrdersCount =
+      (sc.processing || 0) +
+      (sc.packed || 0) +
+      (sc["on-hold"] || 0) +
+      (sc["out-for-delivery"] || 0) +
+      (sc.dispatched || 0);
 
-      api.get("products", {
-        ...EDITABLE_PRODUCT_SCOPE,
-        stock_status: "lowstock",
-        per_page: 6,
-      }).catch(() => null),
+    summaryData = {
+      totalRevenue: s.totalRevenue,
+      todaySales: s.todaySales,
+      monthSales: s.monthSales,
+      monthOrdersCount: s.monthOrdersCount,
+      totalOrders: s.totalOrders,
+      activeOrders: activeOrdersCount,
+      completedOrders: sc.completed || 0,
+      cancelledOrders: (sc.cancelled || 0) + (sc.failed || 0) + (sc.refunded || 0),
+      totalProducts: stockCounts?.all ?? null,
+      lowStockCount: stockCounts?.lowstock ?? null,
+      avgOrderValue: s.avgOrderValue,
+    };
 
-      fetchStockCounts({ bypassCache: isRefresh }).catch(() => null),
-    ]);
-
-    const inventoryAvailable = Array.isArray(lowStockRes?.data) && stockCounts !== null;
-    const lowStockProducts = (Array.isArray(lowStockRes?.data) ? lowStockRes.data : []).slice(0, 6).map((p) => ({
-      id: p.id,
-      name: p.name,
-      image: p.images?.[0]?.src || null,
-      stock_quantity: p.stock_quantity,
-      stock_status: p.stock_status,
-      price: p.price,
-    }));
-
-    const recentOrdersAvailable = recentOrdersRes !== null && Array.isArray(recentOrdersRes?.data);
-    const rawRecentOrders = recentOrdersAvailable ? recentOrdersRes.data : [];
-    const wpSiteTimezone = summaryRes?.data?.wp_timezone || null;
-    if (wpSiteTimezone) {
-      serverCache.set("wp:site_timezone", { timezone: wpSiteTimezone, gmt_offset: summaryRes?.data?.gmt_offset }, 3600000);
-    }
-    const recentOrders = rawRecentOrders.map((o) => {
-      const effectiveStatus = getEffectiveStatus(o);
-      const formattedUtcDate = normalizeOrderDateToIso(o.date_created_gmt, o.date_created, wpSiteTimezone);
-      return {
-        id: o.id,
-        order_number: o.number || String(o.id),
-        customer_name:
-          formatCustomerDisplayName(o.billing?.first_name, o.billing?.last_name, o.billing?.email || "Guest Customer"),
-        customer_email: o.billing?.email || "",
-        customer_phone: o.billing?.phone || "",
-        total: o.total,
-        status: effectiveStatus,
-        date: formattedUtcDate,
-        items_count: o.line_items?.reduce((sum, i) => sum + (i.quantity || 1), 0) || 0,
-        payment_method: o.payment_method_title || (o.payment_method === "cod" ? "Cash on Delivery" : o.payment_method === "razorpay" ? "Online Payment" : "Unspecified"),
-      };
-    });
-
-    // Last 7 days map for sales chart (IST keys)
-    const last7DaysMap = new Map();
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setUTCDate(d.getUTCDate() - i);
-      const dateKey = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Kolkata",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).format(d);
-      const dayLabel = d.toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric" });
-      last7DaysMap.set(dateKey, { date: dateKey, label: dayLabel, revenue: 0, orders: 0 });
-    }
-
-    let summaryData = null;
-
-    if (summaryRes?.data?.success) {
-      const s = summaryRes.data;
-      const sc = s.statusCounts || {};
-      const activeOrdersCount =
-        (sc.processing || 0) +
-        (sc.packed || 0) +
-        (sc["on-hold"] || 0) +
-        (sc["out-for-delivery"] || 0) +
-        (sc.dispatched || 0);
-
-      summaryData = {
-        totalRevenue: s.totalRevenue,
-        todaySales: s.todaySales,
-        monthSales: s.monthSales,
-        monthOrdersCount: s.monthOrdersCount,
-        totalOrders: s.totalOrders,
-        activeOrders: activeOrdersCount,
-        completedOrders: sc.completed || 0,
-        cancelledOrders: (sc.cancelled || 0) + (sc.failed || 0) + (sc.refunded || 0),
-        totalProducts: stockCounts?.all ?? null,
-        lowStockCount: stockCounts?.lowstock ?? null,
-        avgOrderValue: s.avgOrderValue,
-      };
-
-      // Populate 7-day sales trend from real-time database aggregation
-      if (s.weeklyTrend && typeof s.weeklyTrend === "object") {
-        for (const [dateStr, dayStats] of Object.entries(s.weeklyTrend)) {
-          if (last7DaysMap.has(dateStr)) {
-            const entry = last7DaysMap.get(dateStr);
-            entry.revenue = Number(dayStats.revenue) || 0;
-            entry.orders = Number(dayStats.orders) || 0;
-          }
+    // Populate 7-day sales trend from real-time database aggregation
+    if (s.weeklyTrend && typeof s.weeklyTrend === "object") {
+      for (const [dateStr, dayStats] of Object.entries(s.weeklyTrend)) {
+        if (last7DaysMap.has(dateStr)) {
+          const entry = last7DaysMap.get(dateStr);
+          entry.revenue = Number(dayStats.revenue) || 0;
+          entry.orders = Number(dayStats.orders) || 0;
         }
       }
-    } else {
-      return res.status(503).json({ success: false, message: "Complete analytics requires the reporting plugin and authoritative HPOS. Restore them and retry." });
     }
+  } else {
+    throw Object.assign(new Error("Complete analytics requires the reporting plugin and authoritative HPOS. Restore them and retry."), { code: "OVERVIEW_REPORTING_UNAVAILABLE" });
+  }
 
-    const responsePayload = {
-      success: true,
+  const responsePayload = {
+    success: true,
+    summary: summaryData,
+    salesTrend: Array.from(last7DaysMap.values()),
+    lowStockProducts,
+    recentOrders,
+    recentOrdersAvailable,
+    inventoryAvailable,
+    data: {
       summary: summaryData,
       salesTrend: Array.from(last7DaysMap.values()),
       lowStockProducts,
       recentOrders,
       recentOrdersAvailable,
       inventoryAvailable,
-      data: {
-        summary: summaryData,
-        salesTrend: Array.from(last7DaysMap.values()),
-        lowStockProducts,
-        recentOrders,
-        recentOrdersAvailable,
-        inventoryAvailable,
-      },
-    };
+    },
+  };
 
-    if (inventoryAvailable && recentOrdersAvailable) {
-      await serverCache.setFenced("admin:analytics:overview", responsePayload, 120000, overviewFence);
+  if (!inventoryAvailable || !recentOrdersAvailable) {
+    throw Object.assign(new Error("Admin overview is partially unavailable"), { overviewPayload: responsePayload });
+  }
+  return responsePayload;
+};
+
+export const getDashboardOverview = async (req, res) => {
+  try {
+    const isRefresh = req.query.refresh === "true" || req.query.refresh === "1";
+    if (isRefresh) {
+      serverCache.delete(OVERVIEW_CACHE_KEY);
+      serverCache.delete(PRODUCT_STOCK_COUNTS_CACHE_KEY);
     }
+    const responsePayload = await serverCache.getOrFetch(OVERVIEW_CACHE_KEY, loadDashboardOverview, 120000)
+      .catch((error) => {
+        if (error.overviewPayload) return error.overviewPayload;
+        throw error;
+      });
 
     if (typeof res.set === "function") {
       res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
     }
 
-    const transformedLowStock = transformMediaUrls(lowStockProducts, req);
+    const transformedLowStock = transformMediaUrls(responsePayload.lowStockProducts, req);
     res.json({ ...responsePayload, lowStockProducts: transformedLowStock, data: { ...responsePayload.data, lowStockProducts: transformedLowStock } });
   } catch (error) {
+    if (error.code === "OVERVIEW_REPORTING_UNAVAILABLE") {
+      return res.status(503).json({ success: false, message: error.message });
+    }
     logError(req, error, "Admin dashboard overview error");
     res.status(500).json({
       success: false,

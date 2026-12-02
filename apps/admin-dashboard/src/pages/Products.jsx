@@ -53,6 +53,11 @@ function Products() {
 
   // Pagination & Per-Page state (20 / 50 / 100)
   const [page, setPage] = useState(1);
+  const [pageStockFilter, setPageStockFilter] = useState(stockFilter);
+  if (pageStockFilter !== stockFilter) {
+    setPageStockFilter(stockFilter);
+    setPage(1);
+  }
   const [perPage, setPerPage] = useState(20);
   const [perPageDropdownOpen, setPerPageDropdownOpen] = useState(false);
   const perPageDropdownRef = useRef(null);
@@ -101,10 +106,6 @@ function Products() {
 
     return () => clearTimeout(timer);
   }, [searchQuery]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [stockFilter]);
 
   // Sync search input when URL search query changes
   useEffect(() => {

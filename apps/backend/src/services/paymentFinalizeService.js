@@ -3,6 +3,7 @@ import { acquirePaymentLease } from "./paymentLease.js";
 import api from "../config/woocommerce.js";
 import { logger } from "../utils/logger.js";
 import { serverCache } from "../utils/memoryCache.js";
+import { invalidateProductStock } from "./stockReadCache.js";
 import storeHoursService from "./storeHoursService.js";
 import paymentIntentService, {
   updatePaymentIntentStatus,
@@ -48,13 +49,10 @@ const invalidateOrderCachesAndNotify = async ({ order, customerId, rzpOrderId, r
   serverCache.invalidatePrefix("catalog:category:");
 
   if (Array.isArray(order?.line_items)) {
+    invalidateProductStock(order.line_items.flatMap(({ product_id, variation_id }) => [product_id, variation_id]));
     for (const item of order.line_items) {
       if (item.product_id) {
         serverCache.delete(`catalog:product:${item.product_id}`);
-        serverCache.delete(`stock:enrichment:product:${item.product_id}`);
-      }
-      if (item.variation_id && item.variation_id !== item.product_id) {
-        serverCache.delete(`stock:enrichment:product:${item.variation_id}`);
       }
     }
   }

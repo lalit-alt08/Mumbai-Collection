@@ -9,6 +9,7 @@ import { requireIdempotency } from "../middlewares/idempotencyMiddleware.js";
 import { logError, logger } from "../utils/logger.js";
 import storeHoursService from "../services/storeHoursService.js";
 import { fetchAllProductCategories } from "../services/productService.js";
+import { invalidateProductStock } from "../services/stockReadCache.js";
 import { validateDeliveryAddress } from "../controllers/addressController.js";
 import { MIN_ORDER_VALUE_INR, sendCartTokenMismatch } from "../utils/paymentCheckoutUtils.js";
 import api from "../config/woocommerce.js";
@@ -363,7 +364,7 @@ export async function proxyStoreApi(req, res) {
       const productIdsToInvalidate = new Set();
       const enrichmentIdsToInvalidate = new Set();
       for (const item of orderItems) {
-        const productId = item?.id || item?.product_id;
+        const productId = item?.product_id || item?.id;
         if (productId) {
           productIdsToInvalidate.add(productId);
           enrichmentIdsToInvalidate.add(productId);
@@ -375,9 +376,7 @@ export async function proxyStoreApi(req, res) {
       for (const productId of productIdsToInvalidate) {
         serverCache.delete(`catalog:product:${productId}`);
       }
-      for (const enrichmentId of enrichmentIdsToInvalidate) {
-        serverCache.delete(`stock:enrichment:product:${enrichmentId}`);
-      }
+      invalidateProductStock([...enrichmentIdsToInvalidate]);
 
       // NOTE: ORDER_CREATED notifications are intentionally NOT published here.
       // COD is disabled at checkout; paymentFinalizeService publishes ORDER_CREATED
@@ -429,7 +428,7 @@ export async function proxyStoreApi(req, res) {
                     if (!prodRes?.data) {
                       throw new Error(`Missing product data for ${productId}`);
                     }
-                    return prodRes.data;
+                    return { ...prodRes.data, stock_checked_at: Date.now() };
                   },
                   15000
                 );
@@ -451,6 +450,18 @@ export async function proxyStoreApi(req, res) {
       for (const item of response.data.items) {
         const prod = productsById.get(item?.id);
         if (prod && typeof prod.manage_stock !== "undefined") {
+          if (
+            Date.now() - prod.stock_checked_at <= 5000 &&
+            typeof prod.stock_status === "string" &&
+            (!prod.manage_stock || Number.isFinite(prod.stock_quantity) || prod.stock_status === "outofstock")
+          ) {
+            item.mumbai_stock = {
+              manage_stock: prod.manage_stock,
+              stock_quantity: prod.stock_quantity ?? null,
+              stock_status: prod.stock_status,
+              backorders_allowed: prod.backorders_allowed === true,
+            };
+          }
           const backordersAllowed = Boolean(prod.backorders_allowed);
           const managesStock = prod.manage_stock === true && typeof prod.stock_quantity === "number";
           const isDepleted = !backordersAllowed && (

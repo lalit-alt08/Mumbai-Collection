@@ -626,71 +626,79 @@ function Cart() {
 
   useEffect(() => {
     let isMounted = true;
+    const controller = new AbortController();
     if (!cart?.items || cart.items.length === 0) {
       setStockCheckMap({});
       setStockChecking(false);
       return;
     }
 
-    setStockChecking(true);
-    const productIds = [...new Set(cart.items.map((item) => Number(item.id)).filter((id) => Number.isSafeInteger(id) && id > 0))];
-    Promise.allSettled([getLiveProductStockByIds(productIds)])
-      .then((batches) => {
-        if (!isMounted) return;
-        const productsById = new Map();
-        for (const batch of batches) {
-          if (batch.status !== "fulfilled") continue;
-          for (const product of batch.value) productsById.set(Number(product.id), product);
-        }
+    const productsById = new Map(cart.items
+      .filter((item) => item.mumbai_stock)
+      .map((item) => [Number(item.id), item.mumbai_stock]));
+    const missingIds = [...new Set(cart.items.map((item) => Number(item.id)))]
+      .filter((id) => Number.isSafeInteger(id) && id > 0 && !productsById.has(id));
+    const applyStock = () => {
+      if (!isMounted) return;
+      // A failed or incomplete lookup is unknown, not evidence that a
+      // previously reported stock problem has disappeared.
+      const nextMap = {};
+      for (const item of cart.items) {
+        const prod = productsById.get(Number(item.id));
+        if (prod) {
+          const backordersAllowed = prod.backorders_allowed === true;
+          const availableStock = prod.manage_stock && prod.stock_quantity !== null
+            ? Math.max(0, Number(prod.stock_quantity))
+            : prod.stock_status === "outofstock" ? 0 : null;
+          const maxStock = backordersAllowed ? 99 : (availableStock ?? 99);
+          const isOutOfStock = !backordersAllowed && maxStock === 0;
+          const isQuantityShort = !backordersAllowed && item.quantity > maxStock;
 
-        // A failed or incomplete lookup is unknown, not evidence that a
-        // previously reported stock problem has disappeared.
-        const nextMap = {};
+          const stockInfo = {
+            key: item.key,
+            id: item.id,
+            isOutOfStock,
+            isQuantityShort,
+            maxStock,
+            availableStock: backordersAllowed ? null : maxStock,
+            backordersAllowed,
+          };
+          nextMap[item.key] = stockInfo;
+          nextMap[item.id] = stockInfo;
+        }
+      }
+      setStockCheckMap((previous) => {
         for (const item of cart.items) {
-          const prod = productsById.get(Number(item.id));
-          if (prod) {
-            const backordersAllowed = prod.backorders_allowed === true;
-            const availableStock = prod.manage_stock && prod.stock_quantity !== null
-              ? Math.max(0, Number(prod.stock_quantity))
-              : prod.stock_status === "outofstock" ? 0 : null;
-            const maxStock = backordersAllowed ? 99 : (availableStock ?? 99);
-            const isOutOfStock = !backordersAllowed && maxStock === 0;
-            const isQuantityShort = !backordersAllowed && item.quantity > maxStock;
-
-            const stockInfo = {
-              key: item.key,
-              id: item.id,
-              isOutOfStock,
-              isQuantityShort,
-              maxStock,
-              availableStock: backordersAllowed ? null : maxStock,
-              backordersAllowed,
+          if (!nextMap[item.key] && previous[item.key]) {
+            const old = previous[item.key];
+            const retained = {
+              ...old,
+              isQuantityShort: !old.backordersAllowed && Number.isFinite(old.availableStock) && item.quantity > old.availableStock,
             };
-            nextMap[item.key] = stockInfo;
-            nextMap[item.id] = stockInfo;
+            nextMap[item.key] = retained;
+            nextMap[item.id] = retained;
           }
         }
-        setStockCheckMap((previous) => {
-          for (const item of cart.items) {
-            if (!nextMap[item.key] && previous[item.key]) {
-              const old = previous[item.key];
-              const retained = {
-                ...old,
-                isQuantityShort: !old.backordersAllowed && Number.isFinite(old.availableStock) && item.quantity > old.availableStock,
-              };
-              nextMap[item.key] = retained;
-              nextMap[item.id] = retained;
-            }
-          }
-          return nextMap;
-        });
-      })
-      .finally(() => {
-        if (isMounted) setStockChecking(false);
+        return nextMap;
       });
+    };
+    setStockChecking(missingIds.length > 0);
+    applyStock();
+    if (missingIds.length) {
+      getLiveProductStockByIds(missingIds, { signal: controller.signal })
+        .then((products) => {
+          for (const product of products) productsById.set(Number(product.id), product);
+          applyStock();
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (isMounted) setStockChecking(false);
+        });
+    }
 
     return () => {
       isMounted = false;
+      controller.abort();
     };
   }, [cart?.items, user?.id]);
 

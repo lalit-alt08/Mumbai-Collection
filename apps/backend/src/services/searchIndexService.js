@@ -4,6 +4,7 @@ import api from "../config/woocommerce.js";
 import wp from "./wordpress.js";
 import { logger } from "../utils/logger.js";
 import { serverCache } from "../utils/memoryCache.js";
+import { createBatchedProductReader } from "../utils/batchedProductReads.js";
 import { getRedisClient, getRedisSubscriber, isRedisActive } from "../config/redis.js";
 import { decodeHtmlEntities } from "../utils/textUtils.js";
 import {
@@ -26,6 +27,23 @@ export const isSearchVisible = (product) => {
   }
   return true;
 };
+
+const readSearchProducts = createBatchedProductReader({
+  keyPrefix: "catalog:search:product:",
+  ttlMs: 5000,
+  async fetchProducts(ids) {
+    const response = await api.get("products", {
+      status: "publish",
+      include: ids.join(","),
+      per_page: ids.length,
+      _fields: CATALOG_PRODUCT_FIELDS,
+    });
+    if (!Array.isArray(response?.data)) {
+      throw new Error("Invalid WooCommerce products response structure during search hydration");
+    }
+    return response.data.filter(isSearchVisible);
+  },
+});
 
 export const createMiniSearchInstance = () =>
   new MiniSearch({
@@ -809,21 +827,8 @@ class SearchIndexService {
       const batchIds = allMatchingIds.slice(currentCursor, currentCursor + needed);
       if (batchIds.length === 0) break;
 
-      const hydratedResponse = await api.get("products", {
-        status: "publish",
-        include: batchIds.join(","),
-        per_page: batchIds.length,
-        _fields: CATALOG_PRODUCT_FIELDS,
-      });
-
-      if (!Array.isArray(hydratedResponse?.data)) {
-        throw new Error("Invalid WooCommerce products response structure during search hydration");
-      }
-
-      const returnedMap = new Map();
-      for (const p of hydratedResponse.data) {
-        if (isSearchVisible(p)) returnedMap.set(Number(p.id), p);
-      }
+      const products = await readSearchProducts(batchIds);
+      const returnedMap = new Map(products.map((product) => [Number(product.id), product]));
 
       for (const expectedId of batchIds) {
         if (returnedMap.has(expectedId)) {

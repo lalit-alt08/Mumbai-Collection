@@ -2,7 +2,6 @@ import {
   fetchProducts,
   fetchProductById,
   fetchProductsByIds,
-  fetchProductStockByIds,
   fetchRelatedProducts,
   searchProducts,
   fetchProductsByCategory,
@@ -12,6 +11,7 @@ import { logError, logger } from "../utils/logger.js";
 import { transformMediaUrls } from "../utils/mediaUrl.js";
 import { serverCache } from "../utils/memoryCache.js";
 import { searchIndexService } from "../services/searchIndexService.js";
+import { readPublicProductStock } from "../services/stockReadCache.js";
 
 const HOME_SHELF_COUNT = 6;
 const HOME_PRODUCTS_PER_SHELF = 12;
@@ -252,9 +252,11 @@ export const getProductsByIds = async (req, res) => {
 
 export const getLiveProductStock = async (req, res) => {
   try {
-    const ids = [...new Set(String(req.query.ids || "").split(",").map(Number))].sort((a, b) => a - b);
-    const cacheKey = `catalog:stock:${ids.join(",")}`;
-    const stock = await serverCache.getOrFetch(cacheKey, () => fetchProductStockByIds(ids), 5000);
+    const ids = [...new Set(String(req.query.ids || "").split(",").map(Number))]
+      .filter((id) => Number.isSafeInteger(id) && id > 0)
+      .sort((a, b) => a - b)
+      .slice(0, 100);
+    const stock = await readPublicProductStock(ids);
     res.setHeader("Cache-Control", "private, no-store, max-age=0");
     return res.json((Array.isArray(stock) ? stock : []).map((product) => ({
       id: product.id,

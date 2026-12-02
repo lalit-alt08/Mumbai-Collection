@@ -105,8 +105,8 @@ function Overview() {
     return () => setDashboardRefresh(null);
   }, [setDashboardRefresh]);
 
-  // Revalidate metrics when waking from sleep in PWA mode
-  useVisibleRevalidation(() => fetchDashboardDataRef.current(true), () => Boolean(dashboardRequestRef.current));
+  // Automatic revalidation can reuse the overview cache. Manual refresh still bypasses it.
+  useVisibleRevalidation(() => fetchDashboardDataRef.current(), () => Boolean(dashboardRequestRef.current));
 
   const handleReconcile = async (orderId) => {
     try {

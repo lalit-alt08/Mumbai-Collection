@@ -15,6 +15,7 @@ import { searchIndexService } from "../services/searchIndexService.js";
 import { logError, logger } from "../utils/logger.js";
 import { isSafeExternalImageUrl } from "../utils/imageValidator.js";
 import { sanitizeUpstreamError } from "../utils/upstreamError.js";
+import { invalidateAllProductStock } from "../services/stockReadCache.js";
 
 export const EDITABLE_PRODUCT_SCOPE = { context: "edit", include_status: ["any"] };
 export const PRODUCT_STOCK_COUNTS_CACHE_KEY = "product_stock_counts";
@@ -25,7 +26,7 @@ const invalidateInventoryCaches = async () => {
   batch.delete(PRODUCT_STOCK_COUNTS_CACHE_KEY);
   batch.invalidatePrefix("admin:analytics");
   batch.invalidatePrefix("catalog:");
-  batch.invalidatePrefix("stock:enrichment:product:");
+  invalidateAllProductStock(batch);
   batch.delete("admin:categories");
   batch.delete("seo:sitemap_xml");
   searchIndexService.markDirty();
@@ -361,37 +362,56 @@ export const getAdminProducts = async (req, res) => {
     if (cleanStockStatus !== "all") queryParams.stock_status = cleanStockStatus;
     if (cleanSearch) queryParams.search = search.trim();
 
-    const listCacheFence = await serverCache.createFence(cacheKey);
-    const [response, stockCounts] = await Promise.all([
-      api.get("products", queryParams),
-      stockCountsPromise,
-    ]);
-
-    const products = Array.isArray(response.data) ? response.data : [];
-    const totalProducts = Number(response.headers?.["x-wp-total"]) || products.length;
-    const totalPages = Number(response.headers?.["x-wp-totalpages"]) || Math.ceil(totalProducts / limit) || 1;
-    const formatted = products.map(formatAdminProduct);
-
-    const resultPayload = {
-      success: true,
-      page: pageNum,
-      per_page: limit,
-      total: totalProducts,
-      totalPages,
-      count: formatted.length,
-      products: formatted,
-    };
-
-    await serverCache.setFenced(cacheKey, resultPayload, 60000, listCacheFence);
+    const list = serverCache.getOrFetch(cacheKey, async () => {
+      const response = await api.get("products", queryParams);
+      const products = Array.isArray(response.data) ? response.data : [];
+      const total = Number(response.headers?.["x-wp-total"]) || products.length;
+      const totalPages = Number(response.headers?.["x-wp-totalpages"]) || Math.ceil(total / limit) || 1;
+      const formatted = products.map(formatAdminProduct);
+      return {
+        success: true,
+        page: pageNum,
+        per_page: limit,
+        total,
+        totalPages,
+        count: formatted.length,
+        products: formatted,
+      };
+    }, 60000);
+    const [resultPayload, stockCounts] = await Promise.all([list, stockCountsPromise]);
     res.json({
       ...resultPayload,
       counts: stockCounts,
-      products: transformMediaUrls(formatted, req),
+      products: transformMediaUrls(resultPayload.products, req),
     });
   } catch (error) {
     logError(req, error, "Get admin products error");
     const safeError = sanitizeUpstreamError(error, "Failed to load products.");
     res.status(safeError.status).json({ ...safeError.payload, products: [] });
+  }
+};
+
+export const getAdminProductOptions = async (req, res) => {
+  try {
+    res.set?.("Cache-Control", "private, no-store");
+    const search = String(req.query.search || "").trim();
+    if (search.length < 2) return res.json({ success: true, products: [] });
+    const products = await serverCache.getOrFetch(`admin_products:options:${search.toLowerCase()}`, async () => {
+      const response = await api.get("products", {
+        ...EDITABLE_PRODUCT_SCOPE,
+        search,
+        orderby: "date",
+        order: "desc",
+        per_page: 10,
+        _fields: "id,name",
+      });
+      if (!Array.isArray(response.data)) throw new Error("Invalid product options response");
+      return response.data.map(({ id, name }) => ({ id, name }));
+    }, 60000);
+    return res.json({ success: true, products });
+  } catch (error) {
+    logError(req, error, "Get admin product options error");
+    return res.status(502).json({ success: false, message: "Unable to load product options." });
   }
 };
 

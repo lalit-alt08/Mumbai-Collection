@@ -70,6 +70,13 @@ export class OrdersPipelineCoordinator {
     this.onLoadingChange(this.isLoading);
   }
 
+  markAlarmHandled(orderId) {
+    const id = Number(orderId);
+    if (!Number.isSafeInteger(id) || id <= 0) return;
+    this.knownAlarmOrderIds.add(id);
+    this.onAlarmAcknowledge(id);
+  }
+
   /**
    * Execute an order list fetch.
    * Foreground requests increment foregroundRequestId and abort in-flight foreground fetches.

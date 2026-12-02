@@ -526,7 +526,7 @@ test("Rate limiter and HTTP agent hardening invariants", async (t) => {
       "../src/controllers/paymentReconciliationHandler.js",
     ]) {
       const src = readFileSync(new URL(file, import.meta.url), "utf8");
-      assert.ok(src.includes("stock:enrichment:product:"), `${file} must invalidate stock:enrichment:product:`);
+      assert.match(src, /invalidate(?:All)?ProductStock\(/, `${file} must invalidate both stock views`);
     }
   });
 

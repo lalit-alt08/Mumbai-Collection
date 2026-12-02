@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { getProductById } from "../services/productService";
 import { buildProductOfferSchema } from "../utils/productUtils.js";
@@ -39,7 +39,19 @@ function ProductDetails() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [retryCount, setRetryCount] = useState(0);
-  useLiveProductStock(product, setProduct);
+  const [related, setRelated] = useState(null);
+  const productId = product?.id;
+  const relatedProducts = related && related.productId === productId ? related.products : [];
+  const setRelatedProducts = useCallback((sourceProductId, products) => {
+    setRelated({ productId: sourceProductId, products });
+  }, []);
+
+  useLiveProductStock(product ? [product, ...relatedProducts] : [], (mergeStock) => {
+    setProduct(mergeStock);
+    setRelated((current) => current && current.productId === productId
+      ? { ...current, products: mergeStock(current.products) }
+      : current);
+  }, { refreshKey: productId });
 
   const abortControllerRef = useRef(null);
   const activeIdRef = useRef(id);
@@ -268,7 +280,7 @@ function ProductDetails() {
           <div className="p-4 space-y-4 lg:p-0 z-20 w-full">
             <ProductInfo product={product} />
             <ProductDescription product={product} />
-            <RelatedProducts product={product} />
+            <RelatedProducts product={product} products={relatedProducts} onProductsChange={setRelatedProducts} />
             <ProductReviews productId={product.id} />
           </div>
         </section>

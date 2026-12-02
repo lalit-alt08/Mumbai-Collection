@@ -2,6 +2,7 @@ import api from "../config/woocommerce.js";
 import wp from "./wordpress.js";
 import { logger, logError } from "../utils/logger.js";
 import { getAcknowledgedOrderIds } from "./orderNotificationService.js";
+import { serverCache } from "../utils/memoryCache.js";
 import {
   parseOrderCursor,
   compareOrdersDescending,
@@ -289,13 +290,23 @@ export const getEmployeePackingAlarms = async (req, res) => {
     let page1CandidateBatch = [];
 
     try {
-      const wpResponse = await wp.get("/wp-json/mumbai-auth/v1/employee/orders", {
-        params: { status: "processing", per_page: PER_PAGE, page: 1, mode: "packing_alarms" },
-        signal: pollAbortController.signal,
-        timeout: getRemainingPollMs(),
+      const newestPage = serverCache.getOrFetch("employee:packing:newest", async () => {
+        // The newest page is independent of each device's cursor and ringing state.
+        const response = await wp.get("/wp-json/mumbai-auth/v1/employee/orders", {
+          params: { status: "processing", per_page: PER_PAGE, page: 1, mode: "packing_alarms" },
+          signal: AbortSignal.timeout(TOTAL_POLL_BUDGET_MS),
+          timeout: TOTAL_POLL_BUDGET_MS,
+        });
+        if (response.data?.success === false || !Array.isArray(response.data?.orders)) {
+          throw new Error("Invalid newest packing-queue response");
+        }
+        return response.data;
+      }, 1500);
+      const pollExpired = new Promise((_, reject) => {
+        pollAbortController.signal.addEventListener("abort", () => reject(pollAbortController.signal.reason), { once: true });
       });
-      const payload = wpResponse.data || {};
-      page1CandidateBatch = Array.isArray(payload.orders) ? payload.orders : [];
+      const payload = await Promise.race([newestPage, pollExpired]);
+      page1CandidateBatch = [...payload.orders];
       totalPages = Number(payload.total_pages) || 1;
       budgetRemaining--;
     } catch (hposErr) {

@@ -182,19 +182,23 @@ function Customers() {
     };
   }, []);
 
-  // Debounce search query (350ms)
+  // While the picker is open, suggestions own the search. Closing it applies the directory query.
   useEffect(() => {
+    const normalized = searchQuery.trim();
+    if (normalized.length >= 2 && suggestionsOpen && !suggestionsError) return undefined;
     const handler = setTimeout(() => {
-      const normalized = searchQuery.trim();
       setDebouncedSearch(normalized.length >= 2 ? normalized : "");
       setPage(1);
     }, 350);
     return () => clearTimeout(handler);
-  }, [searchQuery]);
+  }, [searchQuery, suggestionsOpen, suggestionsError]);
 
   useEffect(() => {
     const search = searchQuery.trim();
-    if (search.length < 2 || !suggestionsOpen) { setSuggestions([]); return undefined; }
+    setSuggestions([]);
+    setSuggestionsError(false);
+    setSuggestionIndex(-1);
+    if (search.length < 2 || !suggestionsOpen) return undefined;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -275,7 +279,7 @@ function Customers() {
 
   // Revalidate customers on app resume / wake-up
   useVisibleRevalidation(
-    () => fetchCustomerListRef.current?.({ forceRefresh: true }),
+    () => fetchCustomerListRef.current?.(),
     () => Boolean(abortControllerRef.current)
   );
 
@@ -525,7 +529,11 @@ function Customers() {
                 if (event.key === 'Escape') setSuggestionsOpen(false);
                 if (event.key === 'ArrowDown' && suggestions.length) { event.preventDefault(); setSuggestionIndex((index) => Math.min(index + 1, suggestions.length - 1)); }
                 if (event.key === 'ArrowUp' && suggestions.length) { event.preventDefault(); setSuggestionIndex((index) => Math.max(index - 1, 0)); }
-                if (event.key === 'Enter' && suggestionIndex >= 0 && suggestionsOpen) { event.preventDefault(); selectSuggestion(suggestions[suggestionIndex]); }
+                if (event.key === 'Enter' && suggestionsOpen) {
+                  event.preventDefault();
+                  if (suggestionIndex >= 0 && suggestions[suggestionIndex]) selectSuggestion(suggestions[suggestionIndex]);
+                  else setSuggestionsOpen(false);
+                }
               }}
               placeholder="Name, phone, or email…"
               className="w-full h-10 rounded-xl border border-gray-200 bg-gray-50/50 pl-9 pr-9 text-xs text-gray-900 placeholder-gray-400 focus:border-[#FF8A00] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FF8A00]/15 transition"
@@ -541,7 +549,7 @@ function Customers() {
             {searchQuery.trim().length === 1 && (
               <p className="px-2 pt-1 text-[10px] font-medium text-gray-400">Type one more character to search.</p>
             )}
-            {suggestionsOpen && searchQuery.trim().length >= 2 && (suggestions.length > 0 || suggestionsError) && (
+            {suggestionsOpen && searchQuery.trim().length >= 2 && (
               <div id="customer-suggestions" role="listbox" className="absolute z-30 mt-1 w-full rounded-xl border border-gray-200 bg-white shadow-lg">
                 {suggestionsError && <p className="p-3 text-xs text-gray-600">Suggestions unavailable. Directory search is still available.</p>}
                 {suggestions.map((customer, index) => (

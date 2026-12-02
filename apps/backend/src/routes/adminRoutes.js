@@ -9,6 +9,7 @@ import {
 
 import {
   getAdminProducts,
+  getAdminProductOptions,
   updateProduct,
   deleteProduct,
   createProduct,
@@ -126,6 +127,14 @@ router.get(
 );
 
 // Products & Inventory Management
+router.get(
+  "/products/options",
+  requireAuth("admin"),
+  requireRole(["administrator"]),
+  validateRequest({ query: schemas.pagination }),
+  getAdminProductOptions
+);
+
 router.get(
   "/products",
   requireAuth("admin"),

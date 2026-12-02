@@ -10,7 +10,8 @@ import {
   compareOrdersDescending,
   isOrderOlderThanCursor,
 } from "../src/controllers/employeeController.js";
-import { _getLocalAcknowledgedOrders } from "../src/services/orderNotificationService.js";
+import { _getLocalAcknowledgedOrders, broadcastToEmployeeClients } from "../src/services/orderNotificationService.js";
+import { serverCache } from "../src/utils/memoryCache.js";
 
 const createMockRes = () => {
   let statusCode = 200;
@@ -67,6 +68,7 @@ describe("Employee Packing Alarms Backend Handler Suite", () => {
   const originalApiGet = api.get;
 
   beforeEach(() => {
+    serverCache.clear();
     _getLocalAcknowledgedOrders().clear();
   });
 
@@ -74,6 +76,40 @@ describe("Employee Packing Alarms Backend Handler Suite", () => {
     wp.get = originalWpGet;
     api.get = originalApiGet;
     _getLocalAcknowledgedOrders().clear();
+  });
+
+  test("Concurrent devices share only the newest queue read and status events invalidate it", async () => {
+    const firstOrder = makeOrder(20, Date.now());
+    let orders = [firstOrder];
+    let upstreamReads = 0;
+    wp.get = async () => {
+      upstreamReads += 1;
+      return makeKeysetRes(orders, 1);
+    };
+    api.get = async () => ({
+      data: [makeOrder(21, Date.now(), 0, {
+        status: "completed",
+        meta_data: [],
+      })],
+    });
+
+    const deviceA = createMockRes();
+    const deviceB = createMockRes();
+    await Promise.all([
+      getEmployeePackingAlarms({ query: {} }, deviceA),
+      getEmployeePackingAlarms({ query: { ringing_ids: "21" } }, deviceB),
+    ]);
+    assert.equal(upstreamReads, 1);
+    assert.deepEqual(deviceA._getJSON().orders.map(({ id }) => id), [20]);
+    assert.deepEqual(deviceA._getJSON().acknowledged_ringing_ids, []);
+    assert.deepEqual(deviceB._getJSON().acknowledged_ringing_ids, [21]);
+
+    orders = [];
+    broadcastToEmployeeClients({ event: "ORDER_STATUS_UPDATED", orderId: 20, status: "packed" });
+    const nextPoll = createMockRes();
+    await getEmployeePackingAlarms({ query: {} }, nextPoll);
+    assert.equal(upstreamReads, 2);
+    assert.deepEqual(nextPoll._getJSON().orders, []);
   });
 
   test("1. The newest 50 eligible orders are acknowledged; an older unacknowledged order on page 2 is returned", async () => {
@@ -143,6 +179,7 @@ describe("Employee Packing Alarms Backend Handler Suite", () => {
       payment_method: "cod",
       date_created_gmt: new Date(baseTime + 5000).toISOString(),
     };
+    broadcastToEmployeeClients({ event: "ORDER_CREATED", orderId: 999 });
 
     // Poll 2: client passes cursor returned from poll 1
     const req2 = { query: { cursor: data1.next_cursor } };
@@ -485,6 +522,7 @@ describe("Employee Packing Alarms Backend Handler Suite", () => {
 
     // Customer places new order #999!
     newlyArrived = makeOrder(999, baseTime, -5000);
+    broadcastToEmployeeClients({ event: "ORDER_CREATED", orderId: 999 });
 
     // Poll 2 with cursor and page1_offset
     const res2 = createMockRes();

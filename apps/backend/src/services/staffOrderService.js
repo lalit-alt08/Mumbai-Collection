@@ -4,6 +4,15 @@ import { validateOrderStatusTransition, buildOrderStatusPayload } from "../utils
 import { serverCache } from "../utils/memoryCache.js";
 import { publishOrderEvent } from "./orderNotificationService.js";
 import { invalidateOrderDetailCache } from "./orderDetailCache.js";
+import { invalidateAllProductStock, invalidateProductStock } from "./stockReadCache.js";
+
+function invalidateCancelledOrderStock(order) {
+  const ids = order.line_items?.flatMap(({ product_id, variation_id }) => [product_id, variation_id]).filter(Boolean);
+  if (ids?.length) invalidateProductStock(ids);
+  else invalidateAllProductStock();
+  serverCache.delete("product_stock_counts");
+  serverCache.invalidatePrefix("admin_products:");
+}
 
 export async function mutateStaffOrder(id, status, { packedOnly = false, expectedLocation } = {}) {
   const { data: previous } = await api.get(`orders/${encodeURIComponent(id)}`);
@@ -47,6 +56,8 @@ export async function mutateStaffOrder(id, status, { packedOnly = false, expecte
       for (const prefix of ["employee:overview", "employee:orders_scan", "admin:analytics", "admin:customers"]) {
         serverCache.invalidatePrefix(prefix);
       }
+      serverCache.delete("employee:packing:newest");
+      if (status === "cancelled") invalidateCancelledOrderStock(previous);
       if (previous.customer_id) serverCache.invalidatePrefix(`customer:orders:${previous.customer_id}:`);
       await invalidateOrderDetailCache(id).catch(() => {});
       const error = new Error("The order update could not be confirmed. Refresh the order before trying again.");
@@ -59,6 +70,8 @@ export async function mutateStaffOrder(id, status, { packedOnly = false, expecte
   for (const prefix of ["employee:overview", "employee:orders_scan", "admin:analytics", "admin:customers"]) {
     serverCache.invalidatePrefix(prefix);
   }
+  serverCache.delete("employee:packing:newest");
+  if (status === "cancelled") invalidateCancelledOrderStock(previous);
   if (previous.customer_id) serverCache.invalidatePrefix(`customer:orders:${previous.customer_id}:`);
   await invalidateOrderDetailCache(id);
   void publishOrderEvent({ event: "ORDER_STATUS_UPDATED", orderId: id, status });

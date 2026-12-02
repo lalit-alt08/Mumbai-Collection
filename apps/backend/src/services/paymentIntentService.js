@@ -1,6 +1,7 @@
 import axios from "axios";
 import { httpAgent, httpsAgent } from "../config/httpAgent.js";
 import { serverCache } from "../utils/memoryCache.js";
+import { invalidateAllProductStock, invalidateProductStock } from "./stockReadCache.js";
 import { logger } from "../utils/logger.js";
 
 const WP_BASE_URL = (process.env.WORDPRESS_URL || "http://localhost:8080").replace(/\/$/, "");
@@ -43,12 +44,6 @@ const extractReservationProductIds = (lineItems = []) => {
     }
   }
   return [...ids];
-};
-
-const invalidateStockEnrichmentKeys = (productIds = []) => {
-  for (const id of productIds) {
-    serverCache.delete(`stock:enrichment:product:${id}`);
-  }
 };
 
 const isTestRunner = () =>
@@ -122,7 +117,7 @@ const _reserveCheckoutStockImpl = async ({ reservationId, lineItems, holdMinutes
   });
   if (response.data?.success !== true) throw new Error("WordPress did not confirm the stock reservation");
   const productIds = extractReservationProductIds(lineItems);
-  invalidateStockEnrichmentKeys(productIds);
+  invalidateProductStock(productIds);
   if (reservedStockProductIds.size >= MAX_TRACKED_RESERVATIONS) {
     const oldestKey = reservedStockProductIds.keys().next().value;
     if (oldestKey) reservedStockProductIds.delete(oldestKey);
@@ -141,9 +136,9 @@ const _releaseCheckoutStockImpl = async (reservationId) => {
     if (response.data?.success === true) {
       const trackedIds = reservedStockProductIds.get(reservationId);
       if (trackedIds && trackedIds.length > 0) {
-        invalidateStockEnrichmentKeys(trackedIds);
+        invalidateProductStock(trackedIds);
       } else {
-        serverCache.invalidatePrefix("stock:enrichment:product:");
+        invalidateAllProductStock();
       }
       reservedStockProductIds.delete(reservationId);
       return true;

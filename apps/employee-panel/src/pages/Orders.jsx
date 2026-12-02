@@ -572,11 +572,11 @@ function Orders() {
               scheduleEventRefresh();
             } else if (data?.event === "ORDER_ACKNOWLEDGED") {
               // Cross-device sync: staff acknowledged on another phone
-              acknowledgeOrderAlarm(data.orderId);
+              coordinatorRef.current?.markAlarmHandled(data.orderId);
             } else if (data?.event === "ORDER_STATUS_UPDATED") {
               const status = (data?.status || "").toLowerCase();
-              if (["packed", "ready_for_dispatch", "dispatched", "completed", "cancelled", "refunded", "failed"].includes(status)) {
-                acknowledgeOrderAlarm(data.orderId);
+              if (["packed", "ready_for_dispatch", "out-for-delivery", "dispatched", "completed", "cancelled", "refunded", "failed"].includes(status)) {
+                coordinatorRef.current?.markAlarmHandled(data.orderId);
               }
               scheduleEventRefresh();
             }
@@ -780,11 +780,10 @@ function Orders() {
     try {
       const res = await updateOrderStatus(orderId, newStatus);
 
-      // Successfully packed/progressed: immediately silence local alarm and sync acknowledgement to other devices
+      // The confirmed transition also publishes the status to other devices.
       const normalizedStatus = String(newStatus).toLowerCase();
-      if (["packed", "ready_for_dispatch", "dispatched", "completed", "cancelled", "refunded", "failed"].includes(normalizedStatus)) {
-        acknowledgeOrderAlarm(orderId);
-        acknowledgeOrder(orderId).catch(() => {});
+      if (["packed", "ready_for_dispatch", "out-for-delivery", "dispatched", "completed", "cancelled", "refunded", "failed"].includes(normalizedStatus)) {
+        coordinatorRef.current?.markAlarmHandled(orderId);
       }
 
       // Merge authoritative server response into local orders state without re-fetching entire list
