@@ -40,8 +40,9 @@ export const googleLogin = async (payload) => {
   return data;
 };
 
-export const getCurrentUser = async ({ optional = false } = {}) => {
+export const getCurrentUser = async ({ optional = false, skipTransientRetry = false } = {}) => {
   const { data } = await API.get("/me", {
+    skipTransientRetry,
     params: {
       context: "customer",
       ...(optional ? { optional: "1" } : {}),

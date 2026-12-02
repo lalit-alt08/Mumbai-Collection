@@ -68,7 +68,8 @@ export const attachStaleConnectionRetry = (axiosInstance) => {
 
       // Only retry idempotent reads, once. The server may have processed a write
       // even when the browser received no response.
-      if (!config._networkRetryCount && !shouldSkipTimeoutRetry && shouldRetryReadRequest(error, config)) {
+      if (!config._networkRetryCount && !config.skipTransientRetry &&
+          !shouldSkipTimeoutRetry && shouldRetryReadRequest(error, config)) {
         const delayMs = getReadRetryDelayMs(error);
         if (delayMs === null) return Promise.reject(error);
         config._networkRetryCount = 1;

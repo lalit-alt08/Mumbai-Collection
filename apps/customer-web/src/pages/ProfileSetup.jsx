@@ -19,6 +19,7 @@ import {
 import { normalizePersonName, isValidPersonName } from "../utils/nameValidator.js";
 import { validatePassword, getPasswordRuleChecks } from "../utils/passwordValidator.js";
 import { useAuth } from "../context/AuthContext";
+import { trackSavedAddressWrite } from "../services/savedAddresses.js";
 import { getSafeInternalPath } from "../utils/navigation.js";
 
 function ProfileSetup() {
@@ -392,13 +393,13 @@ function ProfileSetup() {
 
   const handleDeleteAddress = async (addressId) => {
     try {
-      const response = await axios.delete(
+      const response = await trackSavedAddressWrite(axios.delete(
         `${API_URL}/addresses/${addressId}`,
         {
           withCredentials: true,
           headers: { "X-Mumbai-Panel": "customer" },
         }
-      );
+      ));
       const remaining = response.data.addresses || [];
       setAddresses(remaining);
       if (remaining.length === 0) {
@@ -577,16 +578,16 @@ function ProfileSetup() {
         };
 
         if (editingAddressId) {
-          await axios.put(`${API_URL}/addresses/${editingAddressId}`, addressPayload, {
+          await trackSavedAddressWrite(axios.put(`${API_URL}/addresses/${editingAddressId}`, addressPayload, {
             withCredentials: true,
             headers: { "X-Mumbai-Panel": "customer" },
-          });
+          }));
         } else {
           try {
-            await axios.post(`${API_URL}/addresses`, addressPayload, {
+            await trackSavedAddressWrite(axios.post(`${API_URL}/addresses`, addressPayload, {
               withCredentials: true,
               headers: { "X-Mumbai-Panel": "customer" },
-            });
+            }));
           } catch (addrErr) {
             const isDuplicateType =
               addrErr.response?.status === 400 &&

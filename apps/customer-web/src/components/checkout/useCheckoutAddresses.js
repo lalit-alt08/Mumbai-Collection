@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
-import axios from "axios";
-import API_URL from "../../config/api.js";
+import { loadSavedAddresses } from "../../services/savedAddresses.js";
 import safeStorage from "../../utils/safeStorage.js";
 
 export function useCheckoutAddresses({
@@ -31,7 +30,6 @@ export function useCheckoutAddresses({
     }
 
     let isMounted = true;
-    const controller = new AbortController();
     const selectedAddressKey = `selected_address_id_${currentUserId}`;
 
     const loadAddresses = async () => {
@@ -40,16 +38,10 @@ export function useCheckoutAddresses({
         setAddressLoadFailed(false);
         setError("");
 
-        const response = await axios.get(`${API_URL}/addresses`, {
-          withCredentials: true,
-          signal: controller.signal,
-          timeout: 12000,
-        });
+        const savedAddresses = await loadSavedAddresses(currentUserId);
 
         if (!isMounted) return;
 
-        if (!Array.isArray(response.data?.addresses)) throw new Error("Invalid address response");
-        const savedAddresses = response.data.addresses;
         setAddressSignInRequired(false);
 
         setAddressBook({ userId: currentUserId, addresses: savedAddresses });
@@ -89,7 +81,6 @@ export function useCheckoutAddresses({
 
     return () => {
       isMounted = false;
-      controller.abort();
     };
   }, [currentUserId, locationState?.selectedAddressId, addressRetry]);
 

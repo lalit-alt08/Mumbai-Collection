@@ -329,6 +329,7 @@ test("Customer PII Cache Control: Profile and Address endpoints set no-store, pr
     await getAddresses(mockReq, resAddr);
     assert.equal(resAddr.headers["cache-control"], "no-store, no-cache, must-revalidate, private");
     assert.equal(resAddr.headers["pragma"], "no-cache");
+    assert.equal(resAddr.body.userId, mockReq.wpUserId);
 
     // 2. getProfile
     const resProf = createMockRes();

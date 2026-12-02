@@ -10,6 +10,7 @@ import {
   normalizeIndianPhone,
 } from "../data/indianStates.js";
 import ConfirmModal from "../components/common/ConfirmModal.jsx";
+import { trackSavedAddressWrite } from "../services/savedAddresses.js";
 import safeStorage from "../utils/safeStorage.js";
 import { getSafeInternalPath } from "../utils/navigation.js";
 
@@ -330,13 +331,13 @@ function AddressBook({ user, handleSessionExpired }) {
 
       if (editingId) {
         // UPDATE
-        await axios.put(
+        await trackSavedAddressWrite(axios.put(
           `${API}/${editingId}`,
           payload,
           {
             withCredentials: true,
           }
-        );
+        ));
         const addrIdStr = String(editingId);
         if (user?.id) safeStorage.setItem(`selected_address_id_${user.id}`, addrIdStr);
         setFeedback({
@@ -358,13 +359,13 @@ function AddressBook({ user, handleSessionExpired }) {
         }
       } else {
         // CREATE
-        const createRes = await axios.post(
+        const createRes = await trackSavedAddressWrite(axios.post(
           API,
           payload,
           {
             withCredentials: true,
           }
-        );
+        ));
         const newAddressId = createRes.data?.address?.id ? String(createRes.data.address.id) : null;
         if (newAddressId) {
           if (user?.id) safeStorage.setItem(`selected_address_id_${user.id}`, newAddressId);
@@ -430,12 +431,12 @@ function AddressBook({ user, handleSessionExpired }) {
       setIsDeleting(true);
       setFeedback({ type: "", message: "" });
 
-      await axios.delete(
+      await trackSavedAddressWrite(axios.delete(
         `${API}/${addressToDelete.id}`,
         {
           withCredentials: true,
         }
-      );
+      ));
 
       const selectedAddressKey = `selected_address_id_${user.id}`;
       if (safeStorage.getItem(selectedAddressKey) === String(addressToDelete.id)) {

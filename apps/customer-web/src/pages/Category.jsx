@@ -8,8 +8,7 @@ import { getSessionProductOrderSeed, orderProductsForSession, formatSubcategoryN
 import { useLiveProductStock } from "../hooks/useLiveProductStock";
 import { getCategoryImageUrl } from "../utils/categoryImage";
 import { safeStorage } from "../utils/safeStorage";
-import API_URL from "../config/api.js";
-import axios from "axios";
+import { loadSavedAddresses } from "../services/savedAddresses.js";
 import { useAuth } from "../context/AuthContext";
 import { useNoIndex } from "../hooks/useNoIndex";
 import { usePageCanonical } from "../hooks/usePageCanonical";
@@ -445,24 +444,19 @@ function Category() {
     setAddressBook(null);
     if (!addressUserId) return;
 
-    const controller = new AbortController();
-    axios
-      .get(`${API_URL}/addresses`, {
-        withCredentials: true,
-        signal: controller.signal,
-        timeout: 12000,
-      })
-      .then((res) => {
-        if (!controller.signal.aborted && Array.isArray(res.data?.addresses)) {
+    let active = true;
+    loadSavedAddresses(addressUserId)
+      .then((addresses) => {
+        if (active) {
           setAddressBook({
             userId: addressUserId,
-            addresses: res.data.addresses,
+            addresses,
             selectedId: safeStorage.getItem(`selected_address_id_${addressUserId}`),
           });
         }
       })
       .catch(() => {});
-    return () => controller.abort();
+    return () => { active = false; };
   }, [addressUserId]);
 
   const currentAddressBook = addressBook?.userId === addressUserId ? addressBook : null;

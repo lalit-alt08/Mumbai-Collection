@@ -139,7 +139,7 @@ export const getAddresses = async (req, res) => {
       res.set("Pragma", "no-cache");
     }
 
-    res.json(response.data);
+    res.json({ ...response.data, userId: req.wpUserId });
   } catch (error) {
     logError(req, error, "Get addresses error");
 

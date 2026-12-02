@@ -13,7 +13,9 @@ import {
 } from "../services/authService";
 
 import { clearCartSession, invalidateCartRequests } from "../services/storeApi";
+import { clearSavedAddresses, SAVED_ADDRESSES_CHANGED } from "../services/savedAddresses.js";
 import safeStorage, { safeSessionStorage } from "../utils/safeStorage.js";
+import { startSessionReconnect } from "../utils/sessionReconnect.js";
 
 const AuthContext = createContext();
 const hasExplicitLogout = () =>
@@ -69,6 +71,7 @@ export function AuthProvider({ children }) {
   // ==========================================
 
   useEffect(() => {
+    clearSavedAddresses();
     for (const storage of [safeStorage, safeSessionStorage]) {
       storage.removeItem("saved_addresses_cache");
       storage.removeByPrefix("saved_addresses_cache_");
@@ -212,6 +215,7 @@ export function AuthProvider({ children }) {
 
   const login = (userData) => {
     authEpochRef.current += 1;
+    clearSavedAddresses();
     safeSessionStorage.removeItem("mc_explicit_logout");
     safeStorage.removeItem("mc_explicit_logout");
     invalidateCartRequests();
@@ -251,6 +255,7 @@ export function AuthProvider({ children }) {
 
   const handleSessionExpired = (options = {}) => {
     authEpochRef.current += 1;
+    clearSavedAddresses();
     const outgoingId = userRef.current?.id;
     if (options.checkout && outgoingId) {
       safeSessionStorage.setItem("checkout_expired_user_id", String(outgoingId));
@@ -274,10 +279,13 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const onStorage = (event) => {
-      if (event.key === "mc_explicit_logout" && event.newValue === "true") {
+      if (event.key === SAVED_ADDRESSES_CHANGED) {
+        clearSavedAddresses();
+      } else if (event.key === "mc_explicit_logout" && event.newValue === "true") {
         handleSessionExpired();
       } else if (event.key === "mc_auth_session_change" && event.newValue) {
         authEpochRef.current += 1;
+        clearSavedAddresses();
         setUser((prev) => (prev ? { ...prev, isUnverified: true } : prev));
         try {
           const change = JSON.parse(event.newValue);
@@ -301,6 +309,7 @@ export function AuthProvider({ children }) {
   const logout = async (options = {}) => {
     const isForce = options?.force === true;
     authEpochRef.current += 1;
+    clearSavedAddresses();
     try {
       // Call Node → WordPress logout
       const res = await logoutApi(options);
@@ -384,11 +393,11 @@ export function AuthProvider({ children }) {
   // REFRESH CURRENT USER SESSION FROM SERVER
   // ==========================================
 
-  const refreshUser = async () => {
+  const refreshUser = async ({ skipTransientRetry = false } = {}) => {
     if (hasExplicitLogout()) return { ok: false, reason: "logged_out" };
     const epoch = authEpochRef.current;
     try {
-      const response = await getCurrentUser();
+      const response = await getCurrentUser({ skipTransientRetry });
       if (epoch !== authEpochRef.current || hasExplicitLogout()) {
         return { ok: false, reason: "superseded" };
       }
@@ -428,6 +437,7 @@ export function AuthProvider({ children }) {
         const prevId = userRef.current?.id;
         const isAccountSwitch = prevId && String(prevId) !== String(userData.id);
         if (isAccountSwitch) {
+          clearSavedAddresses();
           clearAllProfileCaches(prevId);
           safeStorage.removeItem("saved_addresses_cache");
           safeStorage.removeItem("selected_address_id");
@@ -495,17 +505,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (!isReconnecting) return;
-    let cancelled = false;
-    let inFlight = false;
-    const retry = async () => {
-      if (cancelled || inFlight || document.visibilityState === "hidden") return;
-      inFlight = true;
-      try { await refreshUser(); } finally { inFlight = false; }
-    };
-    const timer = setInterval(retry, 10000);
-    const onVisible = () => { if (document.visibilityState === "visible") void retry(); };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => { cancelled = true; clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
+    return startSessionReconnect(() => refreshUser({ skipTransientRetry: true }));
   }, [isReconnecting]);
 
   return (

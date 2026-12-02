@@ -39,6 +39,16 @@ test("retries a transient GET once", async () => {
   assert.equal(stub.calls.length, 1);
 });
 
+test("leaves a session recovery GET to its backoff timer", async () => {
+  const stub = makeAxiosStub();
+  const error = {
+    config: { method: "get", url: "/me", skipTransientRetry: true },
+    response: { status: 503 },
+  };
+  await assert.rejects(stub.reject(error), (received) => received === error);
+  assert.equal(stub.calls.length, 0);
+});
+
 test("never retries POST after a response is lost or a gateway error occurs", async () => {
   const stub = makeAxiosStub();
   const error = {
