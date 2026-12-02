@@ -1,11 +1,16 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { resolveMediaUrl } from "../../utils/imageUtils.js";
 import BannerVideo from "./BannerVideo.jsx";
 
+const DEFAULT_BANNER_IMAGE = "/banners/welcome-thin-banner.webp";
+
 export default function MobileThinBanner({ banner, loading }) {
   const isMobile = useMediaQuery("(max-width: 767px)", true);
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+
+  const [failedImage, setFailedImage] = useState(null);
 
   if (!isMobile) return null;
   if (loading) {
@@ -15,10 +20,12 @@ export default function MobileThinBanner({ banner, loading }) {
 
   const title = banner.title || "Welcome to Mumbai Collection";
   const imageSrc = resolveMediaUrl(banner.image);
+  const posterSrc = !imageSrc || failedImage === imageSrc ? DEFAULT_BANNER_IMAGE : imageSrc;
   const videoSrc = banner.media_type === "video" ? resolveMediaUrl(banner.video_url) : "";
   const image = (
     <img
-      src={imageSrc}
+      src={posterSrc}
+      onError={posterSrc === DEFAULT_BANNER_IMAGE ? undefined : () => setFailedImage(imageSrc)}
       alt={title}
       className="absolute inset-0 h-full w-full object-cover"
       loading="eager"

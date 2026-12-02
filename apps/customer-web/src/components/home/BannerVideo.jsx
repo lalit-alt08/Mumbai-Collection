@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { watchBannerPlayback } from "../../utils/bannerPlayback.js";
 
-const STARTUP_TIMEOUT_MS = 1500;
 const SLOW_CONNECTION = /^(slow-2g|2g|3g)$/;
 
 export default function BannerVideo({ src, active = true, reduceMotion, label, className, fallback }) {
@@ -12,8 +12,10 @@ export default function BannerVideo({ src, active = true, reduceMotion, label, c
   const [failed, setFailed] = useState(false);
   const [preferImage] = useState(() => {
     const connection = globalThis.navigator?.connection;
-    return globalThis.__MUMBAI_BANNER_IMAGE_ONLY__ ??
+    const useImageForNetwork = globalThis.__MUMBAI_BANNER_IMAGE_ONLY__ ??
       (connection?.saveData === true || SLOW_CONNECTION.test(connection?.effectiveType));
+    const supportsMp4 = globalThis.document?.createElement("video").canPlayType?.("video/mp4");
+    return useImageForNetwork || supportsMp4 === "";
   });
   const canPlay = Boolean(src) && !reduceMotion && !preferImage && !failed;
 
@@ -43,53 +45,23 @@ export default function BannerVideo({ src, active = true, reduceMotion, label, c
     };
     start();
     document.addEventListener("visibilitychange", start);
-    return () => document.removeEventListener("visibilitychange", start);
+    window.addEventListener("pageshow", start);
+    return () => {
+      document.removeEventListener("visibilitychange", start);
+      window.removeEventListener("pageshow", start);
+    };
   }, [canPlay, active, inView, started]);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!canPlay || !started || !video) return;
 
-    let deadline;
-    let disposed = false;
-    const showFallback = () => {
-      clearTimeout(deadline);
-      setFailed(true);
-      video.removeAttribute("src");
-      video.load();
-    };
-    const onPlaying = () => {
-      clearTimeout(deadline);
-      setReady(true);
-    };
-    const syncPlayback = () => {
-      clearTimeout(deadline);
-      if (!active || !inView || document.visibilityState === "hidden") {
-        video.pause();
-        return;
-      }
-      if (!ready) deadline = setTimeout(showFallback, STARTUP_TIMEOUT_MS);
-      if (video.paused) {
-        video.muted = true;
-        video.defaultMuted = true;
-        video.play()?.catch((error) => {
-          if (!disposed && error?.name !== "AbortError") showFallback();
-        });
-      }
-    };
-
-    video.addEventListener("playing", onPlaying);
-    video.addEventListener("error", showFallback);
-    document.addEventListener("visibilitychange", syncPlayback);
-    if (video.error) showFallback();
-    else syncPlayback();
-    return () => {
-      disposed = true;
-      clearTimeout(deadline);
-      video.removeEventListener("playing", onPlaying);
-      video.removeEventListener("error", showFallback);
-      document.removeEventListener("visibilitychange", syncPlayback);
-    };
+    return watchBannerPlayback(video, {
+      isInView: () => active && inView,
+      hasPlayed: ready,
+      onPlaying: () => setReady(true),
+      onFallback: () => setFailed(true),
+    });
   }, [canPlay, active, inView, started, ready]);
 
   return (
