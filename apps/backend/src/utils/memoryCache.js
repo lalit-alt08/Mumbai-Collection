@@ -1,12 +1,13 @@
 /**
  * TTL cache with local single-flight and versioned Redis entries. Invalidations
- * advance a two-tier shared epoch:
+ * advance shared generations:
  * 1. Global generation (mumbai:cache:global_gen:v3): Bumped on clear() and Redis
  *    reconnect to safely invalidate all entries across all namespaces without hardcoding.
  * 2. Namespace generation (mumbai:cache:ns_gen:v3:<ns>): Bumped on targeted invalidation
  *    (e.g. invalidatePrefix("catalog:")) so catalog updates do not touch unrelated
  *    caches (orders, employee, reviews, admin, etc.).
- *    Order detail keys use their own short-lived generation per order.
+ *    Order details and product stock use short-lived generations per entity.
+ *    Stock also observes its namespace generation for bulk invalidations.
  */
 import { getRedisClient, getRedisSubscriber, isRedisConfigured, isRedisActive } from "../config/redis.js";
 import { logger } from "./logger.js";
@@ -27,38 +28,51 @@ const defaultSpoolPath = () => {
 const CHANNEL = "mumbai:cache:invalidate:v3";
 const GLOBAL_GEN_KEY = "mumbai:cache:global_gen:v3";
 const ORDER_DETAIL_NAMESPACE_PREFIX = "order:detail:";
-const ORDER_DETAIL_GENERATION_TTL_MS = 5 * 60_000;
+const KEY_GENERATION_TTL_MS = 5 * 60_000;
 
 const isOrderDetailNamespace = (value) =>
   value.startsWith(ORDER_DETAIL_NAMESPACE_PREFIX) && value.length > ORDER_DETAIL_NAMESPACE_PREFIX.length;
 
-const getNamespace = (str = "") => {
+const isProductStockNamespace = (value) =>
+  /^(?:public-stock:product:|stock:enrichment:product:)\d+$/.test(value);
+
+const usesKeyGeneration = (value) => isOrderDetailNamespace(value) || isProductStockNamespace(value);
+
+const getGroupNamespace = (str = "") => {
   if (!str) return "global";
-  if (isOrderDetailNamespace(str)) return str;
   const idx = str.indexOf(":");
   return idx > 0 ? str.slice(0, idx).toLowerCase() : (str.toLowerCase() || "global");
 };
+
+const getNamespace = (key = "") => usesKeyGeneration(key) ? key : getGroupNamespace(key);
+
+const getInvalidationNamespace = (type, value) =>
+  type === "prefix" && isProductStockNamespace(value) ? getGroupNamespace(value) : getNamespace(value);
 
 const getNsGenKey = (namespace) => `mumbai:cache:ns_gen:v3:${namespace}`;
 
 const getRedisGenerations = async (redis, ns) => {
   if (!redis) return ["0", "0"];
   const namespaceKey = getNsGenKey(ns);
-  let [globalGen, nsGen] = await redis.mget(GLOBAL_GEN_KEY, namespaceKey);
-  if (isOrderDetailNamespace(ns) && nsGen === null) {
+  const isProductStock = isProductStockNamespace(ns);
+  const keys = [GLOBAL_GEN_KEY, namespaceKey];
+  if (isProductStock) keys.push(getNsGenKey(getGroupNamespace(ns)));
+  let [globalGen, nsGen, groupGen] = await redis.mget(...keys);
+  if (usesKeyGeneration(ns) && nsGen === null) {
     // A fresh token prevents a slow read from reusing an expired generation.
-    await redis.set(namespaceKey, randomUUID(), "PX", ORDER_DETAIL_GENERATION_TTL_MS, "NX");
-    [globalGen, nsGen] = await redis.mget(GLOBAL_GEN_KEY, namespaceKey);
-    if (nsGen === null) throw new Error("Order detail cache generation is unavailable");
+    await redis.set(namespaceKey, randomUUID(), "PX", KEY_GENERATION_TTL_MS, "NX");
+    [globalGen, nsGen, groupGen] = await redis.mget(...keys);
+    if (nsGen === null) throw new Error("Cache key generation is unavailable");
   }
+  if (isProductStock) return [globalGen || "0", `${groupGen || "0"}.${nsGen}`];
   return [globalGen || "0", nsGen || "0"];
 };
 
 const advanceRedisGeneration = async (redis, type, value) => {
   if (type === "clear") return redis.incr(GLOBAL_GEN_KEY);
-  const ns = getNamespace(value);
-  if (isOrderDetailNamespace(ns)) {
-    return redis.set(getNsGenKey(ns), randomUUID(), "PX", ORDER_DETAIL_GENERATION_TTL_MS);
+  const ns = getInvalidationNamespace(type, value);
+  if (usesKeyGeneration(ns)) {
+    return redis.set(getNsGenKey(ns), randomUUID(), "PX", KEY_GENERATION_TTL_MS);
   }
   return redis.incr(getNsGenKey(ns));
 };
@@ -141,7 +155,7 @@ export class MemoryCache {
     this.persistencePath = persistencePath;
     this.store = new Map();
     this.inFlight = new Map();
-    this.inFlightOrderGenerations = new WeakMap();
+    this.inFlightKeyGenerations = new WeakMap();
     this.source = randomUUID();
     this.revision = 0;
     this.pendingInvalidations = Promise.resolve();
@@ -247,7 +261,9 @@ export class MemoryCache {
         if (type === "clear") return true;
         if (type === "key" && key === value) return true;
         if (type === "prefix" && key.startsWith(value)) return true;
-        if (getNamespace(value) === targetNs) return true;
+        const invalidationNs = getInvalidationNamespace(type, value);
+        if (invalidationNs === targetNs ||
+            (isProductStockNamespace(targetNs) && invalidationNs === getGroupNamespace(targetNs))) return true;
       } catch (_) {}
     }
     return false;
@@ -382,25 +398,24 @@ export class MemoryCache {
     }
 
     const ns = getNamespace(key);
-    const orderDetail = isOrderDetailNamespace(ns);
-    // Check Redis before joining an order read on this worker. Another worker
-    // may already have invalidated the order while Pub/Sub is still in transit.
-    const orderGenerations = orderDetail && redis
+    const keyed = usesKeyGeneration(ns);
+    // Another worker may have invalidated this key while Pub/Sub is still in transit.
+    const keyGenerations = keyed && redis
       ? await this.generationReader(redis, ns).catch(() => null)
       : null;
     const pending = this.inFlight.get(key);
     if (pending) {
-      const pendingGenerations = this.inFlightOrderGenerations.get(pending);
-      if (!orderDetail || (orderGenerations
-        ? pendingGenerations?.[0] === orderGenerations[0] && pendingGenerations[1] === orderGenerations[1]
+      const pendingGenerations = this.inFlightKeyGenerations.get(pending);
+      if (!keyed || (keyGenerations
+        ? pendingGenerations?.[0] === keyGenerations[0] && pendingGenerations[1] === keyGenerations[1]
         : !pendingGenerations)) {
         return pending;
       }
     }
 
     const revision = this.revision;
-    // Exact order invalidations remove only the affected in-flight read.
-    const isCurrentRead = (expectedRevision) => orderDetail
+    // Exact invalidations remove only the affected in-flight read.
+    const isCurrentRead = (expectedRevision) => keyed
       ? this.inFlight.get(key) === promise
       : this.revision === expectedRevision;
     let capturedGlobal = null;
@@ -417,9 +432,9 @@ export class MemoryCache {
         return await fetchFn();
       }
 
-      if (redis && (!orderDetail || orderGenerations)) {
+      if (redis && (!keyed || keyGenerations)) {
         try {
-          const [globalGen, nsGen] = orderGenerations ?? await this.generationReader(redis, ns);
+          const [globalGen, nsGen] = keyGenerations ?? await this.generationReader(redis, ns);
           capturedGlobal = globalGen;
           capturedNs = nsGen;
           const redisKey = makeRedisKey(globalGen, ns, nsGen, key);
@@ -501,7 +516,7 @@ export class MemoryCache {
       }
       return result;
     })();
-    if (orderGenerations) this.inFlightOrderGenerations.set(promise, orderGenerations);
+    if (keyGenerations) this.inFlightKeyGenerations.set(promise, keyGenerations);
     this.inFlight.set(key, promise);
     try { return await promise; }
     finally { if (this.inFlight.get(key) === promise) this.inFlight.delete(key); }
