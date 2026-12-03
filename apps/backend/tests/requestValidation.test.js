@@ -27,6 +27,17 @@ test("Google auth accepts one ID credential or authorization code, not access to
   assert.equal(runValidation(schemas.googleLogin, { credential: "signed-id-token", code: "one-time-code" }).nextCalled, false);
 });
 
+test("signup Terms version survives request validation for email and Google", () => {
+  const terms_version = "2026-12-03";
+  const passwordSignup = runValidation(schemas.register, {
+    email: "customer@example.com", otp: "123456", password: "StrongPassword123!", terms_version,
+  });
+  const googleSignup = runValidation(schemas.googleLogin, { code: "google-code", terms_version });
+  assert.equal(passwordSignup.req.body.terms_version, terms_version);
+  assert.equal(googleSignup.req.body.terms_version, terms_version);
+  assert.equal(runValidation(schemas.googleLogin, { code: "google-code", terms_version: true }).nextCalled, false);
+});
+
 test("registration rejects malformed email shapes and profile rejects invalid Indian mobile numbers", () => {
   for (const email of ["name@gmail", "name@gmail..com", ".name@gmail.com", "name@-gmail.com"]) {
     assert.equal(runValidation(schemas.register, { email, otp: "123456", password: "StrongPassword123!" }).nextCalled, false, email);

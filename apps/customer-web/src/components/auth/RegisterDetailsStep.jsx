@@ -1,5 +1,7 @@
-import { User, Mail, ArrowRight } from "lucide-react";
+import { User, Mail, ArrowLeft, ArrowRight } from "lucide-react";
+import { Link } from "react-router-dom";
 import GoogleAuthButton from "./GoogleAuthButton.jsx";
+import { ACCOUNT_TERMS_VERSION } from "../../config/accountTerms.js";
 
 export function RegisterDetailsStep({
   firstName,
@@ -18,6 +20,8 @@ export function RegisterDetailsStep({
   setError,
   loading,
   googleBusy = false,
+  acceptedTerms,
+  onAcceptedTermsChange,
   onGoogleBusyChange,
   handleSendOtp,
   navigate,
@@ -25,6 +29,9 @@ export function RegisterDetailsStep({
 }) {
   return (
     <>
+      <Link to="/" className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-[#22499F] hover:underline">
+        <ArrowLeft size={16} aria-hidden="true" /> Back to Home
+      </Link>
       {/* Heading */}
       <div className="mb-3 sm:mb-4">
         <h1 className="text-[22px] font-extrabold tracking-tight text-[#1E293B] sm:text-[28px] md:text-[32px]">
@@ -34,6 +41,12 @@ export function RegisterDetailsStep({
           Enter your details to get started with fast shopping.
         </p>
       </div>
+
+      {location.state?.googleSignupRequired && (
+        <p role="status" className="mb-3 text-sm text-[#475569]">
+          Accept the Terms below, then select Sign up with Google to create your account.
+        </p>
+      )}
 
       <form onSubmit={handleSendOtp} className="flex flex-col gap-2.5 sm:gap-3.5">
         {/* First Name & Last Name */}
@@ -156,10 +169,32 @@ export function RegisterDetailsStep({
           </div>
         )}
 
+        <div className="flex items-start gap-2.5">
+          <input
+            id="signup-terms"
+            type="checkbox"
+            className="mt-1 size-4 shrink-0 accent-[#22499F]"
+            checked={acceptedTerms}
+            disabled={loading || googleBusy}
+            onChange={(event) => onAcceptedTermsChange(event.target.checked)}
+            aria-describedby="signup-policy-links"
+            required
+          />
+          <div>
+            <label htmlFor="signup-terms" className="cursor-pointer text-sm font-semibold text-[#1E293B]">
+              I agree to the Terms &amp; Conditions.
+            </label>
+            <div id="signup-policy-links" className="flex flex-wrap gap-x-3 text-sm">
+              <Link to="/terms" target="_blank" rel="noopener" className="text-[#22499F] underline">Read the Terms</Link>
+              <Link to="/privacy-policy" target="_blank" rel="noopener" className="text-[#22499F] underline">Privacy Policy</Link>
+            </div>
+          </div>
+        </div>
+
         {/* Continue / Send Code Button */}
         <button
           type="submit"
-          disabled={loading || googleBusy}
+          disabled={!acceptedTerms || loading || googleBusy}
           className="mt-1 flex h-[44px] sm:h-[48px] md:h-[50px] w-full items-center justify-center gap-2 rounded-xl sm:rounded-2xl bg-[#22499F] text-[15px] font-black text-[#FFFFFF] shadow-lg transition-all hover:bg-[#1B3B82] hover:text-[#FFFFFF] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
         >
           {loading ? "Sending verification code..." : "Continue"}
@@ -179,7 +214,8 @@ export function RegisterDetailsStep({
       <div>
         <GoogleAuthButton
           mode="signup"
-          disabled={loading}
+          disabled={!acceptedTerms || loading}
+          termsVersion={acceptedTerms ? ACCOUNT_TERMS_VERSION : undefined}
           onBusyChange={onGoogleBusyChange}
           onError={(msg) => setError(msg)}
         />

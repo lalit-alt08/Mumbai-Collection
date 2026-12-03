@@ -101,6 +101,32 @@ test("Google Auth Controller Tests", async (t) => {
     assert.strictEqual(response.data.message, "Invalid Google token payload");
   });
 
+  await t.test("new Google accounts receive a Terms prompt before a session is issued", async () => {
+    OAuth2Client.prototype.verifyIdToken = async () => ({
+      getPayload: () => ({ sub: "new-customer", email: "new@example.com", name: "New Customer", email_verified: true }),
+    });
+    axios.post = async (_url, data) => {
+      if (!data.terms_version) {
+        throw { response: { status: 409, data: { code: "terms_acceptance_required", message: "Accept the Terms." } } };
+      }
+      assert.equal(data.terms_version, "2026-12-03");
+      return { data: {
+        success: true, is_new_user: true, session: "new-session", cookie_name: "logged_in",
+        user: { id: 54, email: "new@example.com", roles: ["customer"] },
+      } };
+    };
+
+    const rejected = await simulateRequest({ credential: "valid-token" });
+    assert.equal(rejected.status, 409);
+    assert.equal(rejected.data.code, "terms_acceptance_required");
+    assert.deepEqual(rejected.cookies, {});
+
+    const accepted = await simulateRequest({ credential: "valid-token", terms_version: "2026-12-03" });
+    assert.equal(accepted.status, 200);
+    assert.equal(accepted.data.is_new_user, true);
+    assert.ok(accepted.cookies.mumbai_customer_auth);
+  });
+
   await t.test("Exchanges an authorization code server-side and verifies its ID token", async () => {
     OAuth2Client.prototype.getToken = async ({ code, redirect_uri }) => {
       assert.strictEqual(code, "one-time-google-code");

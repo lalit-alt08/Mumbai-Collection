@@ -1,6 +1,6 @@
-import { Mail, Lock, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { Mail, Lock, ArrowLeft, ArrowRight, Eye, EyeOff } from "lucide-react";
 import { useRef, useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
 import API_URL from "../config/api.js";
 import { login, confirmAuthenticatedUser } from "../services/authService";
@@ -151,6 +151,9 @@ function Login() {
       {/* Login Form Container */}
       <div className="auth-form-card mx-auto flex w-full max-w-md flex-col rounded-2xl border border-[#E2E8F0]/80 bg-[#FFFFFF] px-5 py-6 shadow-lg sm:p-8 md:max-w-[460px] md:rounded-[24px] md:px-8 md:py-8 md:shadow-2xl">
         <div className="w-full">
+          <Link to="/" className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-[#22499F] hover:underline">
+            <ArrowLeft size={16} aria-hidden="true" /> Back to Home
+          </Link>
           {/* Header */}
           <div className="mb-6 md:mb-5">
             <h1 className="text-[28px] font-extrabold tracking-tight text-[#1E293B] md:text-[30px]">
@@ -302,6 +305,10 @@ function Login() {
               Create one now
             </button>
           </p>
+          <div className="mt-3 flex flex-wrap justify-center gap-x-4 text-sm">
+            <Link to="/terms" target="_blank" rel="noopener" className="text-[#22499F] underline">Terms &amp; Conditions</Link>
+            <Link to="/privacy-policy" target="_blank" rel="noopener" className="text-[#22499F] underline">Privacy Policy</Link>
+          </div>
         </div>
       </div>
     </div>

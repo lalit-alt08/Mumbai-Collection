@@ -1201,6 +1201,38 @@ function mumbai_clear_all_password_recovery_credentials($user_id, $advance_versi
  * Forwards a pre-verified SSO user (e.g. Google)
  * to WordPress, creating a session.
  */
+// Match ACCOUNT_TERMS_VERSION in the customer storefront.
+const MUMBAI_SIGNUP_TERMS_VERSION = '2026-12-03';
+
+function mumbai_require_signup_terms(WP_REST_Request $request) {
+    if ($request->get_param('terms_version') === MUMBAI_SIGNUP_TERMS_VERSION) {
+        return true;
+    }
+
+    return new WP_Error(
+        'terms_acceptance_required',
+        'Please review and accept the current Terms & Conditions to create an account.',
+        ['status' => 409]
+    );
+}
+
+function mumbai_record_signup_terms($user_id) {
+    if (add_user_meta($user_id, '_mumbai_terms_acceptance', [
+        'version' => MUMBAI_SIGNUP_TERMS_VERSION,
+        'accepted_at' => gmdate(DATE_ATOM),
+    ], true)) {
+        return true;
+    }
+
+    if (!function_exists('wp_delete_user')) {
+        require_once ABSPATH . 'wp-admin/includes/user.php';
+    }
+    if (!wp_delete_user($user_id)) {
+        mumbai_log("Could not roll back signup without stored Terms acceptance for user {$user_id}.");
+    }
+    return new WP_Error('terms_acceptance_unavailable', 'Could not save your Terms acceptance. Please try again.', ['status' => 503]);
+}
+
 function mumbai_sso(WP_REST_Request $request)
 {
     $email      = strtolower(sanitize_email($request->get_param('email')));
@@ -1315,6 +1347,8 @@ function mumbai_sso(WP_REST_Request $request)
 
         // 3. Create new user if no match found
         if (!$user) {
+            $terms = mumbai_require_signup_terms($request);
+            if (is_wp_error($terms)) return $terms;
             $is_new_user = true;
             $email_prefix = current(explode('@', $email));
             $username = sanitize_user($email_prefix, true);
@@ -1334,6 +1368,8 @@ function mumbai_sso(WP_REST_Request $request)
             if (is_wp_error($user_id)) {
                 return new WP_Error('registration_failed', $user_id->get_error_message(), ['status' => 500]);
             }
+            $terms = mumbai_record_signup_terms($user_id);
+            if (is_wp_error($terms)) return $terms;
 
             $wp_user = new WP_User($user_id);
             $wp_user->set_role('customer');
@@ -1481,6 +1517,9 @@ function mumbai_register(WP_REST_Request $request)
 
 function mumbai_register_locked(WP_REST_Request $request)
 {
+    $terms = mumbai_require_signup_terms($request);
+    if (is_wp_error($terms)) return $terms;
+
     $first_name = sanitize_text_field($request->get_param('first_name'));
     $last_name  = sanitize_text_field($request->get_param('last_name'));
     $name       = sanitize_text_field($request->get_param('name'));
@@ -1630,6 +1669,8 @@ function mumbai_register_locked(WP_REST_Request $request)
             ['status' => 500]
         );
     }
+    $terms = mumbai_record_signup_terms($user_id);
+    if (is_wp_error($terms)) return $terms;
     if (!empty($otp_hash)) {
         delete_transient($transient_key);
     }

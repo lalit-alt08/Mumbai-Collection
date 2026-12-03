@@ -163,7 +163,7 @@ export const logout = async (req, res) => {
 
 export const register = async (req, res) => {
   try {
-    const { otp, registration_token, password } = req.body;
+    const { otp, registration_token, password, terms_version } = req.body;
     const email = String(req.body.email || "").trim().toLowerCase();
     const { firstName, lastName } = parseFirstAndLastName(req.body);
 
@@ -206,6 +206,7 @@ export const register = async (req, res) => {
           password: effectivePassword,
           otp_hash: otpHash,
           registration_token,
+          terms_version,
         },
         {
           headers: getInternalHeaders(),
@@ -453,7 +454,7 @@ export const googleLogin = async (req, res) => {
     }
 
     const { email, name, google_sub } = authResult.data;
-    const { intent } = req.body;
+    const { intent, terms_version } = req.body;
     const context = resolveContext(req);
     const cookieConfig = COOKIE_NAMES[context] || COOKIE_NAMES.customer;
     const authenticated_user_id = req.user?.id || req.wpUserId || null;
@@ -468,7 +469,7 @@ export const googleLogin = async (req, res) => {
 
     const response = await axios.post(
       `${process.env.WORDPRESS_URL}/wp-json/mumbai-auth/v1/sso`,
-      { email, name, google_sub, authenticated_user_id },
+      { email, name, google_sub, authenticated_user_id, terms_version },
       {
         headers: getInternalHeaders(),
         httpAgent,
@@ -529,10 +530,12 @@ export const googleLogin = async (req, res) => {
     });
   } catch (error) {
     if (error.response?.status === 403 || error.response?.status === 409) {
+      const details = error.response.data;
       return res.status(error.response.status).json({
         success: false,
+        ...(details?.code === "terms_acceptance_required" && { code: details.code }),
         message:
-          error.response?.data?.message ||
+          details?.message ||
           "This Google account cannot be safely linked to the requested store account. Please sign in another way or contact support.",
       });
     }

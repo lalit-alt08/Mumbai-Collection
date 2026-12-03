@@ -38,6 +38,7 @@ function GoogleAuthButtonInner({
   mode = "signup",
   onError,
   disabled = false,
+  termsVersion,
   onBusyChange,
   scriptError = false,
   onRetryScript,
@@ -117,6 +118,7 @@ function GoogleAuthButtonInner({
       setInternalError("");
 
       const payload = { code: codeResponse.code };
+      if (mode === "signup" && termsVersion) payload.terms_version = termsVersion;
       if (mode === "link") {
         payload.intent = "link";
       }
@@ -164,6 +166,10 @@ function GoogleAuthButtonInner({
       });
     } catch (err) {
       if (!isPreAuthActive()) return;
+      if (mode === "signin" && err.response?.data?.code === "terms_acceptance_required") {
+        navigate("/register", { state: { from: location.state?.from, googleSignupRequired: true } });
+        return;
+      }
       const msg =
         err.response?.data?.message ||
         "Unable to authenticate with Google. Please try again.";

@@ -9,6 +9,7 @@ import { executePostAuthNavigation } from "../utils/postAuthRedirect.js";
 import { RegisterDetailsStep } from "../components/auth/RegisterDetailsStep.jsx";
 import { RegisterOtpStep } from "../components/auth/RegisterOtpStep.jsx";
 import { RegisterPasswordStep } from "../components/auth/RegisterPasswordStep.jsx";
+import { ACCOUNT_TERMS_VERSION } from "../config/accountTerms.js";
 
 function Register() {
   const navigate = useNavigate();
@@ -41,6 +42,7 @@ function Register() {
 
   // Step state: "details" (names + email) | "otp" (verification code)
   const [step, setStep] = useState("details");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -82,7 +84,7 @@ function Register() {
 
   const handleSendOtp = async (e) => {
     e.preventDefault();
-    if (loading || googleBusy) return;
+    if (loading || googleBusy || !acceptedTerms) return;
 
     setFirstNameError("");
     setLastNameError("");
@@ -190,7 +192,7 @@ function Register() {
 
   const handleVerifyAndRegister = async (e) => {
     e.preventDefault();
-    if (submittingRef.current) return;
+    if (submittingRef.current || !acceptedTerms) return;
 
     setOtpError("");
     setError("");
@@ -242,6 +244,7 @@ function Register() {
         email: cleanEmail,
         registration_token: registrationToken,
         password,
+        terms_version: ACCOUNT_TERMS_VERSION,
       });
       if (!isPreAuthActive()) {
         void reconcileSupersededAuth();
@@ -480,6 +483,8 @@ function Register() {
               setError={setError}
               loading={loading}
               googleBusy={googleBusy}
+              acceptedTerms={acceptedTerms}
+              onAcceptedTermsChange={setAcceptedTerms}
               onGoogleBusyChange={setGoogleBusy}
               handleSendOtp={handleSendOtp}
               navigate={navigate}

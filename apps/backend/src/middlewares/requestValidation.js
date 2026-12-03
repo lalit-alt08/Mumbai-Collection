@@ -91,6 +91,7 @@ export const schemas = {
       firstName: personName(100).optional(),
       lastName: personName(100).optional(),
       name: personName(200).optional(),
+      terms_version: z.string().max(32).optional(),
       context,
     }).refine((data) => Boolean(data.otp) !== Boolean(data.registration_token), {
       message: "Provide the email verification code or registration token.",
@@ -103,6 +104,7 @@ export const schemas = {
       credential: z.string().trim().min(1).max(10000).optional(),
       code: z.string().trim().min(1).max(4096).optional(),
       intent: z.enum(["signin", "signup", "link"]).optional(),
+      terms_version: z.string().max(32).optional(),
       context: z.string().trim().max(32).optional(),
     })
     .refine((data) => Boolean(data.credential) !== Boolean(data.code), {
