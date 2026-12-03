@@ -1,4 +1,4 @@
-import { Mail, Lock, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { Mail, Lock, ArrowLeft, ArrowRight, Eye, EyeOff } from "lucide-react";
 import { useRef, useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
@@ -7,7 +7,6 @@ import { login, confirmAuthenticatedUser } from "../services/authService";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import GoogleAuthButton from "../components/auth/GoogleAuthButton.jsx";
-import { AuthBackButton } from "../components/auth/AuthBackButton.jsx";
 import { executePostAuthNavigation } from "../utils/postAuthRedirect.js";
 
 
@@ -152,7 +151,9 @@ function Login() {
       {/* Login Form Container */}
       <div className="auth-form-card mx-auto flex w-full max-w-md flex-col rounded-2xl border border-[#E2E8F0]/80 bg-[#FFFFFF] px-5 py-6 shadow-lg sm:p-8 md:max-w-[460px] md:rounded-[24px] md:px-8 md:py-8 md:shadow-2xl">
         <div className="w-full">
-          <div className="mb-3"><AuthBackButton to="/" compact>Back to Home</AuthBackButton></div>
+          <Link to="/" className="mb-3 inline-flex min-h-9 w-fit items-center gap-1.5 text-[13px] font-semibold text-[#22499F] no-underline hover:text-[#1B3B82] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22499F]">
+            <ArrowLeft size={14} aria-hidden="true" /> Back to Home
+          </Link>
           {/* Header */}
           <div className="mb-6 md:mb-5">
             <h1 className="text-[28px] font-extrabold tracking-tight text-[#1E293B] md:text-[30px]">
