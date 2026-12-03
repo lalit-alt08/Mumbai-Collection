@@ -95,6 +95,22 @@ export function clearCheckoutIdempotencyKey(userId = null) {
 }
 
 const pendingKey = (userId) => userId ? `${PENDING_PAYMENT_STORAGE_KEY}_${String(userId)}` : PENDING_PAYMENT_STORAGE_KEY;
+const PENDING_PAYMENT_CHANGED = "mumbai-pending-payment-changed";
+
+export function subscribeToPendingPayment(onChange) {
+  const onStorage = ({ key }) => {
+    if (key === null || key === PENDING_PAYMENT_STORAGE_KEY || key?.startsWith(`${PENDING_PAYMENT_STORAGE_KEY}_`)) {
+      onChange();
+    }
+  };
+
+  window.addEventListener(PENDING_PAYMENT_CHANGED, onChange);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(PENDING_PAYMENT_CHANGED, onChange);
+    window.removeEventListener("storage", onStorage);
+  };
+}
 
 export function getPendingPayment(userId) {
   return safeStorage.getJSON(pendingKey(userId), null);
@@ -102,10 +118,12 @@ export function getPendingPayment(userId) {
 
 export function setPendingPayment(data, userId) {
   safeStorage.setJSON(pendingKey(userId), data);
+  globalThis.window?.dispatchEvent?.(new Event(PENDING_PAYMENT_CHANGED));
 }
 
 export function clearPendingPayment(userId) {
   safeStorage.removeItem(pendingKey(userId));
+  globalThis.window?.dispatchEvent?.(new Event(PENDING_PAYMENT_CHANGED));
 }
 
 /**

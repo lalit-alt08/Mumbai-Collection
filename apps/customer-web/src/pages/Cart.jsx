@@ -1,5 +1,5 @@
 import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useSyncExternalStore } from "react";
 import { updateCartItem, removeCartItem, addToCart, getStoreProductById, getStoreHours, isCartWriteInFlight } from "../services/storeApi";
 import { getProductsByIds, getLiveProductStockByIds } from "../services/productService";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -14,6 +14,7 @@ import BillingForm from "../components/checkout/BillingForm";
 import {
   getPendingPayment,
   getHeldQuantityForPendingCheckout,
+  subscribeToPendingPayment,
 } from "../utils/checkoutIdempotency";
 import { buildCartShareUrl, parseSharedCartItems, isCartShareTruncated, MAX_SHARED_CART_ITEMS } from "../utils/cartShareUtils";
 import { useNoIndex } from "../hooks/useNoIndex";
@@ -40,6 +41,10 @@ function Cart() {
     hasPendingMerge,
   } = useCart();
   const { isAuthenticated, user, checkoutExpiredUserId, handleSessionExpired, getAuthEpoch } = useAuth();
+  const paymentUserId = user?.id || checkoutExpiredUserId;
+  const getPendingOrderId = () => getPendingPayment(paymentUserId)?.razorpay_order_id ||
+    getPendingPayment()?.razorpay_order_id || null;
+  const cartEditsLocked = Boolean(useSyncExternalStore(subscribeToPendingPayment, getPendingOrderId, () => null));
   const [updatingKey, setUpdatingKey] = useState(null);
   const [storeHours, setStoreHours] = useState(null);
   const [profileCheckUnavailable, setProfileCheckUnavailable] = useState(() =>
@@ -460,6 +465,7 @@ function Cart() {
   };
 
   const handleApplySharedItems = async ({ replace = false }) => {
+    if (getPendingOrderId()) throw new Error("Resolve your pending checkout before changing your cart.");
     const availableItems = catalogProducts.filter((item) => item.isAvailable);
     if (availableItems.length === 0) {
       throw new Error("No available items to add.");
@@ -470,6 +476,7 @@ function Cart() {
       // If replacing, remove all existing items from the cart first
       if (replace && cart?.items && cart.items.length > 0) {
         for (const existingItem of cart.items) {
+          if (getPendingOrderId()) break;
           try {
             await removeCartItem(existingItem.key);
           } catch {
@@ -491,6 +498,10 @@ function Cart() {
       const addedItems = [];
 
       for (const item of availableItems) {
+        if (getPendingOrderId()) {
+          await refreshCart().catch(() => {});
+          throw new Error("Resolve your pending checkout before changing your cart.");
+        }
         try {
           const res = await addToCart(
             item.product.id,
@@ -532,6 +543,7 @@ function Cart() {
   };
 
   const handleDecreaseQuantity = async (item) => {
+    if (getPendingOrderId()) return;
     if (!user?.id && checkoutExpiredUserId) { updateRecoveryQuantity(item.key, item.quantity - 1); return; }
     if (updatingKey) return;
     try {
@@ -555,6 +567,7 @@ function Cart() {
   };
 
   const handleIncreaseQuantity = async (item) => {
+    if (getPendingOrderId()) return;
     if (!user?.id && checkoutExpiredUserId) { updateRecoveryQuantity(item.key, item.quantity + 1); return; }
     if (updatingKey) return;
     try {
@@ -573,6 +586,7 @@ function Cart() {
   };
 
   const handleResolveStock = async (item, quantity) => {
+    if (getPendingOrderId()) return;
     if (!user?.id && checkoutExpiredUserId) { updateRecoveryQuantity(item.key, quantity); return; }
     if (updatingKey) return;
     try {
@@ -673,7 +687,7 @@ function Cart() {
     };
   }, [cart?.items, user?.id]);
 
-  const pendingCheckout = getPendingPayment(user?.id || checkoutExpiredUserId);
+  const pendingCheckout = getPendingPayment(paymentUserId);
   const activePendingPayment = pendingCheckout?.razorpay_order_id ? pendingCheckout : null;
 
   const outOfStockItems = (cart?.items || []).filter((item) => {
@@ -696,8 +710,9 @@ function Cart() {
   const hasOutOfStockItems = outOfStockItems.length > 0;
 
   const handleRemoveAllOutOfStock = async () => {
-    if (outOfStockItems.length === 0) return;
+    if (getPendingOrderId() || outOfStockItems.length === 0) return;
     for (const item of outOfStockItems) {
+      if (getPendingOrderId()) break;
       const heldQuantity = getHeldQuantityForPendingCheckout(item, activePendingPayment);
       const liveStock = stockCheckMap[item.key] || stockCheckMap[item.id];
       try {
@@ -731,11 +746,16 @@ function Cart() {
   const hasItems = Boolean(cart?.items && cart.items.length > 0);
   const isRequestInFlight = loading || isCartWriteInFlight();
   const isRecoveryRequired = Boolean(!user?.id && checkoutExpiredUserId);
-  const showPaymentRecovery = Boolean(activePendingPayment || getPendingPayment()?.razorpay_order_id);
   let unavailableCart = null;
 
-  // 1. Show loading while a request or write is actively in flight (and no confirmed items exist)
-  if (isRequestInFlight && !hasItems) {
+  if (!hasItems && cartEditsLocked && !isRecoveryRequired) {
+    unavailableCart = (
+      <div className="mx-auto flex max-w-[700px] flex-col items-center justify-center px-6 py-20 text-center">
+        <h1 className="mb-4 text-[24px] font-bold text-[#1E293B]">Check your previous payment</h1>
+        <p className="text-[#475569]">Wait for your payment status before starting another checkout.</p>
+      </div>
+    );
+  } else if (isRequestInFlight && !hasItems) {
     unavailableCart = (
       <div className="flex min-h-[50vh] items-center justify-center">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#22499F]/20 border-t-[#22499F]" />
@@ -762,7 +782,7 @@ function Cart() {
     const handleRetry = () => {
       setLoading(true);
       setCartLoadError(null);
-      if (hasPendingMerge || cartMergeNotice?.retryable) {
+      if (!getPendingOrderId() && (hasPendingMerge || cartMergeNotice?.retryable)) {
         retryCartMerge();
       } else {
         refreshCart().catch(() => {});
@@ -908,10 +928,10 @@ function Cart() {
         </div>
       )}
 
-      {cartMergeNotice?.retryable && (
+      {cartMergeNotice?.retryable && !cartEditsLocked && (
         <div role="alert" className="mx-auto mb-4 flex max-w-[700px] items-center justify-between gap-3 rounded-2xl border border-amber-800 bg-amber-950/40 p-4 text-sm text-amber-200">
           <span>Some cart items could not be restored. {cartMergeNotice.failedItems?.map((item) => item.name).join(", ")}</span>
-          <button type="button" onClick={retryCartMerge} className="shrink-0 font-bold underline">Retry</button>
+          <button type="button" onClick={() => { if (!getPendingOrderId()) retryCartMerge(); }} className="shrink-0 font-bold underline">Retry</button>
         </div>
       )}
       {isCartEmpty ? (
@@ -1029,8 +1049,14 @@ function Cart() {
             </div>
           )}
 
+          {cartEditsLocked && (
+            <p role="status" className="checkout-pending-bar rounded-2xl p-3 text-sm font-semibold">
+              Cart changes are paused until your previous checkout is resolved.
+            </p>
+          )}
+
           {/* Out of Stock Notice Banner */}
-          {hasOutOfStockItems && (
+          {hasOutOfStockItems && !cartEditsLocked && (
             <div className="cart-stock-alert rounded-[22px] p-4 shadow-sm flex flex-col items-start gap-3 animate-in fade-in duration-200 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="cart-stock-alert-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
@@ -1082,6 +1108,7 @@ function Cart() {
                     backordersAllowed: liveStock?.backordersAllowed,
                   }}
                   updatingKey={updatingKey}
+                  editsLocked={cartEditsLocked}
                   onDecrease={handleDecreaseQuantity}
                   onIncrease={handleIncreaseQuantity}
                   onResolveStock={handleResolveStock}
@@ -1090,7 +1117,7 @@ function Cart() {
             })}
           </div>
 
-          <CartCrossSells items={cart?.items || []} />
+          {!cartEditsLocked && <CartCrossSells items={cart?.items || []} />}
 
           {/* Bill Summary, Policies */}
           <CartSummary
@@ -1110,7 +1137,7 @@ function Cart() {
 
       {/* Shared Cart Modal Dialog */}
       <SharedCartModal
-        isOpen={sharedModalOpen}
+        isOpen={sharedModalOpen && !cartEditsLocked}
         onClose={() => {
           setSharedModalOpen(false);
           if (sharedErrorMode === "apply") {
@@ -1130,9 +1157,9 @@ function Cart() {
   );
 
   return (
-    <div className={`mx-auto w-full max-w-[700px] ${isCartEmpty && !showPaymentRecovery ? "pb-6" : "pb-72 min-[380px]:pb-56"} lg:pb-20 pt-4 sm:pt-5 md:pt-6`}>
+    <div className={`mx-auto w-full max-w-[700px] ${isCartEmpty && !cartEditsLocked ? "pb-6" : "pb-72 min-[380px]:pb-56"} lg:pb-20 pt-4 sm:pt-5 md:pt-6`}>
       {cartContent}
-      {(hasItems || (showPaymentRecovery && !isRecoveryRequired)) && (
+      {(hasItems || (cartEditsLocked && !isRecoveryRequired)) && (
         <div className="mt-5">
           <BillingForm
             storeHours={storeHours}

@@ -1,6 +1,7 @@
 import { Home, Building2, ChevronRight, Clock } from "lucide-react";
 
 export function CheckoutBottomBar({
+  recoveryOnly = false,
   loadingAddresses,
   selectedAddress,
   requiresSignIn,
@@ -24,9 +25,12 @@ export function CheckoutBottomBar({
   onOpenAddressModal,
   onRetryAddresses,
   onCancelUnpaidCheckout,
+  onCheckPaymentStatus,
   onPrimaryAction,
   navigate,
 }) {
+  const paymentRecovery = recoveryOnly || hasActivePendingPayment || checkoutAction === "legacy_payment";
+
   const handleAddressCapsuleClick = () => {
     if (requiresSignIn) {
       navigate("/login", { state: { from: "/cart" } });
@@ -46,7 +50,7 @@ export function CheckoutBottomBar({
         <div className="mx-auto w-9 h-1 rounded-full bg-[#E2E8F0] mb-2 opacity-80" />
 
         {/* Row 1: Unified Address Capsule */}
-        <div className="flex items-center justify-between gap-2.5 rounded-2xl bg-[#FFFFFF] border border-[#E2E8F0]/80 px-2.5 py-2 sm:py-2.5 mb-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.2)]">
+        {!paymentRecovery && <div className="flex items-center justify-between gap-2.5 rounded-2xl bg-[#FFFFFF] border border-[#E2E8F0]/80 px-2.5 py-2 sm:py-2.5 mb-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.2)]">
           {loadingAddresses && !selectedAddress ? (
             <div className="flex items-center justify-between w-full">
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -113,7 +117,7 @@ export function CheckoutBottomBar({
               )}
             </>
           )}
-        </div>
+        </div>}
 
         {/* Row 2: Main Action Button */}
         <div className="w-full">
@@ -148,8 +152,8 @@ export function CheckoutBottomBar({
                         ? pendingStatusFeedback || "Confirming your refund with Razorpay."
                         : isConfirmingOrder
                         ? "Completing your order confirmation. Please do not pay again."
-                        : isPaymentUnpaid && checkoutAction === "payment_retry"
-                        ? "Try paying again below, or cancel checkout"
+                        : canCancelPending && !recoveryOnly
+                        ? "Cancel this checkout to edit your cart."
                         : "Check payment status to continue"}
                     </p>
                   </div>
@@ -165,9 +169,19 @@ export function CheckoutBottomBar({
                   </button>
                 )}
               </div>
+              {checkoutAction === "payment_retry" && (
+                <button
+                  type="button"
+                  onClick={() => onCheckPaymentStatus()}
+                  disabled={checkingPendingStatus || cancellingPending}
+                  className="checkout-pending-desc mt-1.5 px-2 py-1 font-bold underline disabled:opacity-50"
+                >
+                  Check payment status
+                </button>
+              )}
             </div>
           )}
-          {isAfterHours && !hasScheduledOpening && (
+          {!paymentRecovery && isAfterHours && !hasScheduledOpening && (
             <div className="mb-2 flex items-center justify-center gap-1.5 text-center text-[11px] font-bold text-[#22499F]">
               <span>
                 The store has no upcoming opening slot and is not accepting orders.
@@ -177,7 +191,7 @@ export function CheckoutBottomBar({
           {/* Row 2: Two Separate Pills (Price Pill + Place Order Pill) */}
           <div className="flex w-full flex-col gap-2.5 min-[380px]:flex-row min-[380px]:items-center sm:gap-3">
             {/* Pill 1: Price Pill */}
-            <div className="flex flex-col items-center justify-center h-[50px] sm:h-[52px] min-w-[125px] sm:min-w-[140px] px-5 sm:px-6 rounded-full bg-[#FFFFFF] border border-[#E2E8F0]/80 shadow-[0_1px_3px_rgba(0,0,0,0.2)] select-none shrink-0 gap-0.5">
+            {!recoveryOnly && <div className="flex flex-col items-center justify-center h-[50px] sm:h-[52px] min-w-[125px] sm:min-w-[140px] px-5 sm:px-6 rounded-full bg-[#FFFFFF] border border-[#E2E8F0]/80 shadow-[0_1px_3px_rgba(0,0,0,0.2)] select-none shrink-0 gap-0.5">
               <span className="text-[9px] sm:text-[9.5px] font-extrabold uppercase tracking-[0.14em] text-[#64748B] leading-none">
                 TOTAL
               </span>
@@ -187,7 +201,7 @@ export function CheckoutBottomBar({
                   {Number(finalTotal).toLocaleString("en-IN")}
                 </span>
               </div>
-            </div>
+            </div>}
 
             {/* Pill 2: Main Action Button (Place Order Pill - sleek pill shape) */}
             <button

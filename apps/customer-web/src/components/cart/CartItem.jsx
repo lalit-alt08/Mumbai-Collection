@@ -2,13 +2,14 @@ import { Minus, Plus } from "lucide-react";
 import { getCatalogImageUrl, PRODUCT_PLACEHOLDER_URL } from "../../utils/imageUtils";
 import { cleanProductTitle } from "../../utils/productUtils";
 
-function CartItem({ item, updatingKey, onDecrease, onIncrease, onResolveStock }) {
+function CartItem({ item, updatingKey, editsLocked = false, onDecrease, onIncrease, onResolveStock }) {
   const price = Number(item.prices?.price) / 100;
   const regularPrice = item.prices?.regular_price
     ? Number(item.prices.regular_price) / 100
     : price;
 
   const isUpdating = updatingKey === item.key;
+  const editsDisabled = editsLocked || isUpdating;
   const isHeldForCheckout = Boolean(item.isHeldForCheckout);
   const maxLimit = item.backordersAllowed
     ? 99
@@ -83,7 +84,7 @@ function CartItem({ item, updatingKey, onDecrease, onIncrease, onResolveStock })
             {isOutOfStock && (
               <button
                 type="button"
-                disabled={isUpdating}
+                disabled={editsDisabled}
                 onClick={() => onResolveStock(item, isFullyOutOfStock ? 0 : maxLimit)}
                 className={`active:scale-95 disabled:opacity-50 cursor-pointer ${
                   isFullyOutOfStock ? "cart-item-remove-pill" : "cart-item-change-pill"
@@ -118,7 +119,7 @@ function CartItem({ item, updatingKey, onDecrease, onIncrease, onResolveStock })
           >
               <button
                 type="button"
-                disabled={isUpdating}
+                disabled={editsDisabled}
                 onClick={() => onDecrease(item)}
                 aria-label="Decrease quantity"
                 title={item.quantity <= 1 ? "Remove item" : "Decrease quantity"}
@@ -137,7 +138,7 @@ function CartItem({ item, updatingKey, onDecrease, onIncrease, onResolveStock })
 
               <button
                 type="button"
-                disabled={isUpdating || isMaxReached || isOutOfStock}
+                disabled={editsDisabled || isMaxReached || isOutOfStock}
                 onClick={() => onIncrease(item)}
                 aria-label="Increase quantity"
                 title={

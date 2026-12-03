@@ -4,9 +4,33 @@ import {
   getPendingPayment,
   setPendingPayment,
   clearPendingPayment,
+  subscribeToPendingPayment,
   isItemHeldForPendingCheckout,
   getHeldQuantityForPendingCheckout,
 } from "../src/utils/checkoutIdempotency.js";
+
+test("pending payment changes notify the current tab and storage changes from another tab", () => {
+  const previousWindow = globalThis.window;
+  const page = new EventTarget();
+  globalThis.window = page;
+  const seen = [];
+  const unsubscribe = subscribeToPendingPayment(() => seen.push(getPendingPayment(101)?.razorpay_order_id ?? null));
+  const storageChange = (key) => Object.assign(new Event("storage"), { key });
+
+  try {
+    setPendingPayment({ razorpay_order_id: "order_a" }, 101);
+    page.dispatchEvent(storageChange("unrelated_key"));
+    page.dispatchEvent(storageChange("mumbai_pending_payment_101"));
+    clearPendingPayment(101);
+    unsubscribe();
+    page.dispatchEvent(storageChange("mumbai_pending_payment_101"));
+    assert.deepEqual(seen, ["order_a", "order_a", null]);
+  } finally {
+    unsubscribe();
+    clearPendingPayment(101);
+    globalThis.window = previousWindow;
+  }
+});
 
 test("pending payments remain isolated by account and do not overwrite legacy references", () => {
   clearPendingPayment();

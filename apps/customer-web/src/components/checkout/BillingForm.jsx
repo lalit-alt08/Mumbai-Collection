@@ -68,6 +68,10 @@ function BillingForm({
     isReconnecting,
   } = useAuth();
   const { cart, refreshCart, updateCart } = useCart();
+  const pending = getPendingPayment(user?.id || checkoutExpiredUserId);
+  const unownedPending = Boolean(user?.id && getPendingPayment()?.razorpay_order_id);
+  const hasActivePendingPayment = Boolean(pending?.razorpay_order_id);
+  const paymentRecovery = recoveryOnly || hasActivePendingPayment || unownedPending;
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -162,7 +166,7 @@ function BillingForm({
   const hasCartItems = Boolean(cart?.items?.length > 0);
   const cartItemsKey = computeCartItemsFingerprint(cart);
   useEffect(() => {
-    if (!isAuthenticated || !user?.id || !hasCartItems) {
+    if (!isAuthenticated || !user?.id || !hasCartItems || paymentRecovery) {
       pricedAddressKeyRef.current = "";
       autoSyncAttemptedKeyRef.current = "";
       setSyncingAddressPricing(false);
@@ -233,6 +237,7 @@ function BillingForm({
     user,
     selectedAddress,
     hasCartItems,
+    paymentRecovery,
     cartItemsKey,
     cart,
     updateCart,
@@ -579,9 +584,6 @@ function BillingForm({
       storeHours?.next_opening?.date
   );
   const isStoreClosed = isManualClosed || (isAfterHours && !hasScheduledOpening);
-  const pending = getPendingPayment(user?.id || checkoutExpiredUserId);
-  const unownedPending = Boolean(user?.id && getPendingPayment()?.razorpay_order_id);
-  const hasActivePendingPayment = Boolean(pending?.razorpay_order_id);
   const requiresSignIn = !isAuthenticated || addressSignInRequired;
 
   const checkoutAction = unownedPending
@@ -704,7 +706,7 @@ function BillingForm({
         </>
       )}
 
-      <p className="mt-3 flex flex-wrap items-center justify-center gap-x-1 text-center text-[11px] font-medium leading-5 text-[#64748B]">
+      {!paymentRecovery && <p className="mt-3 flex flex-wrap items-center justify-center gap-x-1 text-center text-[11px] font-medium leading-5 text-[#64748B]">
         <span>By placing your order, you agree to our</span>
         <a
           href="/terms"
@@ -741,10 +743,10 @@ function BillingForm({
         >
           Returns &amp; Refund Policy
         </a>
-      </p>
+      </p>}
 
       <StockNotificationModal
-        isOpen={stockAlertOpen}
+        isOpen={stockAlertOpen && !paymentRecovery}
         onClose={() => setStockAlertOpen(false)}
         items={stockAlertItems}
         cartItems={cart?.items || []}
@@ -770,7 +772,7 @@ function BillingForm({
       )}
 
       <AddressSelectionModal
-        isOpen={showAddressModal}
+        isOpen={showAddressModal && !paymentRecovery}
         onClose={() => setShowAddressModal(false)}
         addresses={addresses}
         selectedAddressId={selectedAddressId}
@@ -786,6 +788,7 @@ function BillingForm({
       />
 
       {(!recoveryOnly || hasActivePendingPayment || unownedPending) && <CheckoutBottomBar
+        recoveryOnly={recoveryOnly}
         loadingAddresses={loadingAddresses}
         selectedAddress={selectedAddress}
         requiresSignIn={requiresSignIn}
@@ -809,6 +812,7 @@ function BillingForm({
         onOpenAddressModal={() => setShowAddressModal(true)}
         onRetryAddresses={() => setAddressRetry((value) => value + 1)}
         onCancelUnpaidCheckout={handleCancelUnpaidCheckout}
+        onCheckPaymentStatus={verifyPendingOrder}
         onPrimaryAction={handlePrimaryAction}
         navigate={navigate}
       />}
