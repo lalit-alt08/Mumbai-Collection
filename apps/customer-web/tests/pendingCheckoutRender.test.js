@@ -11,9 +11,17 @@ test("pending checkout renders while checking and when idle", async () => {
   try {
     const { CheckoutBottomBar } = await server.ssrLoadModule("/src/components/checkout/CheckoutBottomBar.jsx");
     const props = { hasActivePendingPayment: true, addresses: [], finalTotal: 2388, checkoutAction: "payment_status", paymentStep: "" };
-    const checking = renderToStaticMarkup(React.createElement(CheckoutBottomBar, { ...props, checkingPendingStatus: true }));
     const idle = renderToStaticMarkup(React.createElement(CheckoutBottomBar, { ...props, checkingPendingStatus: false }));
-    assert.match(checking, /Verifying payment/);
+    const backgroundCheck = renderToStaticMarkup(React.createElement(CheckoutBottomBar, { ...props, checkingPendingStatus: true }));
+    assert.equal(backgroundCheck, idle, "automatic checks keep the manual action steady");
+    const manualCheck = renderToStaticMarkup(React.createElement(CheckoutBottomBar, {
+      ...props, checkingPendingStatus: true, manualCheckStatus: "checking", isDisabled: true,
+    }));
+    assert.match(manualCheck, /aria-busy="true"[^>]*><span>Verifying payment…/);
+    const cooldown = renderToStaticMarkup(React.createElement(CheckoutBottomBar, {
+      ...props, manualCheckStatus: "cooldown", isDisabled: true,
+    }));
+    assert.match(cooldown, /<button[^>]*\sdisabled=""[^>]*><span>Check payment status/);
     assert.match(idle, /Check payment status/);
     assert.doesNotMatch(idle, /Cancel checkout/);
     const cancellable = renderToStaticMarkup(React.createElement(CheckoutBottomBar, { ...props, canCancelPending: true }));

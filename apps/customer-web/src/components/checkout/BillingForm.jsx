@@ -112,6 +112,7 @@ function BillingForm({
     isPersistentPending,
     setIsPersistentPending,
     checkingPendingStatus,
+    manualCheckStatus,
     cancellingPending,
     sessionExpiredPending,
     pendingStatusFeedback,
@@ -622,7 +623,8 @@ function BillingForm({
     checkoutAction === "auth_loading" ||
     (checkoutAction === "checkout" && !selectedAddress) ||
     (checkoutAction === "confirm_quote" && !selectedAddress) ||
-    (checkoutAction === "payment_status" && checkingPendingStatus);
+    (checkoutAction === "payment_status" && Boolean(manualCheckStatus)) ||
+    (checkoutAction === "payment_retry" && checkingPendingStatus);
 
   const handlePrimaryAction = () => {
     if (checkoutAction === "payment_signin" || checkoutAction === "signin") {
@@ -682,7 +684,7 @@ function BillingForm({
         pendingPayment={pending}
         sessionExpiredPending={sessionExpiredPending}
         isPersistentPending={isPersistentPending}
-        checkingPendingStatus={checkingPendingStatus}
+        manualCheckStatus={manualCheckStatus}
         cancellingPending={cancellingPending}
         pendingStatusFeedback={pendingStatusFeedback}
         canCancelPending={canCancelPending}
@@ -804,6 +806,7 @@ function BillingForm({
         checkoutAction={checkoutAction}
         cancellingPending={cancellingPending}
         checkingPendingStatus={checkingPendingStatus}
+        manualCheckStatus={manualCheckStatus}
         pendingStatusFeedback={pendingStatusFeedback}
         canCancelPending={canCancelPending}
         isPaymentUnpaid={isPaymentUnpaid}

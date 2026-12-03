@@ -17,6 +17,7 @@ export function CheckoutBottomBar({
   checkoutAction,
   cancellingPending,
   checkingPendingStatus,
+  manualCheckStatus,
   pendingStatusFeedback,
   canCancelPending,
   isPaymentUnpaid,
@@ -30,6 +31,7 @@ export function CheckoutBottomBar({
   navigate,
 }) {
   const paymentRecovery = recoveryOnly || hasActivePendingPayment || checkoutAction === "legacy_payment";
+  const paymentCheckLabel = manualCheckStatus === "checking" ? "Verifying payment…" : "Check payment status";
 
   const handleAddressCapsuleClick = () => {
     if (requiresSignIn) {
@@ -125,19 +127,10 @@ export function CheckoutBottomBar({
             <div className="checkout-pending-bar mb-2.5 rounded-2xl p-2.5 text-xs shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2 min-w-0 flex-1">
-                  {checkingPendingStatus ? (
-                    <div
-                      className="payment-status-spinner h-4 w-4 shrink-0 rounded-full border-2 border-[#22499F] border-t-transparent animate-spin"
-                      style={{ animationDuration: "900ms" }}
-                    />
-                  ) : (
-                    <Clock size={15} className="checkout-pending-icon shrink-0" />
-                  )}
+                  <Clock size={15} className="checkout-pending-icon shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p role="status" aria-live="polite" className="checkout-pending-title font-bold text-[12px] leading-tight break-words">
-                      {checkingPendingStatus
-                        ? "Verifying payment"
-                        : isRefundPending
+                      {isRefundPending
                         ? "Refund pending"
                         : isConfirmingOrder
                         ? "Payment received · Confirming your order"
@@ -146,9 +139,7 @@ export function CheckoutBottomBar({
                         : "Payment pending"}
                     </p>
                     <p className="checkout-pending-desc text-[10px] leading-tight mt-0.5 break-words">
-                      {checkingPendingStatus
-                        ? "Checking transaction status"
-                        : isRefundPending
+                      {isRefundPending
                         ? pendingStatusFeedback || "Confirming your refund with Razorpay."
                         : isConfirmingOrder
                         ? "Completing your order confirmation. Please do not pay again."
@@ -173,10 +164,11 @@ export function CheckoutBottomBar({
                 <button
                   type="button"
                   onClick={() => onCheckPaymentStatus()}
-                  disabled={checkingPendingStatus || cancellingPending}
+                  disabled={Boolean(manualCheckStatus) || cancellingPending}
+                  aria-busy={manualCheckStatus === "checking"}
                   className="checkout-pending-desc mt-1.5 px-2 py-1 font-bold underline disabled:opacity-50"
                 >
-                  Check payment status
+                  {paymentCheckLabel}
                 </button>
               )}
             </div>
@@ -208,6 +200,7 @@ export function CheckoutBottomBar({
               type="button"
               onClick={onPrimaryAction}
               disabled={isDisabled}
+              aria-busy={checkoutAction === "payment_status" && manualCheckStatus === "checking"}
               className={`store-primary-action group flex min-h-[50px] min-w-0 items-center justify-center gap-2 rounded-full px-4 py-2 text-center text-[13.5px] font-black transition-all shadow-[0_6px_20px_rgba(66, 214, 232,0.28)] active:scale-[0.98] min-[380px]:flex-1 sm:min-h-[52px] sm:px-5 sm:text-[14.5px] ${
                 loading
                   ? "store-payment-loading cursor-wait"
@@ -258,7 +251,7 @@ export function CheckoutBottomBar({
               ) : checkoutAction === "payment_signin" ? (
                 <span>Sign in to check payment</span>
               ) : checkoutAction === "payment_status" ? (
-                <span>{checkingPendingStatus ? "Checking payment…" : "Check payment status"}</span>
+                <span>{paymentCheckLabel}</span>
               ) : checkoutAction === "payment_retry" ? (
                 <>
                   <span>{cancellingPending ? "Starting checkout…" : "Try Paying Again"}</span>

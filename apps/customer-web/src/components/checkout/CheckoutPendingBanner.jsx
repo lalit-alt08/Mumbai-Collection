@@ -4,7 +4,7 @@ export function CheckoutPendingBanner({
   pendingPayment,
   sessionExpiredPending,
   isPersistentPending,
-  checkingPendingStatus,
+  manualCheckStatus,
   cancellingPending,
   pendingStatusFeedback,
   canCancelPending,
@@ -38,10 +38,11 @@ export function CheckoutPendingBanner({
               <button
                 type="button"
                 onClick={() => verifyPendingOrder()}
-                disabled={checkingPendingStatus}
+                disabled={Boolean(manualCheckStatus) || cancellingPending}
+                aria-busy={manualCheckStatus === "checking"}
                 className="rounded-xl bg-[#22499F] px-3.5 py-1.5 font-bold text-[#FFFFFF] shadow-xs hover:bg-[#1B3B82] active:scale-95 cursor-pointer disabled:opacity-50"
               >
-                {checkingPendingStatus ? "Checking..." : "Check Status Again"}
+                {manualCheckStatus === "checking" ? "Verifying payment…" : "Check Status Again"}
               </button>
               <a
                 href={`https://wa.me/918793601567?text=${encodeURIComponent(`Hi, my payment is under review for checkout reference: ${refId}. Could you please assist?`)}`}

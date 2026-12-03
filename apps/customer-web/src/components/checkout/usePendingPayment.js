@@ -11,9 +11,16 @@ import {
   buildOrderSuccessNavigationState,
 } from "../../utils/checkoutIdempotency.js";
 
+const MANUAL_CHECK_COOLDOWN_MS = 2000;
+
 function stopPolling(timerRef) {
   clearTimeout(timerRef.current);
   timerRef.current = null;
+}
+
+function clearManualCheck(manualCheckRef) {
+  clearTimeout(manualCheckRef.current?.timer);
+  manualCheckRef.current = null;
 }
 
 export function usePendingPayment({
@@ -31,6 +38,7 @@ export function usePendingPayment({
 }) {
   const [isPersistentPending, setIsPersistentPending] = useState(false);
   const [checkingPendingStatus, setCheckingPendingStatus] = useState(false);
+  const [manualCheck, setManualCheck] = useState(null);
   const [cancellingPending, setCancellingPending] = useState(false);
   const [sessionExpiredPending, setSessionExpiredPending] = useState(false);
   const [pendingStatusFeedback, setPendingStatusFeedback] = useState("");
@@ -42,6 +50,7 @@ export function usePendingPayment({
   const pollScheduleRef = useRef(null);
   const statusRequestRef = useRef(null);
   const statusRequestSequenceRef = useRef(0);
+  const manualCheckRef = useRef(null);
   const cancelRequestRef = useRef(null);
 
   const verifyPendingOrder = useCallback(
@@ -60,6 +69,8 @@ export function usePendingPayment({
         stopPolling(pollTimerRef);
         pollScheduleRef.current = null;
         setCheckingPendingStatus(false);
+        clearManualCheck(manualCheckRef);
+        setManualCheck(null);
         setIsPersistentPending(false);
         setIsConfirmingOrder(false);
         setIsRefundPending(false);
@@ -72,15 +83,22 @@ export function usePendingPayment({
         statusRequestRef.current = null;
         stopPolling(pollTimerRef);
         setCheckingPendingStatus(false);
+        clearManualCheck(manualCheckRef);
+        setManualCheck(null);
         return;
       }
 
       const requestOrderId = stored.razorpay_order_id;
       const identity = `${requestUserId}:${requestOrderId}`;
-      if (statusRequestRef.current === identity || cancelRequestRef.current ||
-          (trigger !== "manual" && !canPollPaymentStatus())) {
-        return;
+      if (cancelRequestRef.current || (trigger !== "manual" && !canPollPaymentStatus())) return;
+      if (trigger === "manual") {
+        if (manualCheckRef.current?.identity === identity) return;
+        clearManualCheck(manualCheckRef);
+        manualCheckRef.current = { identity };
+        setManualCheck({ identity, phase: "checking" });
       }
+      // Show feedback for an explicit tap even if this checkout already has a check in flight.
+      if (statusRequestRef.current === identity) return;
 
       if (pollScheduleRef.current?.identity !== identity) {
         pollScheduleRef.current = { identity, schedule: createPaymentStatusSchedule() };
@@ -118,16 +136,15 @@ export function usePendingPayment({
 
       // Query payment finalization state by Razorpay order ID FIRST
       try {
-        setCancelPermission(null);
-        setIsPaymentUnpaid(false);
         setCheckingPendingStatus(true);
         const res = await checkPaymentStatus(requestOrderId);
         if (!isCurrentAttempt()) return;
         setSessionExpiredPending(false);
         const outcome = describePaymentStatus(res);
-        if (outcome.state === "unpaid" && res.can_cancel === true) {
-          setCancelPermission({ userId: String(requestUserId), orderId: requestOrderId });
-        }
+        setCancelPermission(outcome.state === "unpaid" && res.can_cancel === true
+          ? { userId: String(requestUserId), orderId: requestOrderId }
+          : null);
+        setIsPaymentUnpaid(outcome.state === "unpaid");
 
         if (outcome.state === "confirmed") {
           clearPendingPayment(requestUserId);
@@ -165,7 +182,6 @@ export function usePendingPayment({
         }
 
         if (outcome.state === "refund_pending") {
-          setIsPaymentUnpaid(false);
           setIsConfirmingOrder(false);
           setIsRefundPending(true);
           setPendingStatusFeedback(outcome.message);
@@ -185,7 +201,6 @@ export function usePendingPayment({
           setIsPersistentPending(false);
           return;
         } else {
-          setIsPaymentUnpaid(outcome.state === "unpaid");
           setIsRefundPending(false);
           setIsConfirmingOrder(outcome.state === "confirming");
           setPendingStatusFeedback(outcome.message);
@@ -195,6 +210,7 @@ export function usePendingPayment({
         }
       } catch (err) {
         if (!isCurrentAttempt()) return;
+        setCancelPermission(null);
         setIsPaymentUnpaid(false);
         if (err?.response?.status === 401) {
           setSessionExpiredPending(true);
@@ -210,6 +226,20 @@ export function usePendingPayment({
           statusRequestRef.current = null;
           if (String(activeUserRef?.current) === String(requestUserId)) {
             setCheckingPendingStatus(false);
+            const manual = manualCheckRef.current;
+            if (manual?.identity === identity && manual.timer === undefined) {
+              if (isSameCheckout()) {
+                setManualCheck({ identity, phase: "cooldown" });
+                manual.timer = setTimeout(() => {
+                  if (manualCheckRef.current !== manual) return;
+                  manualCheckRef.current = null;
+                  setManualCheck(null);
+                }, MANUAL_CHECK_COOLDOWN_MS);
+              } else {
+                clearManualCheck(manualCheckRef);
+                setManualCheck(null);
+              }
+            }
           }
         }
       }
@@ -306,6 +336,7 @@ export function usePendingPayment({
     setCancelPermission(null);
     setCancellingPending(false);
     setCheckingPendingStatus(false);
+    setManualCheck(null);
     setIsPaymentUnpaid(false);
     setIsConfirmingOrder(false);
     setIsRefundPending(false);
@@ -325,6 +356,7 @@ export function usePendingPayment({
       statusRequestSequenceRef.current += 1;
       statusRequestRef.current = null;
       cancelRequestRef.current = null;
+      clearManualCheck(manualCheckRef);
       stopPolling(pollTimerRef);
       document.removeEventListener("visibilitychange", resumeOrPause);
       window.removeEventListener("online", resumeOrPause);
@@ -332,17 +364,21 @@ export function usePendingPayment({
     };
   }, [user?.id, isAuthenticated]);
 
+  const pendingOrderId = user?.id ? getPendingPayment(user.id)?.razorpay_order_id : null;
+  const manualCheckStatus = manualCheck?.identity === `${user?.id}:${pendingOrderId}` ? manualCheck.phase : null;
+
   return {
     isPersistentPending,
     setIsPersistentPending,
     checkingPendingStatus,
+    manualCheckStatus,
     cancellingPending,
     sessionExpiredPending,
     pendingStatusFeedback,
     isPaymentUnpaid,
     isConfirmingOrder,
     isRefundPending,
-    canCancelPending: Boolean(!checkingPendingStatus && !isConfirmingOrder && !isRefundPending && cancelPermission && String(user?.id) === cancelPermission.userId && getPendingPayment(user?.id)?.razorpay_order_id === cancelPermission.orderId),
+    canCancelPending: Boolean(!isConfirmingOrder && !isRefundPending && cancelPermission && String(user?.id) === cancelPermission.userId && pendingOrderId === cancelPermission.orderId),
     verifyPendingOrder,
     handleRetryPayment,
     handleCancelUnpaidCheckout,
