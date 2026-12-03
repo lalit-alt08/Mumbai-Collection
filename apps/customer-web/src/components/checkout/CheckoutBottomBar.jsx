@@ -148,7 +148,7 @@ export function CheckoutBottomBar({
                         ? pendingStatusFeedback || "Confirming your refund with Razorpay."
                         : isConfirmingOrder
                         ? "Completing your order confirmation. Please do not pay again."
-                        : isPaymentUnpaid
+                        : isPaymentUnpaid && checkoutAction === "payment_retry"
                         ? "Try paying again below, or cancel checkout"
                         : "Check payment status to continue"}
                     </p>

@@ -11,13 +11,9 @@ import CartSummary from "../components/cart/CartSummary";
 import CartCrossSells from "../components/cart/CartCrossSells";
 import SharedCartModal from "../components/cart/SharedCartModal";
 import BillingForm from "../components/checkout/BillingForm";
-import { checkPaymentStatus } from "../services/paymentService";
 import {
   getPendingPayment,
-  clearPendingPayment,
-  clearCheckoutIdempotencyKey,
   getHeldQuantityForPendingCheckout,
-  buildOrderSuccessNavigationState,
 } from "../utils/checkoutIdempotency";
 import { buildCartShareUrl, parseSharedCartItems, isCartShareTruncated, MAX_SHARED_CART_ITEMS } from "../utils/cartShareUtils";
 import { useNoIndex } from "../hooks/useNoIndex";
@@ -146,31 +142,6 @@ function Cart() {
       isMounted = false;
     };
   }, []);
-
-  // Check if a completed pending payment exists before declaring cart empty on hard refresh
-  useEffect(() => {
-    let cancelled = false;
-    const stored = getPendingPayment(user?.id);
-    if (user?.id && stored?.razorpay_order_id) {
-      checkPaymentStatus(stored.razorpay_order_id)
-        .then((res) => {
-          if (!cancelled && res?.success && res?.order_id) {
-            clearPendingPayment(user?.id);
-            clearCheckoutIdempotencyKey();
-            navigate(`/order-success/${res.order_id}`, {
-              state: buildOrderSuccessNavigationState({
-                userId: user.id,
-                orderId: res.order_id,
-                status: res.orderStatus || "Processing",
-              }),
-              replace: true,
-            });
-          }
-        })
-        .catch(() => {});
-    }
-    return () => { cancelled = true; };
-  }, [navigate, user?.id]);
 
   const [shareFeedback, setShareFeedback] = useState(null);
   const shareTimerRef = useRef(null);
@@ -759,20 +730,19 @@ function Cart() {
 
   const hasItems = Boolean(cart?.items && cart.items.length > 0);
   const isRequestInFlight = loading || isCartWriteInFlight();
+  const isRecoveryRequired = Boolean(!user?.id && checkoutExpiredUserId);
+  const showPaymentRecovery = Boolean(activePendingPayment || getPendingPayment()?.razorpay_order_id);
+  let unavailableCart = null;
 
   // 1. Show loading while a request or write is actively in flight (and no confirmed items exist)
   if (isRequestInFlight && !hasItems) {
-    return (
+    unavailableCart = (
       <div className="flex min-h-[50vh] items-center justify-center">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#22499F]/20 border-t-[#22499F]" />
       </div>
     );
-  }
-
-  // 2. Checkout session expired recovery state:
-  const isRecoveryRequired = Boolean(!user?.id && checkoutExpiredUserId);
-  if (isRecoveryRequired && !hasItems) {
-    return (
+  } else if (isRecoveryRequired && !hasItems) {
+    unavailableCart = (
       <div className="mx-auto flex max-w-[700px] flex-col items-center justify-center px-6 py-20 text-center">
         <h1 className="mb-4 text-[24px] font-bold text-[#1E293B]">
           Sign in to recover your checkout
@@ -788,10 +758,7 @@ function Cart() {
         </button>
       </div>
     );
-  }
-
-  // 3. Once a request fails, OR when there is no confirmed cart and no request in flight, show Retry
-  if ((cartLoadError || !cartConfirmed) && !hasItems) {
+  } else if ((cartLoadError || !cartConfirmed) && !hasItems) {
     const handleRetry = () => {
       setLoading(true);
       setCartLoadError(null);
@@ -802,7 +769,7 @@ function Cart() {
       }
     };
 
-    return (
+    unavailableCart = (
       <div className="mx-auto flex max-w-[700px] flex-col items-center justify-center px-6 py-20 text-center">
         <h1 className="mb-4 text-[24px] font-bold text-[#1E293B]">
           Couldn't load your cart
@@ -844,8 +811,8 @@ function Cart() {
         0
       ) / 100;
 
-  return (
-    <div className={`mx-auto w-full max-w-[700px] ${isCartEmpty ? "pb-6" : "pb-72 min-[380px]:pb-56"} lg:pb-20 pt-4 sm:pt-5 md:pt-6`}>
+  const cartContent = unavailableCart || (
+    <>
       {/* TOP BAR / NAVIGATION (Pill Design) */}
       <div className="mb-4 flex items-center justify-between gap-2.5 sm:gap-3 md:mb-6">
         {/* Left: Circular Back Button */}
@@ -955,11 +922,6 @@ function Cart() {
           <p className="mb-8 text-[#64748B]">
             Looks like you haven&apos;t added anything to your cart yet.
           </p>
-          {(getPendingPayment(user?.id || checkoutExpiredUserId)?.razorpay_order_id || getPendingPayment()?.razorpay_order_id) && (
-            <div className="mb-5 text-sm text-amber-200">We haven’t confirmed your payment yet. Please don’t pay again.
-              <BillingForm storeHours={storeHours} standaloneBar />
-            </div>
-          )}
           <button
             onClick={() => navigate("/")}
             className="rounded-full bg-[#22499F] px-8 py-3.5 font-black text-[#FFFFFF] transition-all hover:bg-[#1B3B82] hover:text-[#FFFFFF] active:scale-95 shadow-[0_4px_20px_rgba(66, 214, 232,0.3)] cursor-pointer"
@@ -1143,19 +1105,6 @@ function Cart() {
             onCheckout={handleCheckout}
           />
 
-          {/* Unified Checkout Form & Action Bar */}
-          <BillingForm
-            storeHours={storeHours}
-            totalAmount={total}
-            standaloneBar={true}
-            hasOutOfStock={hasOutOfStockItems}
-            stockChecking={stockChecking}
-            minOrderValue={MIN_ORDER_VALUE}
-            onStoreClosed={(closedStatus) => {
-              setStoreHours((prev) => ({ ...(prev || {}), ...closedStatus }));
-              getStoreHours().then((data) => { if (data) setStoreHours(data); }).catch(() => {});
-            }}
-          />
         </div>
       )}
 
@@ -1177,6 +1126,29 @@ function Cart() {
         hasExistingCart={Boolean(cart?.items && cart.items.length > 0)}
         existingCartCount={cart?.items?.length || 0}
       />
+    </>
+  );
+
+  return (
+    <div className={`mx-auto w-full max-w-[700px] ${isCartEmpty && !showPaymentRecovery ? "pb-6" : "pb-72 min-[380px]:pb-56"} lg:pb-20 pt-4 sm:pt-5 md:pt-6`}>
+      {cartContent}
+      {(hasItems || (showPaymentRecovery && !isRecoveryRequired)) && (
+        <div className="mt-5">
+          <BillingForm
+            storeHours={storeHours}
+            totalAmount={total}
+            standaloneBar
+            recoveryOnly={!hasItems}
+            hasOutOfStock={hasOutOfStockItems}
+            stockChecking={stockChecking}
+            minOrderValue={MIN_ORDER_VALUE}
+            onStoreClosed={(closedStatus) => {
+              setStoreHours((prev) => ({ ...(prev || {}), ...closedStatus }));
+              getStoreHours().then((data) => { if (data) setStoreHours(data); }).catch(() => {});
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

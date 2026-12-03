@@ -21,6 +21,10 @@ test("pending checkout renders while checking and when idle", async () => {
     const retryable = renderToStaticMarkup(React.createElement(CheckoutBottomBar, { ...props, checkoutAction: "payment_retry", isPaymentUnpaid: true, canCancelPending: true }));
     assert.match(retryable, /Try Paying Again/);
     assert.match(retryable, /Cancel checkout/);
+    const recoveryOnly = renderToStaticMarkup(React.createElement(CheckoutBottomBar, { ...props, isPaymentUnpaid: true, canCancelPending: true }));
+    assert.match(recoveryOnly, /Check payment status/);
+    assert.match(recoveryOnly, /Cancel checkout/);
+    assert.doesNotMatch(recoveryOnly, /Try Paying Again|Try paying again below/);
     const confirming = renderToStaticMarkup(React.createElement(CheckoutBottomBar, { ...props, isConfirmingOrder: true, canCancelPending: false }));
     assert.match(confirming, /Payment received · Confirming your order/);
     assert.doesNotMatch(confirming, /Cancel checkout/);

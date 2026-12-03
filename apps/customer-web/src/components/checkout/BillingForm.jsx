@@ -53,6 +53,7 @@ function BillingForm({
   onStoreClosed,
   totalAmount,
   standaloneBar = false,
+  recoveryOnly = false,
   hasOutOfStock = false,
   minOrderValue = 1,
 }) {
@@ -96,7 +97,7 @@ function BillingForm({
     setAddressSignInRequired,
   } = useCheckoutAddresses({
     user,
-    isAuthenticated,
+    isAuthenticated: isAuthenticated && !recoveryOnly,
     handleSessionExpired,
     locationState: location.state,
     setError,
@@ -588,7 +589,7 @@ function BillingForm({
     : hasActivePendingPayment
     ? requiresSignIn || sessionExpiredPending
       ? "payment_signin"
-      : isPaymentUnpaid
+      : !recoveryOnly && isPaymentUnpaid && canCancelPending
       ? "payment_retry"
       : "payment_status"
     : unconfirmedQuote
@@ -631,7 +632,7 @@ function BillingForm({
     } else if (checkoutAction === "payment_retry") {
       handleRetryPayment(() => handlePlaceOrder());
     } else if (checkoutAction === "payment_status") {
-      verifyPendingOrder(true);
+      verifyPendingOrder();
     } else if (checkoutAction === "legacy_payment") {
       setError(
         "An earlier payment needs verification. Please don’t pay again; contact the store for help."
@@ -648,6 +649,10 @@ function BillingForm({
       handlePlaceOrder();
     }
   };
+
+  if (recoveryOnly && !hasActivePendingPayment && !unownedPending && !error) {
+    return null;
+  }
 
   if (loadingAddresses && !standaloneBar) {
     return (
@@ -780,7 +785,7 @@ function BillingForm({
         }}
       />
 
-      <CheckoutBottomBar
+      {(!recoveryOnly || hasActivePendingPayment || unownedPending) && <CheckoutBottomBar
         loadingAddresses={loadingAddresses}
         selectedAddress={selectedAddress}
         requiresSignIn={requiresSignIn}
@@ -806,7 +811,7 @@ function BillingForm({
         onCancelUnpaidCheckout={handleCancelUnpaidCheckout}
         onPrimaryAction={handlePrimaryAction}
         navigate={navigate}
-      />
+      />}
     </div>
   );
 }

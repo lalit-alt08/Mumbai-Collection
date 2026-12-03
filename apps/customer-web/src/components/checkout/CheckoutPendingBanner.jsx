@@ -37,7 +37,7 @@ export function CheckoutPendingBanner({
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => verifyPendingOrder(true)}
+                onClick={() => verifyPendingOrder()}
                 disabled={checkingPendingStatus}
                 className="rounded-xl bg-[#22499F] px-3.5 py-1.5 font-bold text-[#FFFFFF] shadow-xs hover:bg-[#1B3B82] active:scale-95 cursor-pointer disabled:opacity-50"
               >

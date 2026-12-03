@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describePaymentStatus } from "../src/utils/paymentStatus.js";
+import {
+  createPaymentStatusSchedule,
+  describePaymentStatus,
+  isCheckoutCancellationConfirmed,
+} from "../src/utils/paymentStatus.js";
 
 test("only a confirmed unpaid attempt offers a payment retry", () => {
   const examples = [
@@ -21,4 +25,46 @@ test("only a confirmed unpaid attempt offers a payment retry", () => {
     assert.equal(outcome.state, state);
     assert.equal(outcome.message.includes("try paying again"), state === "unpaid");
   }
+});
+
+test("a new checkout requires explicit cancellation of the previous attempt", () => {
+  for (const result of [
+    undefined,
+    { success: false, status: 409, code: "PAYMENT_ALREADY_CAPTURED" },
+    { success: false, status: 409, code: "PAYMENT_PROCESSING" },
+    { success: false, status: 503 },
+    { success: false, terminal: true },
+    { success: true, terminal: true },
+    { cancelled: true },
+    { success: true, cancelled: true, support_required: true },
+  ]) {
+    assert.equal(isCheckoutCancellationConfirmed(result), false);
+  }
+  assert.equal(isCheckoutCancellationConfirmed({ success: true, cancelled: true, terminal: true }), true);
+});
+
+test("returning to checkout observes the cooldown and keeps the remaining retry budget", (t) => {
+  let now = 100_000;
+  t.mock.method(Date, "now", () => now);
+  const schedule = createPaymentStatusSchedule();
+  assert.equal(schedule.resumeDelay(), 0);
+  schedule.recordCheck();
+  assert.equal(schedule.retryDelay(), 2000);
+
+  now += 1500;
+  assert.equal(schedule.resumeDelay(), 2500);
+  now += 2500;
+  assert.equal(schedule.resumeDelay(), 0);
+  schedule.recordCheck();
+  assert.equal(schedule.retryDelay(), 4000);
+
+  for (const delay of [8000, 15000, 30000, 30000, 30000, 30000, 30000]) {
+    assert.equal(schedule.canCheckAutomatically(), true);
+    schedule.recordCheck();
+    assert.equal(schedule.retryDelay(), delay);
+  }
+  schedule.recordCheck();
+  assert.equal(schedule.retryDelay(), undefined);
+  now += 60_000;
+  assert.equal(schedule.canCheckAutomatically(), false);
 });

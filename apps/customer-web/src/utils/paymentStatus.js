@@ -1,6 +1,27 @@
 export const canPollPaymentStatus = () =>
   globalThis.document?.hidden !== true && globalThis.navigator?.onLine !== false;
 
+const RETRY_DELAYS_MS = [2000, 4000, 8000, 15000, 30000, 30000, 30000, 30000, 30000];
+const RESUME_COOLDOWN_MS = 4000;
+
+export function createPaymentStatusSchedule() {
+  let checks = 0;
+  let lastCheckAt = -Infinity;
+
+  return {
+    canCheckAutomatically: () => checks <= RETRY_DELAYS_MS.length,
+    retryDelay: () => RETRY_DELAYS_MS[checks - 1],
+    resumeDelay: () => Math.max(0, RESUME_COOLDOWN_MS - (Date.now() - lastCheckAt)),
+    recordCheck() {
+      checks += 1;
+      lastCheckAt = Date.now();
+    },
+  };
+}
+
+export const isCheckoutCancellationConfirmed = (result) =>
+  result?.success === true && result?.cancelled === true && !result?.support_required;
+
 export function describePaymentStatus(result) {
   const outcome = (state, fallback) => ({ state, message: result?.message || fallback });
   if (result?.support_required || result?._flagged || result?.orderStatus === "on-hold") {

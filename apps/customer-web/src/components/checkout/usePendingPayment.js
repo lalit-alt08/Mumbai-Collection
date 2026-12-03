@@ -1,18 +1,20 @@
 import { getFriendlyErrorMessage } from "../../utils/errorMessage.js";
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useEffectEvent, useCallback } from "react";
 import { checkPaymentStatus, cancelPaymentOrder } from "../../services/paymentService.js";
-import { canPollPaymentStatus, describePaymentStatus } from "../../utils/paymentStatus.js";
+import { canPollPaymentStatus, createPaymentStatusSchedule, describePaymentStatus, isCheckoutCancellationConfirmed } from "../../utils/paymentStatus.js";
 import {
   getPendingPayment,
   setPendingPayment,
   clearPendingPayment,
   clearCheckoutIdempotencyKey,
   retireCheckoutIdempotencyKey,
-  generateUUID,
   buildOrderSuccessNavigationState,
 } from "../../utils/checkoutIdempotency.js";
 
-const BACKOFF_SCHEDULE = [2000, 4000, 8000, 15000, 30000, 30000, 30000, 30000, 30000];
+function stopPolling(timerRef) {
+  clearTimeout(timerRef.current);
+  timerRef.current = null;
+}
 
 export function usePendingPayment({
   user,
@@ -27,7 +29,6 @@ export function usePendingPayment({
   activeOrderRef,
   activeUserRef,
 }) {
-  const [pollAttempt, setPollAttempt] = useState(0);
   const [isPersistentPending, setIsPersistentPending] = useState(false);
   const [checkingPendingStatus, setCheckingPendingStatus] = useState(false);
   const [cancellingPending, setCancellingPending] = useState(false);
@@ -38,12 +39,13 @@ export function usePendingPayment({
   const [isConfirmingOrder, setIsConfirmingOrder] = useState(false);
   const [isRefundPending, setIsRefundPending] = useState(false);
   const pollTimerRef = useRef(null);
+  const pollScheduleRef = useRef(null);
   const statusRequestRef = useRef(null);
   const statusRequestSequenceRef = useRef(0);
-  const cancelRequestSequenceRef = useRef(0);
+  const cancelRequestRef = useRef(null);
 
   const verifyPendingOrder = useCallback(
-    async (isManualOrTrigger = false) => {
+    async (trigger = "manual") => {
       const requestUserId = user?.id;
       if (
         (requestUserId && String(activeUserRef?.current) !== String(requestUserId)) ||
@@ -55,7 +57,8 @@ export function usePendingPayment({
       if (!stored || !stored.razorpay_order_id) {
         statusRequestSequenceRef.current += 1;
         statusRequestRef.current = null;
-        if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
+        stopPolling(pollTimerRef);
+        pollScheduleRef.current = null;
         setCheckingPendingStatus(false);
         setIsPersistentPending(false);
         setIsConfirmingOrder(false);
@@ -67,29 +70,50 @@ export function usePendingPayment({
       if (!isAuthenticated || !requestUserId) {
         statusRequestSequenceRef.current += 1;
         statusRequestRef.current = null;
-        if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
+        stopPolling(pollTimerRef);
         setCheckingPendingStatus(false);
         return;
       }
 
       const requestOrderId = stored.razorpay_order_id;
-      if (
-        statusRequestRef.current?.userId === String(requestUserId) &&
-        statusRequestRef.current?.orderId === requestOrderId
-      ) {
+      const identity = `${requestUserId}:${requestOrderId}`;
+      if (statusRequestRef.current === identity || cancelRequestRef.current ||
+          (trigger !== "manual" && !canPollPaymentStatus())) {
         return;
       }
 
-      const requestSequence = ++statusRequestSequenceRef.current;
-      statusRequestRef.current = {
-        userId: String(requestUserId),
-        orderId: requestOrderId,
-        sequence: requestSequence,
+      if (pollScheduleRef.current?.identity !== identity) {
+        pollScheduleRef.current = { identity, schedule: createPaymentStatusSchedule() };
+      }
+      const { schedule } = pollScheduleRef.current;
+      if (trigger !== "manual" && !schedule.canCheckAutomatically()) return;
+
+      const isSameCheckout = () =>
+        pollScheduleRef.current?.schedule === schedule &&
+        String(activeUserRef?.current) === String(requestUserId) &&
+        getPendingPayment(requestUserId)?.razorpay_order_id === requestOrderId;
+
+      const scheduleCheck = (kind, delay) => {
+        stopPolling(pollTimerRef);
+        pollTimerRef.current = setTimeout(() => {
+          pollTimerRef.current = null;
+          if (isSameCheckout() && canPollPaymentStatus()) void verifyPendingOrder(kind);
+        }, delay);
       };
+
+      const resumeDelay = trigger === "resume" ? schedule.resumeDelay() : 0;
+      if (resumeDelay > 0) {
+        scheduleCheck("resume", resumeDelay);
+        return;
+      }
+      stopPolling(pollTimerRef);
+      schedule.recordCheck();
+      const requestSequence = ++statusRequestSequenceRef.current;
+      statusRequestRef.current = identity;
       if (activeOrderRef) activeOrderRef.current = requestOrderId;
       const isCurrentAttempt = () =>
         requestSequence === statusRequestSequenceRef.current &&
-        String(activeUserRef?.current) === String(requestUserId) &&
+        isSameCheckout() &&
         activeOrderRef?.current === requestOrderId;
 
       // Query payment finalization state by Razorpay order ID FIRST
@@ -99,18 +123,17 @@ export function usePendingPayment({
         setCheckingPendingStatus(true);
         const res = await checkPaymentStatus(requestOrderId);
         if (!isCurrentAttempt()) return;
+        setSessionExpiredPending(false);
         const outcome = describePaymentStatus(res);
         if (outcome.state === "unpaid" && res.can_cancel === true) {
           setCancelPermission({ userId: String(requestUserId), orderId: requestOrderId });
         }
 
         if (outcome.state === "confirmed") {
-          if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
-          if (!isCurrentAttempt()) return;
           clearPendingPayment(requestUserId);
           clearCheckoutIdempotencyKey(requestUserId);
+          activeOrderRef.current = null;
           refreshCart().catch(() => {});
-          if (!isCurrentAttempt()) return;
           navigate(`/order-success/${res.order_id}`, {
             state: buildOrderSuccessNavigationState({
               userId: requestUserId,
@@ -123,7 +146,6 @@ export function usePendingPayment({
         }
 
         if (outcome.state === "review") {
-          if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
           setIsConfirmingOrder(false);
           setIsRefundPending(false);
           const pending = getPendingPayment(requestUserId);
@@ -149,12 +171,12 @@ export function usePendingPayment({
           setPendingStatusFeedback(outcome.message);
           setError("");
         } else if (outcome.state === "refunded" || outcome.state === "ended") {
-          if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
           await refreshCart().catch(() => {});
-          clearPendingPayment(requestUserId);
-          retireCheckoutIdempotencyKey(requestUserId);
           if (!isCurrentAttempt()) return;
-          if (idempotencyKeyRef) idempotencyKeyRef.current = generateUUID();
+          clearPendingPayment(requestUserId);
+          const nextKey = retireCheckoutIdempotencyKey(requestUserId);
+          if (idempotencyKeyRef) idempotencyKeyRef.current = nextKey;
+          activeOrderRef.current = null;
           const finalMsg = outcome.message;
           setIsRefundPending(false);
           setIsConfirmingOrder(false);
@@ -168,7 +190,6 @@ export function usePendingPayment({
           setIsConfirmingOrder(outcome.state === "confirming");
           setPendingStatusFeedback(outcome.message);
           if (outcome.state === "unpaid") {
-            clearTimeout(pollTimerRef.current);
             return;
           }
         }
@@ -176,7 +197,6 @@ export function usePendingPayment({
         if (!isCurrentAttempt()) return;
         setIsPaymentUnpaid(false);
         if (err?.response?.status === 401) {
-          if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
           setSessionExpiredPending(true);
           setError("");
           handleSessionExpired?.({ checkout: true });
@@ -196,164 +216,107 @@ export function usePendingPayment({
 
       if (!isCurrentAttempt() || !canPollPaymentStatus()) return;
 
-      // Schedule next backoff attempt: 2s, 4s, 8s, 15s, then every 30s (~3 min)
-      setPollAttempt((prev) => {
-        if (!isCurrentAttempt()) return prev;
-        const nextAttempt = isManualOrTrigger ? 0 : prev + 1;
-        if (nextAttempt < BACKOFF_SCHEDULE.length) {
-          const delay = BACKOFF_SCHEDULE[nextAttempt];
-          if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
-          pollTimerRef.current = setTimeout(() => {
-            if (isCurrentAttempt() && canPollPaymentStatus()) verifyPendingOrder(false);
-          }, delay);
-          setIsPersistentPending(false);
-        } else {
-          setIsPersistentPending(true);
-        }
-        return nextAttempt;
-      });
+      const delay = schedule.retryDelay();
+      setIsPersistentPending(delay === undefined);
+      if (delay !== undefined) scheduleCheck("scheduled", delay);
     },
     [navigate, refreshCart, user?.id, isAuthenticated, checkoutExpiredUserId, handleSessionExpired, activeOrderRef, activeUserRef, idempotencyKeyRef, setError]
   );
 
-  const handleCancelUnpaidCheckout = async () => {
-    const requestUserId = user?.id || checkoutExpiredUserId;
-    if (!requestUserId || String(activeUserRef?.current) !== String(requestUserId)) return;
-    const stored = getPendingPayment(requestUserId);
-    if (!stored?.razorpay_order_id || cancellingPending || checkingPendingStatus || cancelPermission?.userId !== String(requestUserId) || cancelPermission?.orderId !== stored.razorpay_order_id) return;
-    const requestOrderId = stored.razorpay_order_id;
-    if (activeOrderRef?.current && activeOrderRef.current !== requestOrderId) return;
-    if (activeOrderRef) activeOrderRef.current = requestOrderId;
-    const requestSequence = ++cancelRequestSequenceRef.current;
-    const isCurrentAttempt = () =>
-      requestSequence === cancelRequestSequenceRef.current &&
-      String(activeUserRef?.current) === String(requestUserId) &&
-      activeOrderRef?.current === requestOrderId;
+  const cancelPendingCheckout = async (onRetryReady) => {
+    const requestUserId = user?.id;
+    if (!isAuthenticated || !requestUserId || String(activeUserRef.current) !== String(requestUserId)) return;
+    const requestOrderId = getPendingPayment(requestUserId)?.razorpay_order_id;
+    if (!requestOrderId || cancelRequestRef.current || statusRequestRef.current ||
+        cancelPermission?.userId !== String(requestUserId) || cancelPermission?.orderId !== requestOrderId ||
+        (activeOrderRef.current && activeOrderRef.current !== requestOrderId)) return;
 
+    const request = Symbol();
+    cancelRequestRef.current = request;
+    activeOrderRef.current = requestOrderId;
+    const isCurrentAttempt = () =>
+      cancelRequestRef.current === request &&
+      String(activeUserRef.current) === String(requestUserId) &&
+      activeOrderRef.current === requestOrderId &&
+      getPendingPayment(requestUserId)?.razorpay_order_id === requestOrderId;
+
+    let confirmedCancellation = false;
     try {
+      stopPolling(pollTimerRef);
       setCancelPermission(null);
+      setIsPaymentUnpaid(false);
       setCancellingPending(true);
       setError("");
-      const res = await cancelPaymentOrder(requestOrderId);
+      const result = await cancelPaymentOrder(requestOrderId);
       if (!isCurrentAttempt()) return;
 
-      if (res?.support_required) {
-        if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
-        const pending = getPendingPayment(requestUserId);
-        if (pending) {
-          setPendingPayment(
-            {
-              ...pending,
-              support_required: true,
-              message: res.message || "This payment requires staff review. Please do not pay again.",
-            },
-            requestUserId
-          );
-        }
-        setIsPersistentPending(true);
-        setError(
-          res.message ||
-            "This payment requires staff review. Please do not pay again; contact support with your checkout reference."
-        );
+      if (result?.status === 401) {
+        setSessionExpiredPending(true);
+        handleSessionExpired?.({ checkout: true });
         return;
       }
 
-      if (res?.cancelled || res?.terminal) {
-        if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
-        await refreshCart().catch(() => {});
-        clearPendingPayment(requestUserId);
-        retireCheckoutIdempotencyKey(requestUserId);
-        if (!isCurrentAttempt()) return;
-        if (idempotencyKeyRef) idempotencyKeyRef.current = generateUUID();
-        setIsPersistentPending(false);
-        setPendingStatusFeedback("");
-        if (setUnconfirmedQuote) setUnconfirmedQuote(null);
-        setError(res?.message || "Checkout attempt ended and reserved items released.");
-      } else if (
-        res?.status === 409 ||
-        res?.code === "PAYMENT_ALREADY_CAPTURED" ||
-        res?.code === "PAYMENT_PROCESSING"
-      ) {
-        const busyMsg = getFriendlyErrorMessage(res, "A payment is processing. Please check status before paying again.");
-        setError(busyMsg);
-        setPendingStatusFeedback(busyMsg);
+      if (!isCheckoutCancellationConfirmed(result)) {
+        const message = getFriendlyErrorMessage(result, "Could not confirm cancellation. Check payment status before trying again.");
+        if (result?.support_required) {
+          const pending = getPendingPayment(requestUserId);
+          setPendingPayment({ ...pending, support_required: true, message }, requestUserId);
+        }
         setIsPersistentPending(true);
-      } else {
-        const failMsg = getFriendlyErrorMessage(res, "Could not confirm cancellation. Check payment status before trying again.");
-        setError(failMsg);
-        setPendingStatusFeedback(failMsg);
+        setPendingStatusFeedback(message);
+        setError(message);
+        return;
       }
-    } catch (err) {
-      if (!isCurrentAttempt()) return;
-      const errMsg = getFriendlyErrorMessage(err, "Could not confirm cancellation. Check payment status before trying again.");
-      setError(errMsg);
-      setPendingStatusFeedback(errMsg);
-    } finally {
-      if (requestSequence === cancelRequestSequenceRef.current) {
-        setCancellingPending(false);
-      }
-    }
-  };
 
-  const handleRetryPayment = async (onRetryReady) => {
-    const requestUserId = user?.id || checkoutExpiredUserId;
-    if (!requestUserId || String(activeUserRef?.current) !== String(requestUserId)) return;
-    const stored = getPendingPayment(requestUserId);
-    if (!stored?.razorpay_order_id || cancellingPending || checkingPendingStatus) return;
-    const requestOrderId = stored.razorpay_order_id;
-    if (activeOrderRef?.current && activeOrderRef.current !== requestOrderId) return;
-    if (activeOrderRef) activeOrderRef.current = requestOrderId;
-    const requestSequence = ++cancelRequestSequenceRef.current;
-    const isCurrentAttempt = () =>
-      requestSequence === cancelRequestSequenceRef.current &&
-      String(activeUserRef?.current) === String(requestUserId) &&
-      activeOrderRef?.current === requestOrderId;
-
-    try {
-      setCancelPermission(null);
-      setCancellingPending(true);
-      setError("");
-      if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
-      try {
-        await cancelPaymentOrder(requestOrderId);
-      } catch (_) {
-        // Safe to proceed if cancel timed out or was already expired
-      }
+      if (!onRetryReady) await refreshCart().catch(() => {});
       if (!isCurrentAttempt()) return;
+
       clearPendingPayment(requestUserId);
-      clearCheckoutIdempotencyKey(requestUserId);
-      if (idempotencyKeyRef) idempotencyKeyRef.current = generateUUID();
+      const nextKey = retireCheckoutIdempotencyKey(requestUserId);
+      if (idempotencyKeyRef) idempotencyKeyRef.current = nextKey;
+      activeOrderRef.current = null;
+      pollScheduleRef.current = null;
       setIsPersistentPending(false);
-      setIsPaymentUnpaid(false);
       setIsConfirmingOrder(false);
       setIsRefundPending(false);
       setPendingStatusFeedback("");
-      if (activeOrderRef) activeOrderRef.current = null;
-      if (typeof onRetryReady === "function") {
-        onRetryReady();
-      }
-    } catch (_) {
-      setError("Unable to restart checkout right now. Please tap to retry.");
+      setUnconfirmedQuote?.(null);
+      if (!onRetryReady) setError(result.message || "Checkout attempt ended.");
+      confirmedCancellation = true;
+    } catch (error) {
+      if (!isCurrentAttempt()) return;
+      const message = getFriendlyErrorMessage(error, "Could not confirm cancellation. Check payment status before trying again.");
+      setIsPersistentPending(true);
+      setPendingStatusFeedback(message);
+      setError(message);
     } finally {
-      if (isCurrentAttempt()) {
+      if (cancelRequestRef.current === request) {
+        cancelRequestRef.current = null;
         setCancellingPending(false);
       }
     }
+    if (confirmedCancellation) onRetryReady?.();
   };
 
-  // Check pending order status on mount, when tab becomes visible, and on network reconnect
+  const handleCancelUnpaidCheckout = () => cancelPendingCheckout();
+  const handleRetryPayment = (onRetryReady) => cancelPendingCheckout(onRetryReady);
+  const verifyOnLifecycle = useEffectEvent((trigger) => verifyPendingOrder(trigger));
+
   useEffect(() => {
     setCancelPermission(null);
     setCancellingPending(false);
+    setCheckingPendingStatus(false);
     setIsPaymentUnpaid(false);
     setIsConfirmingOrder(false);
     setIsRefundPending(false);
+    if (isAuthenticated) setSessionExpiredPending(false);
+
     const resumeOrPause = () => {
-      if (canPollPaymentStatus()) verifyPendingOrder(true);
-      else clearTimeout(pollTimerRef.current);
+      if (canPollPaymentStatus()) void verifyOnLifecycle("resume");
+      else stopPolling(pollTimerRef);
     };
 
-    resumeOrPause();
+    if (canPollPaymentStatus()) void verifyOnLifecycle("mount");
     document.addEventListener("visibilitychange", resumeOrPause);
     window.addEventListener("online", resumeOrPause);
     window.addEventListener("offline", resumeOrPause);
@@ -361,13 +324,13 @@ export function usePendingPayment({
     return () => {
       statusRequestSequenceRef.current += 1;
       statusRequestRef.current = null;
-      cancelRequestSequenceRef.current += 1;
-      if (pollTimerRef.current) clearTimeout(pollTimerRef.current);
+      cancelRequestRef.current = null;
+      stopPolling(pollTimerRef);
       document.removeEventListener("visibilitychange", resumeOrPause);
       window.removeEventListener("online", resumeOrPause);
       window.removeEventListener("offline", resumeOrPause);
     };
-  }, [verifyPendingOrder]);
+  }, [user?.id, isAuthenticated]);
 
   return {
     isPersistentPending,
