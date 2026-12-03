@@ -152,7 +152,7 @@ function Login() {
       {/* Login Form Container */}
       <div className="auth-form-card mx-auto flex w-full max-w-md flex-col rounded-2xl border border-[#E2E8F0]/80 bg-[#FFFFFF] px-5 py-6 shadow-lg sm:p-8 md:max-w-[460px] md:rounded-[24px] md:px-8 md:py-8 md:shadow-2xl">
         <div className="w-full">
-          <div className="mb-3"><AuthBackButton to="/">Back to Home</AuthBackButton></div>
+          <div className="mb-3"><AuthBackButton to="/" compact>Back to Home</AuthBackButton></div>
           {/* Header */}
           <div className="mb-6 md:mb-5">
             <h1 className="text-[28px] font-extrabold tracking-tight text-[#1E293B] md:text-[30px]">
