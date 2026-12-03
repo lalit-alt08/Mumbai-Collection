@@ -1,4 +1,4 @@
-import { User, Mail, ArrowLeft, ArrowRight } from "lucide-react";
+import { User, Mail, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import GoogleAuthButton from "./GoogleAuthButton.jsx";
 import { ACCOUNT_TERMS_VERSION } from "../../config/accountTerms.js";
@@ -29,9 +29,6 @@ export function RegisterDetailsStep({
 }) {
   return (
     <>
-      <Link to="/" className="mb-3 inline-flex items-center gap-1.5 text-sm font-semibold text-[#22499F] hover:underline">
-        <ArrowLeft size={16} aria-hidden="true" /> Back to Home
-      </Link>
       {/* Heading */}
       <div className="mb-3 sm:mb-4">
         <h1 className="text-[22px] font-extrabold tracking-tight text-[#1E293B] sm:text-[28px] md:text-[32px]">
@@ -185,8 +182,8 @@ export function RegisterDetailsStep({
               I agree to the Terms &amp; Conditions.
             </label>
             <div id="signup-policy-links" className="flex flex-wrap gap-x-3 text-sm">
-              <Link to="/terms" target="_blank" rel="noopener" className="text-[#22499F] underline">Read the Terms</Link>
-              <Link to="/privacy-policy" target="_blank" rel="noopener" className="text-[#22499F] underline">Privacy Policy</Link>
+              <Link to="/terms" target="_blank" rel="noopener" className="font-medium text-[#22499F] no-underline">Read the Terms</Link>
+              <Link to="/privacy-policy" target="_blank" rel="noopener" className="font-medium text-[#22499F] no-underline">Privacy Policy</Link>
             </div>
           </div>
         </div>

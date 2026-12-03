@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Lock, Eye, EyeOff, Check, ArrowRight } from "lucide-react";
 import { getPasswordRuleChecks } from "../../utils/passwordValidator.js";
+import { AuthBackButton } from "./AuthBackButton.jsx";
 
 export function RegisterPasswordStep({
   email,
@@ -19,6 +20,7 @@ export function RegisterPasswordStep({
 
   return (
     <form onSubmit={handleVerifyAndRegister} className="flex flex-col gap-4">
+      <AuthBackButton onClick={onResetToDetails} disabled={loading}>Back to Signup</AuthBackButton>
       <div>
         <h1 className="text-[24px] sm:text-[28px] font-extrabold tracking-tight text-[#1E293B]">
           Create Your Password
@@ -135,14 +137,6 @@ export function RegisterPasswordStep({
         {!loading && <ArrowRight size={18} />}
       </button>
 
-      <button
-        type="button"
-        disabled={loading}
-        onClick={onResetToDetails}
-        className="text-center text-[13.5px] font-semibold text-[#22499F] hover:underline cursor-pointer"
-      >
-        Change email or request a new code
-      </button>
     </form>
   );
 }

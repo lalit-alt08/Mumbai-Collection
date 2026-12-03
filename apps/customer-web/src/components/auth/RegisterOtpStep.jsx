@@ -1,4 +1,5 @@
-import { ArrowLeft, ShieldCheck, RefreshCw, ArrowRight } from "lucide-react";
+import { ShieldCheck, RefreshCw, ArrowRight } from "lucide-react";
+import { AuthBackButton } from "./AuthBackButton.jsx";
 
 export function RegisterOtpStep({
   email,
@@ -21,13 +22,9 @@ export function RegisterOtpStep({
     <>
       {/* Step 2: OTP Verification */}
       <div className="mb-4 sm:mb-5">
-        <button
-          type="button"
-          onClick={onBackToDetails}
-          className="mb-3 inline-flex items-center gap-1.5 text-xs font-bold text-[#64748B] transition hover:text-[#22499F] cursor-pointer"
-        >
-          <ArrowLeft size={14} /> Back to details
-        </button>
+        <div className="mb-3">
+          <AuthBackButton onClick={onBackToDetails} disabled={loading}>Back to Signup</AuthBackButton>
+        </div>
         <div className="flex items-center gap-2.5">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#22499F]/10 text-[#22499F] border border-[#22499F]/30">
             <ShieldCheck size={20} />
