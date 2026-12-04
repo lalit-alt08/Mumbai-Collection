@@ -101,7 +101,7 @@ test("Google Auth Controller Tests", async (t) => {
     assert.strictEqual(response.data.message, "Invalid Google token payload");
   });
 
-  await t.test("new Google accounts receive a Terms prompt before a session is issued", async () => {
+  await t.test("Terms errors from an older WordPress plugin are forwarded safely", async () => {
     OAuth2Client.prototype.verifyIdToken = async () => ({
       getPayload: () => ({ sub: "new-customer", email: "new@example.com", name: "New Customer", email_verified: true }),
     });
@@ -125,6 +125,21 @@ test("Google Auth Controller Tests", async (t) => {
     assert.equal(accepted.status, 200);
     assert.equal(accepted.data.is_new_user, true);
     assert.ok(accepted.cookies.mumbai_customer_auth);
+  });
+
+  await t.test("new Google sign-in can create a browsing session without accepting terms yet", async () => {
+    OAuth2Client.prototype.verifyIdToken = async () => ({
+      getPayload: () => ({ sub: "new-google-user", email: "new-google@example.com", name: "New Customer", email_verified: true }),
+    });
+    axios.post = async (_url, data) => {
+      assert.equal(data.terms_version, undefined);
+      return { data: { success: true, is_new_user: true, session: "new-session", cookie_name: "logged_in",
+        user: { id: 55, email: "new-google@example.com", roles: ["customer"] } } };
+    };
+    const result = await simulateRequest({ credential: "valid-token" });
+    assert.equal(result.status, 200);
+    assert.equal(result.data.is_new_user, true);
+    assert.ok(result.cookies.mumbai_customer_auth);
   });
 
   await t.test("Exchanges an authorization code server-side and verifies its ID token", async () => {

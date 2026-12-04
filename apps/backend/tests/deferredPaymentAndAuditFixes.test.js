@@ -43,7 +43,7 @@ test("Deferred Razorpay/WooCommerce Order Creation & Forensic Audit Fixes", asyn
     storeHoursService.getStoreStatus = async () => ({ is_open: true });
     wp.get = async (url) => {
       if (String(url).includes("/internal/customer-suspension/")) {
-        return { data: { is_suspended: false } };
+        return { data: { is_suspended: false, terms_required: false } };
       }
       return { data: {} };
     };

@@ -1,5 +1,5 @@
-import { useEffect, useState, useRef } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useState, useRef } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
 import API_URL from "../config/api.js";
 import {
@@ -21,12 +21,16 @@ import { validatePassword, getPasswordRuleChecks } from "../utils/passwordValida
 import { useAuth } from "../context/AuthContext";
 import { trackSavedAddressWrite } from "../services/savedAddresses.js";
 import { getSafeInternalPath } from "../utils/navigation.js";
+import { ACCOUNT_TERMS_VERSION } from "../config/accountTerms.js";
 
 function ProfileSetup() {
   const navigate = useNavigate();
   const location = useLocation();
   const submittingRef = useRef(false);
   const { user, refreshUser, handleSessionExpired } = useAuth();
+  const activeUserIdRef = useRef(user?.id);
+  activeUserIdRef.current = user?.id;
+  const termsRequestRef = useRef(0);
   const needsPassword = user?.is_google_user !== true && user?.has_usable_password === false;
 
   const passedFirst = location.state?.first_name || "";
@@ -176,6 +180,27 @@ function ProfileSetup() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState({ type: "", text: "" });
   const [errors, setErrors] = useState({});
+  const [termsStatus, setTermsStatus] = useState("loading");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+
+  const loadTermsStatus = useCallback(async () => {
+    const userId = user?.id;
+    const requestId = ++termsRequestRef.current;
+    if (!userId) return;
+    setTermsStatus("loading");
+    try {
+      const response = await axios.get(`${API_URL}/profile/complete`, {
+        withCredentials: true,
+        headers: { "X-Mumbai-Panel": "customer" },
+        timeout: 8000,
+      });
+      if (requestId !== termsRequestRef.current || String(activeUserIdRef.current) !== String(userId)) return;
+      if (typeof response.data?.terms_required !== "boolean") throw new Error("Invalid terms status");
+      setTermsStatus(response.data.terms_required ? "required" : "accepted");
+    } catch {
+      if (requestId === termsRequestRef.current && String(activeUserIdRef.current) === String(userId)) setTermsStatus("error");
+    }
+  }, [user?.id]);
 
   // Load existing profile & addresses on mount concurrently
   useEffect(() => {
@@ -274,6 +299,12 @@ function ProfileSetup() {
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    setAcceptedTerms(false);
+    void loadTermsStatus();
+    return () => { termsRequestRef.current += 1; };
+  }, [loadTermsStatus]);
 
   const handleRetryAddresses = async () => {
     try {
@@ -432,6 +463,15 @@ function ProfileSetup() {
     }
     if (submittingRef.current || saving) return;
     setMessage({ type: "", text: "" });
+
+    if (termsStatus === "loading" || termsStatus === "error") {
+      setMessage({ type: "error", text: "Could not check account setup. Please try again." });
+      return;
+    }
+    if (termsStatus === "required" && !acceptedTerms) {
+      setMessage({ type: "error", text: "Please accept the terms to continue." });
+      return;
+    }
 
     const cleanFirst = normalizePersonName(form.first_name);
     const cleanLast = normalizePersonName(form.last_name);
@@ -628,6 +668,17 @@ function ProfileSetup() {
         }
       }
 
+      if (termsStatus === "required") {
+        if (String(activeUserIdRef.current) !== String(user?.id)) throw new Error("Account changed");
+        const termsResponse = await axios.post(`${API_URL}/profile/accept-terms`, {
+          accepted: true,
+          terms_version: ACCOUNT_TERMS_VERSION,
+          expected_user_id: Number(user.id),
+        }, { withCredentials: true, headers: { "X-Mumbai-Panel": "customer" }, timeout: 8000 });
+        if (termsResponse.data?.success !== true || termsResponse.data?.terms_required !== false) throw new Error("Acceptance not confirmed");
+        setTermsStatus("accepted");
+      }
+
       // 3. Authoritative Completion Check Before Success
       let completeRes;
       try {
@@ -663,6 +714,9 @@ function ProfileSetup() {
         }
         if (completeRes?.data?.address_complete === false) {
           missing.push("delivery address");
+        }
+        if (completeRes?.data?.terms_required === true) {
+          missing.push("terms acceptance");
         }
         const missingText = missing.length > 0 ? ` (${missing.join(" and ")})` : "";
         setMessage({
@@ -917,13 +971,35 @@ function ProfileSetup() {
             setEditingAddressId={setEditingAddressId}
           />
 
+          {termsStatus === "required" && (
+            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+              <div className="flex items-start gap-2.5">
+                <input id="checkout-terms" name="terms" type="checkbox" checked={acceptedTerms}
+                  onChange={(event) => setAcceptedTerms(event.target.checked)}
+                  className="mt-1 size-4 shrink-0 accent-[#22499F]" />
+                <div className="text-sm">
+                  <label htmlFor="checkout-terms" className="cursor-pointer font-semibold">I agree to the Terms &amp; Conditions.</label>
+                  <div className="flex flex-wrap gap-x-3">
+                    <Link to="/terms" target="_blank" rel="noopener" className="font-medium text-[#22499F] no-underline">Read the Terms</Link>
+                    <Link to="/privacy-policy" target="_blank" rel="noopener" className="font-medium text-[#22499F] no-underline">Privacy Policy</Link>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+          {termsStatus === "error" && (
+            <div role="alert" className="rounded-xl border border-[#E2E8F0] bg-white p-4 text-sm">
+              Could not check account setup. <button type="button" onClick={loadTermsStatus} className="font-bold text-[#22499F]">Try again</button>
+            </div>
+          )}
+
           {/* ──────────────────────────────────────────────────────── */}
           {/* PRIMARY SUBMIT CTA                                       */}
           {/* ──────────────────────────────────────────────────────── */}
           <div className="space-y-3 pt-2">
             <button
               type="submit"
-              disabled={saving || phoneChecking}
+              disabled={saving || phoneChecking || termsStatus === "loading" || termsStatus === "error"}
               className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#22499F] px-6 text-[15px] sm:text-[16px] font-black text-[#FFFFFF] shadow-lg transition-all hover:bg-[#1B3B82] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
             >
               {saving ? (

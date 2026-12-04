@@ -126,7 +126,7 @@ test("Pillar 3 & All-or-Nothing Payment Hardening Verification Suite", async (t)
 
   await t.test("1. createOrder rejects non-INR currency with 422 and reuse branch no longer throws ReferenceError", async () => {
     wp.get = async (url) => {
-      if (String(url).includes("/customer-suspension/")) return { data: { is_suspended: false } };
+      if (String(url).includes("/customer-suspension/")) return { data: { is_suspended: false, terms_required: false } };
       return { data: {} };
     };
     storeHoursService.getStoreStatus = async () => ({ is_open: true });

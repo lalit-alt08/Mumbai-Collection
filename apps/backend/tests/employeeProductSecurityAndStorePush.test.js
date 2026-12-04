@@ -95,6 +95,7 @@ test("Employee Business Permissions & Checkout/Finalizer Notification Suite", as
   const tempDir = await mkdtemp(join(tmpdir(), "mc-notif-ledger-"));
   const tempLedgerPath = join(tempDir, "order_created_notified.json");
   const originalWpPost = wp.post;
+  const originalWpGet = wp.get;
   const originalApiGet = api.get;
   const originalApiPost = api.post;
   const originalCheckStoreGuard = storeHoursService.checkCheckoutStoreGuard;
@@ -109,6 +110,7 @@ test("Employee Business Permissions & Checkout/Finalizer Notification Suite", as
 
   t.afterEach(() => {
     wp.post = originalWpPost;
+    wp.get = originalWpGet;
     api.get = originalApiGet;
     api.post = originalApiPost;
     storeHoursService.checkCheckoutStoreGuard = originalCheckStoreGuard;
@@ -177,6 +179,7 @@ test("Employee Business Permissions & Checkout/Finalizer Notification Suite", as
       });
 
       storeHoursService.checkCheckoutStoreGuard = async () => ({ allowed: true });
+      wp.get = async () => ({ data: { is_suspended: false, terms_required: false } });
 
       let nextUpstreamResponse = { status: 200, headers: {}, data: {} };
       const mockAxios = async () => nextUpstreamResponse;

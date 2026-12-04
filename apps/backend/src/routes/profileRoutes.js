@@ -4,6 +4,7 @@ import {
   getProfile,
   saveProfile,
   checkProfileComplete,
+  acceptCheckoutTerms,
   deleteAccount,
   checkPhoneAvailability,
 } from "../controllers/profileController.js";
@@ -34,6 +35,7 @@ router.get("/check-phone", phoneAvailabilityLimiter, optionalAuth, checkPhoneAva
 router.get("/", requireAuth("customer"), getProfile);
 router.put("/", validateRequest({ body: schemas.profile }), requireAuth("customer"), saveProfile);
 router.get("/complete", requireAuth("customer"), checkProfileComplete);
+router.post("/accept-terms", requireAuth("customer"), validateRequest({ body: schemas.acceptCheckoutTerms }), acceptCheckoutTerms);
 router.delete("/", requireAuth("customer"), requireAccountDeletionPassword, deleteAccount);
 
 export default router;

@@ -485,6 +485,11 @@ add_action('rest_api_init', function () {
             'permission_callback' => 'mumbai_internal_permission',
         ]
     );
+    register_rest_route('mumbai-auth/v1', '/profile/accept-terms', [
+        'methods'             => 'POST',
+        'callback'            => 'mumbai_accept_checkout_terms',
+        'permission_callback' => 'mumbai_internal_permission',
+    ]);
     register_rest_route('mumbai-auth/v1', '/profile', [
         'methods'             => 'GET',
         'callback'            => 'mumbai_get_profile',
@@ -798,7 +803,10 @@ add_action('rest_api_init', function () {
             $id = absint($request->get_param('id'));
             if (!$id || !get_userdata($id)) return new WP_Error('customer_not_found', 'Customer not found.', ['status' => 404]);
             clean_user_cache($id);
-            return rest_ensure_response(['is_suspended' => mumbai_is_customer_suspended($id)]);
+            return rest_ensure_response([
+                'is_suspended' => mumbai_is_customer_suspended($id),
+                'terms_required' => mumbai_checkout_terms_required($id),
+            ]);
         },
     ]);
     register_rest_route('mumbai-auth/v1', '/admin/customer-suspension/suspend', [
@@ -1233,6 +1241,35 @@ function mumbai_record_signup_terms($user_id) {
     return new WP_Error('terms_acceptance_unavailable', 'Could not save your Terms acceptance. Please try again.', ['status' => 503]);
 }
 
+// Only accounts created with deferred Google signup need the checkout prompt.
+// Existing accounts without a historical acceptance record remain unaffected.
+function mumbai_checkout_terms_required($user_id) {
+    if (get_user_meta($user_id, '_mumbai_checkout_terms_pending', true) !== '1') return false;
+    $acceptance = get_user_meta($user_id, '_mumbai_terms_acceptance', true);
+    return !is_array($acceptance) || empty($acceptance['version']) || empty($acceptance['accepted_at']);
+}
+
+function mumbai_accept_checkout_terms(WP_REST_Request $request) {
+    $user_id = absint($request->get_header('X-Mumbai-User-ID'));
+    if (!$user_id || !get_userdata($user_id)) {
+        return new WP_Error('missing_user_id', 'User not found.', ['status' => 401]);
+    }
+    if ($request->get_param('accepted') !== true || $request->get_param('terms_version') !== MUMBAI_SIGNUP_TERMS_VERSION) {
+        return new WP_Error('terms_acceptance_required', 'Please accept the current Terms & Conditions.', ['status' => 400]);
+    }
+    if (mumbai_checkout_terms_required($user_id)) {
+        add_user_meta($user_id, '_mumbai_terms_acceptance', [
+            'version' => MUMBAI_SIGNUP_TERMS_VERSION,
+            'accepted_at' => gmdate(DATE_ATOM),
+        ], true);
+        // A duplicate request is successful only if the first write actually persisted.
+        if (mumbai_checkout_terms_required($user_id)) {
+            return new WP_Error('terms_acceptance_unavailable', 'Could not save your acceptance. Please try again.', ['status' => 503]);
+        }
+    }
+    return ['success' => true, 'terms_required' => false];
+}
+
 function mumbai_sso(WP_REST_Request $request)
 {
     $email      = strtolower(sanitize_email($request->get_param('email')));
@@ -1347,8 +1384,12 @@ function mumbai_sso(WP_REST_Request $request)
 
         // 3. Create new user if no match found
         if (!$user) {
-            $terms = mumbai_require_signup_terms($request);
-            if (is_wp_error($terms)) return $terms;
+            $terms_version = $request->get_param('terms_version');
+            $defer_terms = $terms_version === null || $terms_version === '';
+            if (!$defer_terms) {
+                $terms = mumbai_require_signup_terms($request);
+                if (is_wp_error($terms)) return $terms;
+            }
             $is_new_user = true;
             $email_prefix = current(explode('@', $email));
             $username = sanitize_user($email_prefix, true);
@@ -1368,8 +1409,16 @@ function mumbai_sso(WP_REST_Request $request)
             if (is_wp_error($user_id)) {
                 return new WP_Error('registration_failed', $user_id->get_error_message(), ['status' => 500]);
             }
-            $terms = mumbai_record_signup_terms($user_id);
-            if (is_wp_error($terms)) return $terms;
+            if ($defer_terms) {
+                if (!add_user_meta($user_id, '_mumbai_checkout_terms_pending', '1', true)) {
+                    if (!function_exists('wp_delete_user')) require_once ABSPATH . 'wp-admin/includes/user.php';
+                    wp_delete_user($user_id);
+                    return new WP_Error('terms_acceptance_unavailable', 'Unable to create your account. Please try again.', ['status' => 503]);
+                }
+            } else {
+                $terms = mumbai_record_signup_terms($user_id);
+                if (is_wp_error($terms)) return $terms;
+            }
 
             $wp_user = new WP_User($user_id);
             $wp_user->set_role('customer');
@@ -3319,7 +3368,8 @@ function mumbai_check_profile_complete(WP_REST_Request $request)
             break;
         }
     }
-    $complete = $profile_complete && $has_address;
+    $terms_required = mumbai_checkout_terms_required($user_id);
+    $complete = $profile_complete && $has_address && !$terms_required;
 
     // Strip legacy fields from existing stored user profiles so they never leak in responses
     unset($profile['age'], $profile['secondary_phone']);
@@ -3329,6 +3379,7 @@ function mumbai_check_profile_complete(WP_REST_Request $request)
         'complete'          => $complete,
         'profile_complete'  => $profile_complete,
         'address_complete'  => $has_address,
+        'terms_required'    => $terms_required,
         'is_phone_verified' => $is_phone_verified,
         'verified_phone'    => $verified_phone,
         'profile'           => $profile,

@@ -34,7 +34,7 @@ test("Stage 1 — Backend Payment Foundation Test Suite", async (t) => {
     process.env.RAZORPAY_KEY_ID = "rzp_test_mock123";
     process.env.RAZORPAY_KEY_SECRET = "mock_secret_key_456";
     storeHoursService.getStoreStatus = async () => ({ is_open: true });
-    wp.get = async () => ({ data: { is_suspended: false } });
+    wp.get = async () => ({ data: { is_suspended: false, terms_required: false } });
   });
 
   t.afterEach(() => {
@@ -91,7 +91,7 @@ test("Stage 1 — Backend Payment Foundation Test Suite", async (t) => {
   // ───────────────────────────────────────────────────────────────────────────
 
   await t.test("2.1. createOrder blocks suspended customer", async () => {
-    wp.get = async () => ({ data: { is_suspended: true } });
+    wp.get = async () => ({ data: { is_suspended: true, terms_required: false } });
     const req = {
       wpUserId: 10,
       isSuspended: true,

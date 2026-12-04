@@ -13,6 +13,7 @@ import { invalidateProductStock } from "../services/stockReadCache.js";
 import { validateDeliveryAddress } from "../controllers/addressController.js";
 import { MIN_ORDER_VALUE_INR, sendCartTokenMismatch } from "../utils/paymentCheckoutUtils.js";
 import api from "../config/woocommerce.js";
+import wp from "../services/wordpress.js";
 
 const router = express.Router();
 
@@ -157,6 +158,25 @@ export async function proxyStoreApi(req, res) {
 
   // Server-side enforcement for checkout order creation
   let checkoutCartItems = [];
+
+  // /checkout/{id} can also process payment for an existing WooCommerce order.
+  if (isCheckoutPath && !isReadRequest) {
+    try {
+      const eligibility = await wp.get(`/wp-json/mumbai-auth/v1/internal/customer-suspension/${sessionData.userId}`, { timeout: 8000 });
+      if (typeof eligibility.data?.terms_required !== "boolean" || typeof eligibility.data?.is_suspended !== "boolean") {
+        throw new Error("Checkout eligibility unavailable");
+      }
+      if (eligibility.data.is_suspended) {
+        return res.status(403).json({ success: false, code: "CUSTOMER_SUSPENDED", message: "Your account is currently suspended and you cannot place new orders." });
+      }
+      if (eligibility.data.terms_required) {
+        return res.status(403).json({ success: false, code: "TERMS_ACCEPTANCE_REQUIRED", message: "Please accept the terms to continue checkout." });
+      }
+    } catch (error) {
+      logError(req, error, "Unable to verify checkout eligibility");
+      return res.status(503).json({ success: false, code: "CHECKOUT_ELIGIBILITY_UNAVAILABLE", message: "Unable to verify checkout eligibility. Please try again." });
+    }
+  }
 
   if (isCheckoutRequest) {
     if (!req.body?.payment_method || String(req.body.payment_method).toLowerCase() === "cod") {

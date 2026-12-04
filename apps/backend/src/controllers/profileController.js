@@ -324,6 +324,33 @@ export const checkProfileComplete = async (req, res) => {
   }
 };
 
+export const acceptCheckoutTerms = async (req, res) => {
+  if (String(req.body.expected_user_id) !== String(req.wpUserId)) {
+    return res.status(409).json({ success: false, message: "Your account changed. Please review the terms again." });
+  }
+  try {
+    const response = await axios.post(
+      `${process.env.WORDPRESS_URL}/wp-json/mumbai-auth/v1/profile/accept-terms`,
+      { accepted: req.body.accepted, terms_version: req.body.terms_version },
+      {
+        headers: {
+          "X-Mumbai-Internal-Key": process.env.MUMBAI_INTERNAL_API_KEY,
+          "X-Mumbai-User-ID": String(req.wpUserId),
+        },
+        httpAgent, httpsAgent, timeout: 8000,
+      },
+    );
+    res.set("Cache-Control", "private, no-store");
+    return res.json(response.data);
+  } catch (error) {
+    logError(req, error, "Save checkout terms acceptance error");
+    return res.status(error.response?.status || 503).json({
+      success: false,
+      message: error.response?.data?.message || "Could not save your acceptance. Please try again.",
+    });
+  }
+};
+
 /**
  * Permanently delete customer account from WooCommerce/WordPress
  */

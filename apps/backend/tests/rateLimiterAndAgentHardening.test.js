@@ -561,7 +561,7 @@ test("Rate limiter and HTTP agent hardening invariants", async (t) => {
     storeHoursService.checkCheckoutStoreGuard = async () => ({ allowed: true, status: "open" });
     wpClient.get = async (url) => {
       if (String(url).includes("/internal/customer-suspension/")) {
-        return { data: { is_suspended: false } };
+        return { data: { is_suspended: false, terms_required: false } };
       }
       throw new Error(`Unexpected wpClient.get: ${url}`);
     };

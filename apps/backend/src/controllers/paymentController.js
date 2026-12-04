@@ -90,10 +90,13 @@ export const createOrder = async (req, res) => {
 
     // ── 1. Verify customer is not suspended ────────────────────────────────
     let isSuspended;
+    let termsRequired;
     try {
       const result = await wp.get(`/wp-json/mumbai-auth/v1/internal/customer-suspension/${userId}`, { timeout: 8000 });
       if (typeof result.data?.is_suspended !== "boolean") throw new Error("Invalid suspension status");
+      if (typeof result.data?.terms_required !== "boolean") throw new Error("Invalid terms status");
       isSuspended = result.data.is_suspended;
+      termsRequired = result.data.terms_required;
     } catch (error) {
       logError(req, error, "Unable to verify checkout eligibility");
       return res.status(503).json({ success: false, code: "SUSPENSION_STATUS_UNAVAILABLE", message: "Unable to verify checkout eligibility. Please try again." });
@@ -104,6 +107,10 @@ export const createOrder = async (req, res) => {
         code: "CUSTOMER_SUSPENDED",
         message: "Your account is currently suspended and you cannot place new orders.",
       });
+    }
+
+    if (termsRequired) {
+      return res.status(403).json({ success: false, code: "TERMS_ACCEPTANCE_REQUIRED", message: "Please accept the terms to continue checkout." });
     }
 
     // ── 2. Store Hours Guard ───────────────────────────────────────────────

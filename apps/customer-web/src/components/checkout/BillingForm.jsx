@@ -16,6 +16,7 @@ import {
   syncCartAddressPricing,
 } from "../../utils/checkoutAddressPricing.js";
 import { updateCartCustomer } from "../../services/storeApi.js";
+import { fetchProfileCompletion } from "../../utils/postAuthRedirect.js";
 import { usePendingPayment } from "./usePendingPayment.js";
 import { createRazorpayHandler } from "./useRazorpayCheckout.js";
 import { useCheckoutAddresses } from "./useCheckoutAddresses.js";
@@ -296,6 +297,35 @@ function BillingForm({
       return;
     }
 
+    // Google customers who began browsing before accepting terms must reach
+    // setup before being asked to add an address or start payment.
+    if (user?.is_google_user === true) {
+      const requestUserId = user.id;
+      isSubmittingRef.current = true;
+      setLoading(true);
+      try {
+        const profile = await fetchProfileCompletion();
+        if (String(activeUserRef.current) !== String(requestUserId)) return;
+        if (typeof profile?.terms_required !== "boolean") throw new Error("Terms status unavailable");
+        if (profile.terms_required) {
+          navigate("/profile-setup", { state: { from: "/cart" } });
+          return;
+        }
+      } catch (error) {
+        if (String(activeUserRef.current) !== String(requestUserId)) return;
+        if (error?.response?.status === 401) {
+          handleSessionExpired({ checkout: true });
+          setAddressSignInRequired(true);
+        } else {
+          setError("Could not check account setup. Please try again.");
+        }
+        return;
+      } finally {
+        isSubmittingRef.current = false;
+        setLoading(false);
+      }
+    }
+
     if (addresses.length === 0) {
       navigate("/account/addresses", { state: { from: "/cart", selectNew: true } });
       return;
@@ -443,6 +473,8 @@ function BillingForm({
         handleSessionExpired({ checkout: true });
         setAddressSignInRequired(true);
         setError("");
+      } else if (errData?.code === "TERMS_ACCEPTANCE_REQUIRED") {
+        navigate("/profile-setup", { state: { from: "/cart" } });
       } else if (errData?.code === "CUSTOMER_SUSPENDED") {
         setError(
           errMessage ||

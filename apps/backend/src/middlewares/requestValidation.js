@@ -79,6 +79,7 @@ const addressFields = {
 };
 
 export const schemas = {
+  acceptCheckoutTerms: z.object({ accepted: z.literal(true), terms_version: z.string().min(1).max(32), expected_user_id: z.number().int().positive() }),
   login: z.object({ email, password: loginPassword, context }),
   register: z
     .object({
