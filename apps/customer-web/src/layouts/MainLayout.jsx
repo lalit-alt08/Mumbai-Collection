@@ -94,7 +94,7 @@ function MainLayout() {
     <div
       className={`min-h-screen flex flex-col text-[#1E293B] transition-colors duration-200 ${
         isHomePage
-          ? "bg-[#F0F8E8] "
+          ? "bg-[#F0F8E8] home-page-background "
           : "bg-[#F0F8E8]"
       }`}
     >
