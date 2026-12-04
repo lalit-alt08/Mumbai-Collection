@@ -48,10 +48,11 @@ function HeroBanner({ data }) {
       <Swiper
         modules={isMultiSlide ? [Autoplay, Pagination] : []}
         autoplay={
-          isMultiSlide && !reduceMotion
+          isMultiSlide
             ? {
                 delay: 5000,
                 disableOnInteraction: false,
+                waitForTransition: !reduceMotion,
               }
             : false
         }
@@ -62,11 +63,11 @@ function HeroBanner({ data }) {
               }
             : false
         }
-        speed={700}
+        speed={reduceMotion ? 0 : 700}
         loop={isMultiSlide}
         onSwiper={(swiper) => setActiveSlideIndex(swiper.realIndex ?? swiper.activeIndex ?? 0)}
         onSlideChange={(swiper) => setActiveSlideIndex(swiper.realIndex ?? swiper.activeIndex ?? 0)}
-        className="overflow-hidden rounded-[18px] sm:rounded-[22px] shadow-xs md:shadow-sm"
+        className="home-hero-carousel overflow-hidden rounded-[18px] sm:rounded-[22px]"
       >
         {banners.map((item, index) => {
           const rawDesktop = item.desktop_image || item.mobile_image;
@@ -121,7 +122,7 @@ function HeroBanner({ data }) {
           return (
             <SwiperSlide
               key={item.id || index}
-              data-swiper-autoplay={videoSrc ? 12000 : undefined}
+              data-swiper-autoplay={videoSrc && !reduceMotion ? 12000 : undefined}
             >
               {item.link ? (
                 <Link to={item.link} aria-label={title} className="block w-full cursor-pointer focus:outline-none">

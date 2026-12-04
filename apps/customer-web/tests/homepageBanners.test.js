@@ -30,7 +30,7 @@ test("Homepage banner loading", async (t) => {
 
   });
 
-  await t.test("Preloads only the primary image when video playback is skipped", async () => {
+  await t.test("Preloads the primary image while a banner video starts", async () => {
     const indexHtmlSrc = readFileSync(new URL("../index.html", import.meta.url), "utf8");
     const script = Array.from(indexHtmlSrc.matchAll(/<script>([\s\S]*?)<\/script>/g), ([, body]) => body)
       .find((body) => body.includes("__MUMBAI_EARLY_BANNERS__"));
@@ -69,15 +69,15 @@ test("Homepage banner loading", async (t) => {
       return links;
     };
 
-    assert.deepEqual(await preloads({ width: 390 }), []);
-    assert.deepEqual(await preloads({ width: 390, connection: { effectiveType: "4g" } }), []);
+    assert.deepEqual(await preloads({ width: 390 }), [thin.image]);
+    assert.deepEqual(await preloads({ width: 390, connection: { effectiveType: "4g" } }), [thin.image]);
     assert.deepEqual(await preloads({ width: 390, connection: { effectiveType: "4g", saveData: true } }), [thin.image]);
     for (const effectiveType of ["slow-2g", "2g", "3g"]) {
       assert.deepEqual(await preloads({ width: 390, connection: { effectiveType } }), [thin.image]);
     }
     assert.deepEqual(await preloads({ width: 390, thinBanner: { ...thin, is_active: false } }), [hero.mobile_image]);
     assert.deepEqual(await preloads({ width: 1280 }), [hero.desktop_image]);
-    assert.deepEqual(await preloads({ width: 1280, primaryHero: videoHero }), []);
+    assert.deepEqual(await preloads({ width: 1280, primaryHero: videoHero }), [hero.desktop_image]);
     assert.deepEqual(await preloads({ width: 1280, primaryHero: videoHero, reducedMotion: true }), [hero.desktop_image]);
   });
 

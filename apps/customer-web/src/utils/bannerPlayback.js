@@ -1,4 +1,4 @@
-const STARTUP_TIMEOUT_MS = 2500;
+const STARTUP_TIMEOUT_MS = 6000;
 
 export function watchBannerPlayback(video, { isInView, hasPlayed, onPlaying, onFallback }, page = document, browser = window) {
   let deadline;

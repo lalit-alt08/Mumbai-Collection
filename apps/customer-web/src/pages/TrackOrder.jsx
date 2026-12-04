@@ -265,14 +265,6 @@ function TrackOrder() {
     setActiveOrderId(cleanId);
   };
 
-  const handleBack = () => {
-    if (window.history.state && window.history.state.idx > 0) {
-      navigate(-1);
-    } else {
-      navigate("/account/orders", { replace: true });
-    }
-  };
-
   const formatDateTime = (dateString) => {
     if (!dateString) return "";
     try {
@@ -374,7 +366,7 @@ function TrackOrder() {
           {/* Back Action */}
           <div className="flex items-center gap-3">
             <button
-              onClick={handleBack}
+              onClick={() => navigate("/account/orders")}
               aria-label="Back to My Orders"
               className="track-order-back flex items-center gap-2 rounded-full bg-[#FFFFFF] px-3.5 py-2 text-xs font-bold text-[#1E293B] shadow-xs border border-[#E2E8F0] transition-all hover:border-[#22499F]/50 hover:bg-[#FFFFFF] hover:text-[#22499F] active:scale-95 cursor-pointer"
             >

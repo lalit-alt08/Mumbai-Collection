@@ -30,7 +30,7 @@ test("a video that starts after the old cutoff keeps playing", (t) => {
   const { video, onPlaying, onFallback, watch } = setup(t);
   watch();
 
-  t.mock.timers.tick(2100);
+  t.mock.timers.tick(5000);
   assert.equal(video.muted, true);
   assert.equal(onFallback.mock.callCount(), 0);
 
@@ -45,7 +45,9 @@ test("the startup budget stops a stalled request and switches to the image once"
   const { video, onFallback, watch } = setup(t);
   watch();
 
-  t.mock.timers.tick(2500);
+  t.mock.timers.tick(5999);
+  assert.equal(onFallback.mock.callCount(), 0);
+  t.mock.timers.tick(1);
   video.dispatchEvent(new Event("error"));
   assert.equal(video.paused, true);
   assert.equal(video.removeAttribute.mock.calls[0].arguments[0], "src");

@@ -126,9 +126,8 @@
               var thin = data.thin_banner;
               var useThinBanner = isMobile && thin && thin.is_active !== false && thin.image;
               var primary = useThinBanner ? thin : first;
-              var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-              // The video element makes the media request. Preload an image only when it will be displayed first.
-              if (primary && (primary.media_type !== "video" || !primary.video_url || reducedMotion || preferImage)) {
+              // The primary image is shown while a video starts and if playback is unavailable.
+              if (primary) {
                 var isSmall = window.matchMedia && window.matchMedia("(max-width: 639px)").matches;
                 var raw = useThinBanner ? thin.image : isSmall
                   ? (primary.mobile_image || primary.desktop_image)

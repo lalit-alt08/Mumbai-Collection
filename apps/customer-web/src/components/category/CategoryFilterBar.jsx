@@ -186,8 +186,8 @@ export default function CategoryFilterBar({
   return (
     <div className="relative shrink-0 z-30 bg-[#F0F8E8] px-3 sm:px-4 py-2 select-none">
       <div className="mx-auto max-w-7xl flex items-center justify-between gap-2.5">
-        {/* Horizontal scrollable pills row */}
-        <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] py-0.5">
+        {/* Wrap filters on narrow screens so every option remains visible. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-2.5 sm:overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] py-0.5">
           {/* 1. All Filters Pill (Stretched & Prominent) */}
           <div className="relative shrink-0">
             <button
@@ -363,7 +363,7 @@ export default function CategoryFilterBar({
             </div>
 
             {/* Scrollable Filter Body */}
-            <div ref={sheetScrollRef} className="flex-1 overflow-y-auto py-4 space-y-6 overscroll-contain">
+            <div ref={sheetScrollRef} className="min-h-0 flex-1 overflow-y-auto pt-4 pb-6 space-y-6 overscroll-contain scroll-pb-6">
               {/* SECTION: SORT BY */}
               <div ref={sortSectionRef} tabIndex={-1} className="outline-none">
                 <div className="flex items-center justify-between mb-3">

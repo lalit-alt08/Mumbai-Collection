@@ -66,7 +66,7 @@ export default function BannerVideo({ src, active = true, reduceMotion, label, c
 
   return (
     <div ref={containerRef} className={className}>
-      {!canPlay && fallback}
+      {fallback}
       {canPlay && started && (
         <video
           ref={videoRef}
@@ -77,7 +77,7 @@ export default function BannerVideo({ src, active = true, reduceMotion, label, c
           preload="auto"
           disablePictureInPicture
           aria-label={label}
-          className={`pointer-events-none absolute inset-0 h-full w-full object-cover ${ready ? "opacity-100" : "opacity-0"}`}
+          className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-opacity duration-300 motion-reduce:transition-none ${ready ? "opacity-100" : "opacity-0"}`}
         />
       )}
     </div>
