@@ -5,6 +5,7 @@ import {
   removeCartItem,
 } from "../../services/storeApi";
 import { useCart } from "../../context/CartContext";
+import { usePendingCartLock } from "../../hooks/usePendingCartLock";
 import { Star, Minus, Plus, Truck, PackageX, AlertTriangle, CheckCircle2, ShieldAlert, ShoppingCart } from "lucide-react";
 import { useEffect, useState } from "react";
 import ProductWhatsAppSupport from "./ProductWhatsAppSupport";
@@ -22,6 +23,7 @@ import { getLiveProductStockByIds } from "../../services/productService";
 function ProductInfo({ product }) {
   const navigate = useNavigate();
   const { cart, refreshCart, updateCart } = useCart();
+  const { isLocked } = usePendingCartLock();
   const [loading, setLoading] = useState(false);
   const [stockOverride, setStockOverride] = useState(null);
   const [cartError, setCartError] = useState("");
@@ -62,6 +64,7 @@ function ProductInfo({ product }) {
   };
 
   const handleAddToCart = async () => {
+    if (isLocked()) { navigate("/cart"); return; }
     if (isOutOfStock || isMaxReached) return;
     if (product?.type === "variable") {
       setCartError("This item has options that must be selected before adding to cart.");
@@ -105,6 +108,7 @@ function ProductInfo({ product }) {
   };
 
   const handleUpdateQuantity = async (newQuantity) => {
+    if (isLocked()) { navigate("/cart"); return; }
     if (loading) return;
     setCartError("");
 
@@ -259,7 +263,7 @@ function ProductInfo({ product }) {
                       type="button"
                       onClick={() => handleUpdateQuantity(0)}
                       disabled={loading}
-                      className="flex h-[40px] px-5 items-center justify-center rounded-xl border border-rose-800/50 bg-rose-950/40 text-[13px] font-bold text-rose-300 shadow-xs transition-all hover:bg-rose-900/50 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                      className="sold-out-remove flex h-[40px] px-5 items-center justify-center rounded-xl border text-[13px] font-bold shadow-xs transition-colors active:scale-[0.98] disabled:opacity-50 cursor-pointer"
                     >
                       Sold Out — Remove
                     </button>
@@ -440,7 +444,7 @@ function ProductInfo({ product }) {
                   type="button"
                   onClick={() => handleUpdateQuantity(0)}
                   disabled={loading}
-                  className="flex h-[46px] items-center justify-center rounded-full border border-rose-300 bg-rose-50 px-4 text-[13px] font-bold text-rose-700 shadow-xs transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                  className="sold-out-remove flex h-[46px] items-center justify-center rounded-full border px-4 text-[13px] font-bold shadow-xs transition-colors active:scale-[0.98] disabled:opacity-50 cursor-pointer"
                 >
                   Sold Out — Remove
                 </button>

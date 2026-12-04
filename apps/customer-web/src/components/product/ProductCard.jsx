@@ -10,6 +10,7 @@ import {
 import { useCart } from "../../context/CartContext";
 import { triggerHaptic } from "../../utils/haptics";
 import { useFavorites } from "../../context/FavoritesContext";
+import { usePendingCartLock } from "../../hooks/usePendingCartLock";
 import { getCatalogImageUrl, PRODUCT_PLACEHOLDER_URL } from "../../utils/imageUtils";
 import {
   cleanProductTitle,
@@ -22,6 +23,7 @@ import {
 function ProductCard({ product }) {
   const navigate = useNavigate();
   const { cart, refreshCart, updateCart } = useCart();
+  const { locked, isLocked } = usePendingCartLock();
   const { isFavorited, toggleFavorite } = useFavorites();
   const [updatingCart, setUpdatingCart] = useState(false);
   const [stockOverride, setStockOverride] = useState(null);
@@ -183,13 +185,18 @@ function ProductCard({ product }) {
           </div>
 
           <div className="flex items-center justify-end flex-shrink-0">
-            {isOutOfStock ? (
+            {locked ? (
+              <button type="button" onClick={() => navigate("/cart")} className="rounded-full bg-[#22499F] px-3 py-2 text-xs font-semibold text-white">
+                Check payment
+              </button>
+            ) : isOutOfStock ? (
               cartItem ? (
                   <button
                     type="button"
                     disabled={updatingCart}
                     onClick={async (e) => {
                       e.stopPropagation();
+                      if (isLocked()) { navigate("/cart"); return; }
                       if (updatingCart) return;
                       try {
                         setUpdatingCart(true);
@@ -208,7 +215,7 @@ function ProductCard({ product }) {
                     }}
                     title="Item is sold out. Tap to remove from cart."
                     aria-label={`Remove sold out ${product.name} from cart`}
-                    className="sold-out-remove h-[32px] sm:h-[34px] rounded-full border border-rose-400/40 bg-rose-950/40 px-2 sm:px-2.5 text-xs font-semibold text-rose-400 transition-all hover:bg-rose-900/60 active:scale-95 cursor-pointer flex items-center gap-1 shadow-xs"
+                    className="sold-out-remove h-[32px] sm:h-[34px] rounded-full border px-2 sm:px-2.5 text-xs font-semibold transition-colors active:scale-95 cursor-pointer flex items-center gap-1 shadow-xs"
                   >
                     Sold Out <span className="text-xs font-black leading-none">✕</span>
                   </button>
@@ -216,7 +223,7 @@ function ProductCard({ product }) {
                 <button
                   type="button"
                   disabled
-                  className="h-[32px] sm:h-[34px] min-w-[60px] sm:min-w-[66px] rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-2.5 sm:px-3 text-xs sm:text-[13px] font-semibold text-[#64748B] cursor-not-allowed select-none"
+                  className="store-out-of-stock h-[32px] sm:h-[34px] min-w-[60px] sm:min-w-[66px] rounded-full px-2.5 sm:px-3 text-xs sm:text-[13px] font-semibold cursor-not-allowed select-none"
                 >
                   Sold Out
                 </button>
@@ -225,6 +232,7 @@ function ProductCard({ product }) {
                 <button
                   disabled={updatingCart}
                   onClick={async () => {
+                    if (isLocked()) { navigate("/cart"); return; }
                     if (updatingCart) return;
                     if (product?.type === "variable") {
                       navigate(`/product/${product.id}`);
@@ -274,6 +282,7 @@ function ProductCard({ product }) {
               <div className="flex h-[32px] sm:h-[34px] items-center rounded-full bg-[#22499F] text-[#FFFFFF] shadow-[0_4px_14px_rgba(66,214,232,0.3)]">
                   <button
                     onClick={async () => {
+                      if (isLocked()) { navigate("/cart"); return; }
                       if (updatingCart) return;
                       try {
                         setUpdatingCart(true);
@@ -307,6 +316,7 @@ function ProductCard({ product }) {
 
                   <button
                     onClick={async () => {
+                      if (isLocked()) { navigate("/cart"); return; }
                       if (updatingCart || isMaxReached) return;
                       try {
                         setUpdatingCart(true);
