@@ -34,7 +34,7 @@ function ProfileSetup() {
   const initialName = user?.name || user?.full_name || "";
   const nameTokens = initialName.trim().split(/\s+/);
   const defaultFirst = passedFirst || user?.first_name || nameTokens[0] || "";
-  const defaultLast = passedLast || user?.last_name || (nameTokens.length > 1 ? nameTokens.slice(1).join(" ") : "");
+  const defaultLast = passedLast || user?.last_name || (!passedFirst && !user?.first_name ? nameTokens.slice(1).join(" ") : "");
   const defaultPhone = user?.phone || user?.billing_phone || "";
 
   // Personal Information (Name is preserved in state from registration)
@@ -43,6 +43,7 @@ function ProfileSetup() {
     last_name: defaultLast,
     phone: defaultPhone,
   });
+  const [editingName, setEditingName] = useState(false);
   const [confirmPhone, setConfirmPhone] = useState(defaultPhone);
   const [phoneChecking, setPhoneChecking] = useState(false);
   const [phoneAvailable, setPhoneAvailable] = useState(null);
@@ -207,8 +208,9 @@ function ProfileSetup() {
 
           const rawFullName = profileData.full_name || user?.name || user?.full_name || "";
           const tokens = rawFullName.trim().split(/\s+/);
-          const initialFirst = profileData.first_name || passedFirst || user?.first_name || tokens[0] || "";
-          const initialLast = profileData.last_name || passedLast || user?.last_name || (tokens.length > 1 ? tokens.slice(1).join(" ") : "");
+          const initialFirst = profileData.first_name || defaultFirst || tokens[0] || "";
+          const initialLast = profileData.last_name || defaultLast ||
+            (!profileData.first_name && !passedFirst && !user?.first_name ? tokens.slice(1).join(" ") : "");
 
           if (isMounted) {
             setForm((prev) => ({
@@ -308,6 +310,7 @@ function ProfileSetup() {
 
   const handleChange = (e) => {
     let { name, value } = e.target;
+    if (name === "first_name" || name === "last_name") setEditingName(true);
     if (name === "phone" || name === "confirm_phone") {
       value = value.replace(/\D/g, "").slice(0, 10);
     }
@@ -430,9 +433,8 @@ function ProfileSetup() {
     if (submittingRef.current || saving) return;
     setMessage({ type: "", text: "" });
 
-    // Derive names collected during registration / authContext
-    const cleanFirst = normalizePersonName(form.first_name || user?.first_name || (user?.name ? user.name.split(" ")[0] : "") || "Customer");
-    const cleanLast = normalizePersonName(form.last_name || user?.last_name || (user?.name && user.name.split(" ").length > 1 ? user.name.split(" ").slice(1).join(" ") : "") || "User");
+    const cleanFirst = normalizePersonName(form.first_name);
+    const cleanLast = normalizePersonName(form.last_name);
     const cleanFullName = `${cleanFirst} ${cleanLast}`;
     const cleanPhone = form.phone.trim();
 
@@ -452,6 +454,17 @@ function ProfileSetup() {
       newErrors.confirm_password = "Please confirm your password.";
     } else if (needsPassword && password && password !== confirmPassword) {
       newErrors.confirm_password = "Passwords do not match.";
+    }
+
+    if (!cleanFirst) {
+      newErrors.first_name = "First name is required.";
+    } else if (!isValidPersonName(cleanFirst)) {
+      newErrors.first_name = "First name can only contain letters, spaces, hyphens, apostrophes, and periods.";
+    }
+    if (!cleanLast) {
+      newErrors.last_name = "Last name is required.";
+    } else if (!isValidPersonName(cleanLast)) {
+      newErrors.last_name = "Last name can only contain letters, spaces, hyphens, apostrophes, and periods.";
     }
 
     // 2. Mobile Number Validation
@@ -490,7 +503,7 @@ function ProfileSetup() {
       } else {
         setMessage({ type: "", text: "" });
       }
-      const errorKeys = ["password", "confirm_password", "phone", "confirm_phone", "address_line1", "city"];
+      const errorKeys = ["password", "confirm_password", "first_name", "last_name", "phone", "confirm_phone", "address_line1", "city"];
       const firstKey = errorKeys.find((k) => newErrors[k]);
       if (firstKey) {
         const inputElem = document.querySelector(`[name="${firstKey}"]`);
@@ -710,6 +723,10 @@ function ProfileSetup() {
         if (status === 409 || lower.includes("already")) {
           setPhoneAvailable(false);
         }
+      } else if (lower.includes("first name")) {
+        targetField = "first_name";
+      } else if (lower.includes("last name")) {
+        targetField = "last_name";
       } else if (lower.includes("password")) {
         targetField = "password";
       } else if (
@@ -838,6 +855,8 @@ function ProfileSetup() {
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <ProfileSecurityCard
             needsPassword={needsPassword}
+            showNameFields={editingName || Boolean(errors.first_name || errors.last_name) ||
+              !isValidPersonName(form.first_name) || !isValidPersonName(form.last_name)}
             password={password}
             setPassword={setPassword}
             confirmPassword={confirmPassword}

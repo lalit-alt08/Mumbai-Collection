@@ -12,6 +12,7 @@ import {
 } from "../../utils/checkoutIdempotency.js";
 
 const MANUAL_CHECK_COOLDOWN_MS = 2000;
+const PAYMENT_STATUS_CHECK_ERROR = "Couldn’t check payment status. Please check again.";
 
 function stopPolling(timerRef) {
   clearTimeout(timerRef.current);
@@ -42,6 +43,7 @@ export function usePendingPayment({
   const [cancellingPending, setCancellingPending] = useState(false);
   const [sessionExpiredPending, setSessionExpiredPending] = useState(false);
   const [pendingStatusFeedback, setPendingStatusFeedback] = useState("");
+  const [recoveryError, setRecoveryError] = useState(null);
   const [cancelPermission, setCancelPermission] = useState(null);
   const [isPaymentUnpaid, setIsPaymentUnpaid] = useState(false);
   const [isConfirmingOrder, setIsConfirmingOrder] = useState(false);
@@ -52,6 +54,13 @@ export function usePendingPayment({
   const statusRequestSequenceRef = useRef(0);
   const manualCheckRef = useRef(null);
   const cancelRequestRef = useRef(null);
+
+  const setPaymentRecoveryError = useCallback((message, orderId) => {
+    setRecoveryError((current) => {
+      if (message) return { orderId, message };
+      return current?.orderId === orderId ? null : current;
+    });
+  }, []);
 
   const verifyPendingOrder = useCallback(
     async (trigger = "manual") => {
@@ -141,6 +150,9 @@ export function usePendingPayment({
         if (!isCurrentAttempt()) return;
         setSessionExpiredPending(false);
         const outcome = describePaymentStatus(res);
+        if (outcome.state !== "unknown") {
+          setPaymentRecoveryError("", requestOrderId);
+        }
         setCancelPermission(outcome.state === "unpaid" && res.can_cancel === true
           ? { userId: String(requestUserId), orderId: requestOrderId }
           : null);
@@ -215,12 +227,12 @@ export function usePendingPayment({
         if (err?.response?.status === 401) {
           setSessionExpiredPending(true);
           setError("");
+          setPaymentRecoveryError("", requestOrderId);
           handleSessionExpired?.({ checkout: true });
           return;
         }
-        const errorMsg = "Could not verify payment status with gateway. Please tap to retry.";
-        setError(errorMsg);
-        setPendingStatusFeedback(errorMsg);
+        setPaymentRecoveryError(PAYMENT_STATUS_CHECK_ERROR, requestOrderId);
+        setPendingStatusFeedback(PAYMENT_STATUS_CHECK_ERROR);
       } finally {
         if (requestSequence === statusRequestSequenceRef.current) {
           statusRequestRef.current = null;
@@ -250,7 +262,7 @@ export function usePendingPayment({
       setIsPersistentPending(delay === undefined);
       if (delay !== undefined) scheduleCheck("scheduled", delay);
     },
-    [navigate, refreshCart, user?.id, isAuthenticated, checkoutExpiredUserId, handleSessionExpired, activeOrderRef, activeUserRef, idempotencyKeyRef, setError]
+    [navigate, refreshCart, user?.id, isAuthenticated, checkoutExpiredUserId, handleSessionExpired, activeOrderRef, activeUserRef, idempotencyKeyRef, setError, setPaymentRecoveryError]
   );
 
   const cancelPendingCheckout = async (onRetryReady) => {
@@ -277,6 +289,7 @@ export function usePendingPayment({
       setIsPaymentUnpaid(false);
       setCancellingPending(true);
       setError("");
+      setPaymentRecoveryError("", requestOrderId);
       const result = await cancelPaymentOrder(requestOrderId);
       if (!isCurrentAttempt()) return;
 
@@ -294,7 +307,7 @@ export function usePendingPayment({
         }
         setIsPersistentPending(true);
         setPendingStatusFeedback(message);
-        setError(message);
+        setPaymentRecoveryError(message, requestOrderId);
         return;
       }
 
@@ -318,7 +331,7 @@ export function usePendingPayment({
       const message = getFriendlyErrorMessage(error, "Could not confirm cancellation. Check payment status before trying again.");
       setIsPersistentPending(true);
       setPendingStatusFeedback(message);
-      setError(message);
+      setPaymentRecoveryError(message, requestOrderId);
     } finally {
       if (cancelRequestRef.current === request) {
         cancelRequestRef.current = null;
@@ -375,6 +388,8 @@ export function usePendingPayment({
     cancellingPending,
     sessionExpiredPending,
     pendingStatusFeedback,
+    paymentRecoveryError: recoveryError?.orderId === pendingOrderId ? recoveryError?.message || "" : "",
+    setPaymentRecoveryError,
     isPaymentUnpaid,
     isConfirmingOrder,
     isRefundPending,

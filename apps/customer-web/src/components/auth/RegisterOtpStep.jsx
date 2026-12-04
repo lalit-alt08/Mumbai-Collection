@@ -78,7 +78,7 @@ export function RegisterOtpStep({
                 setOtpError("");
                 setError("");
               }}
-              className={`h-[54px] w-full rounded-2xl border bg-[#F0F8E8] text-center font-mono text-[24px] font-black tracking-[8px] text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:bg-[#F0F8E8] focus:ring-4 focus:ring-[#22499F]/15 ${
+              className={`h-[54px] w-full rounded-full border bg-[#F0F8E8] text-center font-mono text-[24px] font-black tracking-[8px] text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:bg-[#F0F8E8] focus:ring-4 focus:ring-[#22499F]/15 ${
                 otpError
                   ? "border-rose-400 focus:border-rose-400"
                   : "border-[#E2E8F0] focus:border-[#22499F]"
@@ -123,7 +123,7 @@ export function RegisterOtpStep({
         <button
           type="submit"
           disabled={loading || otp.length !== 6}
-          className="mt-1 flex h-[48px] sm:h-[50px] w-full items-center justify-center gap-2 rounded-xl sm:rounded-2xl bg-[#22499F] text-[15px] font-black text-[#FFFFFF] shadow-lg transition-all hover:bg-[#1B3B82] hover:text-[#FFFFFF] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+          className="mt-1 flex h-[48px] sm:h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#22499F] text-[15px] font-black text-[#FFFFFF] shadow-lg transition-all hover:bg-[#1B3B82] hover:text-[#FFFFFF] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
         >
           {loading ? "Verifying..." : "Verify & Continue"}
           {!loading && <ArrowRight size={17} />}

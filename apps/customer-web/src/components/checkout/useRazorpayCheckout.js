@@ -27,6 +27,7 @@ export function createRazorpayHandler({
   finalTotal,
   billingAddress,
   shippingAddress,
+  canStartPayment = () => true,
   idempotencyKeyRef,
   activeOrderRef,
   activeUserRef,
@@ -35,6 +36,7 @@ export function createRazorpayHandler({
   setLoading,
   setPaymentStep,
   setError,
+  setPaymentRecoveryError = setError,
   setIsPersistentPending,
   refreshCart,
   navigate,
@@ -47,6 +49,12 @@ export function createRazorpayHandler({
     setPaymentStep("preparing");
     const scriptLoaded = await loadRazorpayScript();
     if (!isSameUser()) return;
+    if (!canStartPayment()) {
+      isSubmittingRef.current = false;
+      setLoading(false);
+      setPaymentStep("");
+      return;
+    }
     if (!scriptLoaded) {
       setError("Unable to load secure payment gateway. Please check your connection and try again.");
       isSubmittingRef.current = false;
@@ -91,6 +99,7 @@ export function createRazorpayHandler({
     }
 
     const requestOrderId = orderRes.razorpay_order_id;
+    setPaymentRecoveryError("", requestOrderId);
     let lastGatewayFailureMessage = "";
     let isVerifyingPayment = false;
     const isCurrentAttempt = () =>
@@ -204,7 +213,7 @@ export function createRazorpayHandler({
               }
               if (checkRes?.refund_status === "pending" && !checkRes?.refunded) {
                 setIsPersistentPending(true);
-                setError(checkRes.message || "Refund pending — confirming your refund with Razorpay.");
+                setPaymentRecoveryError(checkRes.message || "Refund pending — confirming your refund with Razorpay.", requestOrderId);
                 return;
               }
               if (checkRes?.refunded || checkRes?.terminal || checkRes?.cancelled) {
@@ -219,10 +228,9 @@ export function createRazorpayHandler({
               }
               if (checkRes?.confirming || checkRes?.captured || checkRes?.authorized || checkRes?.processing) {
                 setIsPersistentPending(true);
-                setError(
-                  checkRes?.confirming
-                    ? "Payment received · Confirming your order"
-                    : "Payment is processing or confirmed. Please check payment status before trying again."
+                setPaymentRecoveryError(
+                  checkRes.confirming || checkRes.captured ? "Payment received · Confirming your order" : "",
+                  requestOrderId
                 );
                 return;
               }
@@ -243,7 +251,7 @@ export function createRazorpayHandler({
               }
               if (!cancelRes?.cancelled && !cancelRes?.terminal) {
                 setIsPersistentPending(true);
-                setError("Payment status is still being checked. Please do not pay again.");
+                setPaymentRecoveryError("Payment status is still being checked. Please do not pay again.", requestOrderId);
                 return;
               }
             } catch (cancelErr) {
@@ -251,7 +259,7 @@ export function createRazorpayHandler({
                 return;
               }
               setIsPersistentPending(true);
-              setError(getFriendlyErrorMessage(cancelErr, "Payment status is still being checked. Please do not pay again."));
+              setPaymentRecoveryError(getFriendlyErrorMessage(cancelErr, "Payment status is still being checked. Please do not pay again."), requestOrderId);
               return;
             }
           }
@@ -281,6 +289,7 @@ export function createRazorpayHandler({
           setPaymentStep("verifying");
           setLoading(true);
           setError("");
+          setPaymentRecoveryError("", requestOrderId);
 
           const verifyRes = await verifyPayment({
             razorpay_order_id: paymentResponse.razorpay_order_id,
@@ -314,7 +323,7 @@ export function createRazorpayHandler({
 
           if (verifyRes.refund_status === "pending" && !verifyRes.refunded) {
             setIsPersistentPending(true);
-            setError(verifyRes.message || "Refund pending — confirming your refund with Razorpay.");
+            setPaymentRecoveryError(verifyRes.message || "Refund pending — confirming your refund with Razorpay.", requestOrderId);
             return;
           }
 
@@ -363,7 +372,7 @@ export function createRazorpayHandler({
 
           if (isExplicitSignatureFailure) {
             setIsPersistentPending(true);
-            setError("We couldn’t confirm your payment. Please don’t pay again. Check payment status or contact the store.");
+            setPaymentRecoveryError("We couldn’t confirm your payment. Please don’t pay again. Check payment status or contact the store.", requestOrderId);
             return;
           }
 
@@ -409,7 +418,7 @@ export function createRazorpayHandler({
               }
               if (checkRes?.refund_status === "pending" && !checkRes?.refunded) {
                 sawRefundPending = true;
-                setError(checkRes.message || "Refund pending — confirming your refund with Razorpay.");
+                setPaymentRecoveryError(checkRes.message || "Refund pending — confirming your refund with Razorpay.", requestOrderId);
                 continue;
               }
               if (checkRes?.refunded || checkRes?.terminal || checkRes?.cancelled) {
@@ -427,7 +436,7 @@ export function createRazorpayHandler({
               }
               if (checkRes?.confirming || checkRes?.captured) {
                 sawConfirming = true;
-                setError("Payment received · Confirming your order");
+                setPaymentRecoveryError("Payment received · Confirming your order", requestOrderId);
               }
             } catch (_) {
               // Continue
@@ -436,12 +445,13 @@ export function createRazorpayHandler({
 
           if (!pollSucceeded && isCurrentAttempt()) {
             setIsPersistentPending(true);
-            setError(
+            setPaymentRecoveryError(
               sawRefundPending
                 ? "Refund pending — confirming your refund with Razorpay."
                 : sawConfirming
                 ? "Payment received · Confirming your order"
-                : "We couldn’t confirm your payment yet. If money was debited, please do not pay again."
+                : "We couldn’t confirm your payment yet. If money was debited, please do not pay again.",
+              requestOrderId
             );
           }
         } finally {
@@ -465,7 +475,7 @@ export function createRazorpayHandler({
       // Lifecycle cleanup and cancellation belong in modal.ondismiss once closed.
       lastGatewayFailureMessage =
         failedRes?.error?.description || "Payment attempt failed. You can retry paying.";
-      setError(lastGatewayFailureMessage);
+      setPaymentRecoveryError(lastGatewayFailureMessage, requestOrderId);
     });
 
     rzp.open();

@@ -278,6 +278,7 @@ const loadDashboardOverview = async () => {
     recentOrdersAvailable,
     inventoryAvailable,
     data: {
+      generatedAt: new Date().toISOString(),
       summary: summaryData,
       salesTrend: Array.from(last7DaysMap.values()),
       lowStockProducts,

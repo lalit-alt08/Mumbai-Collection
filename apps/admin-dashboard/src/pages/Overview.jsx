@@ -70,7 +70,7 @@ function Overview() {
   const [reconcilingId, setReconcilingId] = useState(null);
   const [reconcileFeedback, setReconcileFeedback] = useState(null);
   const [isOrdersOpen, setIsOrdersOpen] = useState(true);
-  const [lastUpdated, setLastUpdated] = useState(null);
+  const snapshotTime = Date.parse(data?.generatedAt);
   const { setDashboardRefresh } = useOutletContext();
 
   const dashboardRequestRef = useRef(null);
@@ -84,7 +84,6 @@ function Overview() {
       const res = await getOverview(isRefresh ? { refresh: "true" } : {}, { signal: controller.signal });
       if (!controller.signal.aborted && res.success) {
         setData(res.data);
-        setLastUpdated(new Date());
       }
     } catch (err) {
       if (controller.signal.aborted) return;
@@ -332,9 +331,9 @@ function Overview() {
               </div>
               <p className="text-xs font-medium text-gray-500">
                 Live order overview across the store
-                {lastUpdated && (
+                {Number.isFinite(snapshotTime) && (
                   <span className="ml-2 text-[10px] text-gray-400">
-                    • Updated {lastUpdated.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" })}
+                    • Updated {new Date(snapshotTime).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" })}
                   </span>
                 )}
               </p>

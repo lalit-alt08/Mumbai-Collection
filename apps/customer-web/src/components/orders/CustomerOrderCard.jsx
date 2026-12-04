@@ -22,7 +22,9 @@ export function CustomerOrderCard({
   order,
   isExpanded,
   onToggleExpand,
-  checkingPending,
+  checkingRzpOrderId,
+  paymentActionBusy,
+  cardFeedback,
   onCheckPending,
   formatDate,
 }) {
@@ -35,6 +37,8 @@ export function CustomerOrderCard({
     "";
   const razorpayOrderId =
     typeof rawPaymentRef === "string" && rawPaymentRef.trim() ? rawPaymentRef.trim() : "";
+  const checkingPayment = checkingRzpOrderId === razorpayOrderId;
+  const paymentFeedback = cardFeedback?.orderId === razorpayOrderId ? cardFeedback.message : "";
 
   return (
     <div
@@ -155,11 +159,11 @@ export function CustomerOrderCard({
               <button
                 type="button"
                 onClick={() => onCheckPending(razorpayOrderId)}
-                disabled={checkingPending}
+                disabled={paymentActionBusy || checkingPayment}
                 className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1.5 h-10 rounded-xl bg-[#22499F] px-3.5 sm:px-4 text-xs font-black text-[#FFFFFF] transition-all select-none whitespace-nowrap hover:bg-[#1B3B82] active:scale-[0.98] disabled:opacity-50 cursor-pointer shadow-xs"
               >
                 <Clock size={14} className="shrink-0" />
-                <span>{checkingPending ? "Checking..." : "Check payment"}</span>
+                <span>{checkingPayment ? "Checking..." : "Check payment"}</span>
               </button>
             )}
 
@@ -182,6 +186,7 @@ export function CustomerOrderCard({
             )}
           </div>
         </div>
+        {paymentFeedback && <p role="status" className="mt-2 text-xs font-medium text-[#475569]">{paymentFeedback}</p>}
 
         {/* Expandable Full Bill & Address Details */}
         {isExpanded && (

@@ -70,6 +70,38 @@ const setupMockAdapter = (handler) => {
   };
 };
 
+test("Razorpay does not create a payment order for an invalidated delivery address", async () => {
+  const originalWindow = globalThis.window;
+  globalThis.window = { Razorpay: class {} };
+  const requests = [];
+  const restoreAdapter = setupMockAdapter((config) => {
+    requests.push(config.url);
+    return { data: { success: false } };
+  });
+  const isSubmittingRef = { current: true };
+  const loadingStates = [];
+  const paymentSteps = [];
+  try {
+    const { createRazorpayHandler } = await import("../src/components/checkout/useRazorpayCheckout.js");
+    const pay = createRazorpayHandler({
+      user: { id: 55 },
+      activeUserRef: { current: 55 },
+      isSubmittingRef,
+      canStartPayment: () => false,
+      setLoading: (value) => loadingStates.push(value),
+      setPaymentStep: (value) => paymentSteps.push(value),
+    });
+    await pay();
+    assert.deepEqual(requests, []);
+    assert.equal(isSubmittingRef.current, false);
+    assert.deepEqual(loadingStates, [false]);
+    assert.deepEqual(paymentSteps, ["preparing", ""]);
+  } finally {
+    restoreAdapter();
+    globalThis.window = originalWindow;
+  }
+});
+
 test("Razorpay checkout preserves pending payment when verify returns support_required + terminal", async () => {
   const originalWindow = globalThis.window;
   let capturedOptions = null;

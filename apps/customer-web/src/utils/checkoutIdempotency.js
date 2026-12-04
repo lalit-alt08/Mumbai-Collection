@@ -98,9 +98,10 @@ const pendingKey = (userId) => userId ? `${PENDING_PAYMENT_STORAGE_KEY}_${String
 const PENDING_PAYMENT_CHANGED = "mumbai-pending-payment-changed";
 
 export function subscribeToPendingPayment(onChange) {
-  const onStorage = ({ key }) => {
+  const onStorage = (event) => {
+    const { key } = event;
     if (key === null || key === PENDING_PAYMENT_STORAGE_KEY || key?.startsWith(`${PENDING_PAYMENT_STORAGE_KEY}_`)) {
-      onChange();
+      onChange(event);
     }
   };
 

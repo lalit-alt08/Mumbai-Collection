@@ -21,6 +21,8 @@ import { useNoIndex } from "../hooks/useNoIndex";
 import { triggerHaptic } from "../utils/haptics";
 import { executeCartProfileRetry } from "../utils/postAuthRedirect";
 
+const CART_RESUME_COOLDOWN_MS = 15_000;
+
 function Cart() {
   useNoIndex();
   const navigate = useNavigate();
@@ -54,6 +56,8 @@ function Cart() {
   const isMountedRef = useRef(true);
   const profileRetryAttemptRef = useRef(0);
   const lastCartResumeRefreshAt = useRef(0);
+  const lastHoursRefreshAt = useRef(0);
+  const hoursRequestRef = useRef(null);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -96,7 +100,7 @@ function Cart() {
     let disposed = false;
     const refreshAfterResume = async () => {
       if (document.visibilityState !== "visible") return;
-      if (Date.now() - lastCartResumeRefreshAt.current < 15_000) return;
+      if (Date.now() - lastCartResumeRefreshAt.current < CART_RESUME_COOLDOWN_MS) return;
       lastCartResumeRefreshAt.current = Date.now();
       try {
         await refreshCart();
@@ -116,37 +120,51 @@ function Cart() {
     };
   }, [refreshCart]);
 
-  useEffect(() => {
-    let isMounted = true;
-    getStoreHours()
-      .then((data) => {
-        if (isMounted && data) {
-          const sanitized = { ...data };
-          if (sanitized.delivery_eta_text && /60[–-]90/i.test(sanitized.delivery_eta_text)) {
-            sanitized.delivery_eta_text = "Same Day Local Delivery";
-          }
-          if (sanitized.normal_delivery_text && /60[–-]90/i.test(sanitized.normal_delivery_text)) {
-            sanitized.normal_delivery_text = "Same Day Local Delivery";
-          }
-          if (sanitized.peak_delivery_text && /2[–-]3\s*hours|60[–-]90/i.test(sanitized.peak_delivery_text)) {
-            sanitized.peak_delivery_text = "Same Day Delivery (High Demand)";
-          }
-          setStoreHours(sanitized);
-        }
-      })
-      .catch(() => {
-        if (isMounted) {
-          setStoreHours({
-            is_open: true,
-            is_peak_hours: false,
-            delivery_eta_text: "Same Day Local Delivery",
-          });
-        }
-      });
-    return () => {
-      isMounted = false;
-    };
+  const refreshStoreHours = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (!force && (hoursRequestRef.current || now - lastHoursRefreshAt.current < CART_RESUME_COOLDOWN_MS)) return;
+    hoursRequestRef.current?.abort();
+    const controller = new AbortController();
+    hoursRequestRef.current = controller;
+    lastHoursRefreshAt.current = now;
+    try {
+      const data = await getStoreHours({ signal: controller.signal });
+      if (!data || controller.signal.aborted) return;
+      const sanitized = { ...data };
+      if (sanitized.delivery_eta_text && /60[–-]90/i.test(sanitized.delivery_eta_text)) {
+        sanitized.delivery_eta_text = "Same Day Local Delivery";
+      }
+      if (sanitized.normal_delivery_text && /60[–-]90/i.test(sanitized.normal_delivery_text)) {
+        sanitized.normal_delivery_text = "Same Day Local Delivery";
+      }
+      if (sanitized.peak_delivery_text && /2[–-]3\s*hours|60[–-]90/i.test(sanitized.peak_delivery_text)) {
+        sanitized.peak_delivery_text = "Same Day Delivery (High Demand)";
+      }
+      setStoreHours(sanitized);
+    } catch {
+      if (!controller.signal.aborted) {
+        setStoreHours((current) => current ?? { is_open: true, is_peak_hours: false, delivery_eta_text: "Same Day Local Delivery" });
+      }
+    } finally {
+      if (hoursRequestRef.current === controller) hoursRequestRef.current = null;
+    }
   }, []);
+
+  useEffect(() => {
+    const refreshOnResume = () => {
+      if (document.visibilityState === "visible" && navigator.onLine !== false) void refreshStoreHours();
+    };
+    void refreshStoreHours(true);
+    document.addEventListener("visibilitychange", refreshOnResume);
+    window.addEventListener("pageshow", refreshOnResume);
+    window.addEventListener("online", refreshOnResume);
+    return () => {
+      hoursRequestRef.current?.abort();
+      document.removeEventListener("visibilitychange", refreshOnResume);
+      window.removeEventListener("pageshow", refreshOnResume);
+      window.removeEventListener("online", refreshOnResume);
+    };
+  }, [refreshStoreHours]);
 
   const [shareFeedback, setShareFeedback] = useState(null);
   const shareTimerRef = useRef(null);
@@ -1171,7 +1189,7 @@ function Cart() {
             minOrderValue={MIN_ORDER_VALUE}
             onStoreClosed={(closedStatus) => {
               setStoreHours((prev) => ({ ...(prev || {}), ...closedStatus }));
-              getStoreHours().then((data) => { if (data) setStoreHours(data); }).catch(() => {});
+              void refreshStoreHours(true);
             }}
           />
         </div>

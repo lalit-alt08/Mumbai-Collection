@@ -5,11 +5,13 @@ import { Loader2, AlertCircle } from "lucide-react";
 import { googleLogin, confirmAuthenticatedUser } from "../../services/authService";
 import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
+import { getFriendlyErrorMessage } from "../../utils/errorMessage.js";
 import { executePostAuthNavigation } from "../../utils/postAuthRedirect.js";
 
 const GOOGLE_CLIENT_ID =
   import.meta.env.VITE_GOOGLE_CLIENT_ID ||
   "477688999568-t4mnenlkrvhs6qd90sffptr6ht00v2u8.apps.googleusercontent.com";
+const GOOGLE_SIGN_IN_ERROR = "Google sign-in failed. Try again.";
 
 function GoogleIcon({ className = "h-5 w-5 shrink-0" }) {
   return (
@@ -36,12 +38,12 @@ function GoogleIcon({ className = "h-5 w-5 shrink-0" }) {
 
 function GoogleAuthButtonInner({
   mode = "signup",
-  onError,
   disabled = false,
   termsVersion,
   onBusyChange,
   scriptError = false,
   onRetryScript,
+  isRetry = false,
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -67,31 +69,10 @@ function GoogleAuthButtonInner({
   const [loading, setLoading] = useState(false);
   const [internalError, setInternalError] = useState("");
   const [linked, setLinked] = useState(false);
-  const [waitingForGoogle, setWaitingForGoogle] = useState(false);
-  const [scriptTimedOut, setScriptTimedOut] = useState(false);
-  const isBusy = loading || waitingForGoogle;
-  const isDisabled = disabled || loading || waitingForGoogle;
-
-  useEffect(() => {
-    if (!waitingForGoogle) return;
-    if (scriptLoadedSuccessfully) {
-      setWaitingForGoogle(false);
-      setScriptTimedOut(false);
-      setInternalError("Google sign-in is ready. Please tap the button to continue.");
-      return;
-    }
-    if (scriptError) {
-      setWaitingForGoogle(false);
-      setInternalError("Google sign-in couldn't load. Tap the button to retry or sign in with email.");
-      return;
-    }
-    const timer = setTimeout(() => {
-      setWaitingForGoogle(false);
-      setScriptTimedOut(true);
-      setInternalError("Google sign-in is taking longer than expected. Tap the button to retry or sign in with email.");
-    }, 5000);
-    return () => clearTimeout(timer);
-  }, [waitingForGoogle, scriptLoadedSuccessfully, scriptError]);
+  const [requestedGoogleLoad, setRequestedGoogleLoad] = useState(isRetry);
+  const isBusy = loading || (requestedGoogleLoad && !scriptLoadedSuccessfully && !scriptError);
+  const isDisabled = disabled || isBusy;
+  const errorMessage = internalError || (requestedGoogleLoad && scriptError ? "Try again." : "");
 
   const handleLoginSuccess = async (codeResponse) => {
     const pendingAttempt = pendingPopupAttemptRef.current;
@@ -159,10 +140,7 @@ function GoogleAuthButtonInner({
           (expectedEpoch === null || getAuthEpoch() === expectedEpoch),
         handleSessionExpired,
         navigate,
-        onUnauthorized: (msg) => {
-          setInternalError(msg);
-          if (onError) onError(msg);
-        },
+        onUnauthorized: setInternalError,
       });
     } catch (err) {
       if (!isPreAuthActive()) return;
@@ -170,11 +148,14 @@ function GoogleAuthButtonInner({
         navigate("/register", { state: { from: location.state?.from, googleSignupRequired: true } });
         return;
       }
-      const msg =
-        err.response?.data?.message ||
-        "Unable to authenticate with Google. Please try again.";
-      setInternalError(msg);
-      if (onError) onError(msg);
+      const status = err.response?.status;
+      if (status === 429) {
+        setInternalError("Too many attempts. Try again later.");
+      } else if (status >= 400 && status < 500) {
+        setInternalError(getFriendlyErrorMessage(err, GOOGLE_SIGN_IN_ERROR));
+      } else {
+        setInternalError(GOOGLE_SIGN_IN_ERROR);
+      }
     } finally {
       onBusyChange?.(false);
       if (isMountedRef.current && authAttemptRef.current === attemptId) {
@@ -187,16 +168,12 @@ function GoogleAuthButtonInner({
     flow: "auth-code",
     scope: "openid email profile",
     onSuccess: handleLoginSuccess,
-    onError: (err) => {
+    onError: () => {
       pendingPopupAttemptRef.current = null;
-      const msg =
-        err?.error_description ||
-        "Google authentication was cancelled or failed.";
       if (isMountedRef.current) {
-        setInternalError(msg);
+        setInternalError(GOOGLE_SIGN_IN_ERROR);
         setLoading(false);
       }
-      if (onError) onError(msg);
       onBusyChangeRef.current?.(false);
     },
     onNonOAuthError: () => {
@@ -209,10 +186,10 @@ function GoogleAuthButtonInner({
   return (
     <div className="w-full space-y-3">
       {linked && <p role="status" className="text-sm text-emerald-400">Google account linked successfully.</p>}
-      {internalError && (
-        <div className="auth-error-banner flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold">
+      {errorMessage && (
+        <div role="alert" className="auth-error-banner flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold">
           <AlertCircle size={15} className="shrink-0" aria-hidden="true" />
-          <span>{internalError}</span>
+          <span>{errorMessage}</span>
         </div>
       )}
 
@@ -222,10 +199,10 @@ function GoogleAuthButtonInner({
           if (isDisabled) return;
           if (!scriptLoadedSuccessfully) {
             setInternalError("");
-            if (scriptError || scriptTimedOut) {
+            if (scriptError) {
               onRetryScript();
             } else {
-              setWaitingForGoogle(true);
+              setRequestedGoogleLoad(true);
             }
             return;
           }
@@ -239,7 +216,7 @@ function GoogleAuthButtonInner({
         }}
         disabled={isDisabled}
         aria-busy={isBusy}
-        className="flex h-[46px] sm:h-[50px] md:h-[52px] w-full items-center justify-center gap-2.5 rounded-xl sm:rounded-2xl border border-[#E2E8F0] bg-[#F0F8E8] px-4 text-[14px] sm:text-[15px] font-bold text-[#1E293B] shadow-sm transition-all hover:border-[#22499F]/60 hover:bg-[#FFFFFF] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
+        className="flex h-[46px] sm:h-[50px] md:h-[52px] w-full items-center justify-center gap-2.5 rounded-full border border-[#E2E8F0] bg-[#F0F8E8] px-4 text-[14px] sm:text-[15px] font-bold text-[#1E293B] shadow-sm transition-all hover:border-[#22499F]/60 hover:bg-[#FFFFFF] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
       >
         {isBusy ? (
           <Loader2 size={16} className="shrink-0 text-[#22499F] motion-safe:animate-spin" aria-hidden="true" />
@@ -265,7 +242,7 @@ export default function GoogleAuthButton(props) {
       onScriptLoadSuccess={() => setScriptError(false)}
       onScriptLoadError={() => setScriptError(true)}
     >
-      <GoogleAuthButtonInner {...props} scriptError={scriptError} onRetryScript={() => {
+      <GoogleAuthButtonInner {...props} scriptError={scriptError} isRetry={scriptAttempt > 0} onRetryScript={() => {
         setScriptError(false);
         setScriptAttempt((attempt) => attempt + 1);
       }} />

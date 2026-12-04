@@ -125,7 +125,8 @@ test("Overview Media & Low-Stock Image Audit Suite", async (t) => {
 
 test("cached admin overview is transformed for the current request host", async () => {
   const raw = [{ id: 1, image: "http://localhost:10004/wp-content/uploads/item.jpg" }];
-  serverCache.set("admin:analytics:overview", { lowStockProducts: raw, data: { lowStockProducts: raw } }, 60000);
+  const generatedAt = "2026-11-06T17:00:00.000Z";
+  serverCache.set("admin:analytics:overview", { lowStockProducts: raw, data: { lowStockProducts: raw, generatedAt } }, 60000);
   const response = () => ({ set() { return this; }, json(body) { this.body = body; return this; } });
   try {
     const first = response();
@@ -134,6 +135,8 @@ test("cached admin overview is transformed for the current request host", async 
     await getDashboardOverview({ query: {}, headers: { "x-forwarded-host": "second.example", "x-forwarded-proto": "https" } }, second);
     assert.equal(first.body.lowStockProducts[0].image, "https://first.example/api/media/uploads/item.jpg");
     assert.equal(second.body.lowStockProducts[0].image, "https://second.example/api/media/uploads/item.jpg");
+    assert.equal(first.body.data.generatedAt, generatedAt);
+    assert.equal(second.body.data.generatedAt, generatedAt);
     assert.equal(serverCache.get("admin:analytics:overview").lowStockProducts[0].image, raw[0].image);
   } finally { serverCache.delete("admin:analytics:overview"); }
 });

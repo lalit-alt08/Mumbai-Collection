@@ -11,6 +11,7 @@ import {
 
 export function ProfileSecurityCard({
   needsPassword,
+  showNameFields,
   password,
   setPassword,
   confirmPassword,
@@ -181,6 +182,41 @@ export function ProfileSecurityCard({
           {/* B. Divider */}
           <div className="border-t border-[#E2E8F0]/60 pt-3" />
         </>
+      )}
+
+      {showNameFields && (
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          {[
+            { name: "first_name", label: "First name", autoComplete: "given-name" },
+            { name: "last_name", label: "Last name", autoComplete: "family-name" },
+          ].map(({ name, label, autoComplete }) => (
+            <div key={name}>
+              <label htmlFor={`setup-${name}`} className={`mb-1.5 block text-[13px] font-bold ${errors[name] ? "auth-field-error" : "text-[#334155]"}`}>
+                {label} <span className="text-[#22499F]">*</span>
+              </label>
+              <input
+                id={`setup-${name}`}
+                name={name}
+                autoComplete={autoComplete}
+                value={form[name]}
+                onChange={handleChange}
+                required
+                aria-invalid={Boolean(errors[name])}
+                aria-describedby={errors[name] ? `setup-${name}-error` : undefined}
+                className={`h-12 w-full rounded-xl border bg-[#F0F8E8] px-3.5 text-[15px] font-medium text-[#1E293B] outline-none transition ${
+                  errors[name]
+                    ? "border-rose-500 ring-1 ring-rose-500/40 focus:border-rose-500"
+                    : "border-[#E2E8F0] focus:border-[#22499F] focus:ring-2 focus:ring-[#22499F]/20"
+                }`}
+              />
+              {errors[name] && (
+                <p id={`setup-${name}-error`} className="mt-1.5 text-[12px] font-semibold auth-field-error">
+                  {errors[name]}
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
       )}
 
       {/* C. Mobile Number & Confirm Mobile Number */}

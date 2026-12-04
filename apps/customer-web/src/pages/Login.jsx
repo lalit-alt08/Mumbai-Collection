@@ -187,7 +187,7 @@ function Login() {
                     setEmailError("");
                     setError("");
                   }}
-                  className="h-[56px] md:h-[50px] w-full rounded-2xl border border-[#E2E8F0] bg-[#F0F8E8] pl-12 pr-4 text-[15px] text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:border-[#22499F] focus:bg-[#F0F8E8] focus:ring-4 focus:ring-[#22499F]/15"
+                  className="h-[56px] md:h-[50px] w-full rounded-full border border-[#E2E8F0] bg-[#F0F8E8] pl-12 pr-4 text-[15px] text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:border-[#22499F] focus:bg-[#F0F8E8] focus:ring-4 focus:ring-[#22499F]/15"
                   required
                 />
               </div>
@@ -218,7 +218,7 @@ function Login() {
                     setPasswordError("");
                     setError("");
                   }}
-                  className="h-[56px] md:h-[50px] w-full rounded-2xl border border-[#E2E8F0] bg-[#F0F8E8] pl-12 pr-12 text-[15px] text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:border-[#22499F] focus:bg-[#F0F8E8] focus:ring-4 focus:ring-[#22499F]/15"
+                  className="h-[56px] md:h-[50px] w-full rounded-full border border-[#E2E8F0] bg-[#F0F8E8] pl-12 pr-12 text-[15px] text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:border-[#22499F] focus:bg-[#F0F8E8] focus:ring-4 focus:ring-[#22499F]/15"
                   required
                 />
 
@@ -263,7 +263,7 @@ function Login() {
             <button
               type="submit"
               disabled={loading || googleBusy}
-              className="mt-1 md:mt-2 flex h-[56px] md:h-[50px] w-full items-center justify-center gap-2 rounded-2xl bg-[#22499F] text-[16px] font-black text-[#FFFFFF] shadow-lg transition-all hover:bg-[#1B3B82] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
+              className="mt-1 md:mt-2 flex h-[56px] md:h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#22499F] text-[16px] font-black text-[#FFFFFF] shadow-lg transition-all hover:bg-[#1B3B82] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
             >
               {loading ? "Signing in..." : "Sign In"}
 
@@ -285,7 +285,6 @@ function Login() {
               mode="signin"
               disabled={loading}
               onBusyChange={setGoogleBusy}
-              onError={(msg) => setError(msg)}
             />
           </div>
 

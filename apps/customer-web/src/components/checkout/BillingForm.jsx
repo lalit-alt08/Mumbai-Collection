@@ -1,7 +1,6 @@
 import { getFriendlyErrorMessage } from "../../utils/errorMessage.js";
 import { useEffect, useState, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import safeStorage from "../../utils/safeStorage.js";
 import StockNotificationModal from "./StockNotificationModal";
 import { CheckoutPendingBanner } from "./CheckoutPendingBanner";
 import { DeliveryAddressCard } from "./DeliveryAddressCard";
@@ -92,8 +91,10 @@ function BillingForm({
   const {
     addresses,
     selectedAddressId,
-    setSelectedAddressId,
+    selectAddress,
     selectedAddress,
+    addressNeedsConfirmation,
+    getAddressRevision,
     loadingAddresses,
     addressLoadFailed,
     setAddressRetry,
@@ -116,6 +117,8 @@ function BillingForm({
     cancellingPending,
     sessionExpiredPending,
     pendingStatusFeedback,
+    paymentRecoveryError,
+    setPaymentRecoveryError,
     canCancelPending,
     isPaymentUnpaid,
     isConfirmingOrder,
@@ -173,11 +176,12 @@ function BillingForm({
       setSyncingAddressPricing(false);
       return;
     }
-    if (!selectedAddress || isSubmittingRef.current) return;
+    if (!selectedAddress || loadingAddresses || isSubmittingRef.current) return;
 
     const addressResult = buildCheckoutAddresses(selectedAddress, user);
     if (addressResult.error) return;
     const { billingAddress, shippingAddress } = addressResult;
+    const addressRevision = getAddressRevision();
 
     const syncKey = buildAddressPricingSyncKey(user.id, selectedAddress, shippingAddress);
     const attemptKey = `${syncKey}|${cartItemsKey}`;
@@ -206,7 +210,7 @@ function BillingForm({
       shippingAddress,
       updateCartCustomerFn: updateCartCustomer,
       updateCartFn: updateCart,
-      isStillCurrent: () => !cancelled && activeUserRef.current === user.id,
+      isStillCurrent: () => !cancelled && activeUserRef.current === user.id && getAddressRevision() === addressRevision,
     })
       .then((result) => {
         if (cancelled || activeUserRef.current !== user.id) return;
@@ -237,6 +241,8 @@ function BillingForm({
     isAuthenticated,
     user,
     selectedAddress,
+    loadingAddresses,
+    getAddressRevision,
     hasCartItems,
     paymentRecovery,
     cartItemsKey,
@@ -319,6 +325,7 @@ function BillingForm({
       return;
     }
 
+    const addressRevision = getAddressRevision();
     try {
       isSubmittingRef.current = true;
       setLoading(true);
@@ -403,6 +410,11 @@ function BillingForm({
         finalTotal: effectiveFinalTotal,
         billingAddress,
         shippingAddress,
+        canStartPayment: () => {
+          if (getAddressRevision() === addressRevision) return true;
+          setShowAddressModal(true);
+          return false;
+        },
         idempotencyKeyRef,
         activeOrderRef,
         activeUserRef,
@@ -411,6 +423,7 @@ function BillingForm({
         setLoading,
         setPaymentStep,
         setError,
+        setPaymentRecoveryError,
         setIsPersistentPending,
         refreshCart,
         navigate,
@@ -595,6 +608,8 @@ function BillingForm({
       : !recoveryOnly && isPaymentUnpaid && canCancelPending
       ? "payment_retry"
       : "payment_status"
+    : addressNeedsConfirmation && addresses.length > 0
+    ? "select_address"
     : unconfirmedQuote
     ? "confirm_quote"
     : authLoading || isReconnecting
@@ -618,6 +633,7 @@ function BillingForm({
   const isDisabled =
     loading ||
     cancellingPending ||
+    (!paymentRecovery && loadingAddresses) ||
     checkoutAction === "loading_addresses" ||
     checkoutAction === "syncing_pricing" ||
     checkoutAction === "auth_loading" ||
@@ -643,6 +659,8 @@ function BillingForm({
       );
     } else if (checkoutAction === "retry_addresses") {
       setAddressRetry((value) => value + 1);
+    } else if (checkoutAction === "select_address") {
+      setShowAddressModal(true);
     } else if (checkoutAction === "review_cart") {
       const item = document.querySelector('[data-stock-issue="true"]');
       item?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -674,9 +692,9 @@ function BillingForm({
         </div>
       )}
 
-      {error && (
+      {(paymentRecoveryError || error) && (
         <div className="checkout-error-banner rounded-xl border px-3.5 py-2.5 text-xs font-bold shadow-xs">
-          {error}
+          {paymentRecoveryError || error}
         </div>
       )}
 
@@ -773,14 +791,19 @@ function BillingForm({
         </div>
       )}
 
+      {addressNeedsConfirmation && !loadingAddresses && !addressLoadFailed && !paymentRecovery && (
+        <p role="status" className="text-sm font-semibold text-[#475569]">
+          Your delivery address changed. Choose or add an address to continue.
+        </p>
+      )}
+
       <AddressSelectionModal
-        isOpen={showAddressModal && !paymentRecovery}
+        isOpen={showAddressModal && !paymentRecovery && !loadingAddresses}
         onClose={() => setShowAddressModal(false)}
         addresses={addresses}
         selectedAddressId={selectedAddressId}
         onSelectAddress={(addrIdStr) => {
-          setSelectedAddressId(addrIdStr);
-          if (user?.id) safeStorage.setItem(`selected_address_id_${user.id}`, addrIdStr);
+          selectAddress(addrIdStr);
           setShowAddressModal(false);
         }}
         onAddNewAddress={() => {

@@ -390,9 +390,11 @@ export const updateCheckout = async (checkoutData, config = {}) => {
   return response.data;
 };
 
-export const getStoreHours = async () => {
+export const getStoreHours = async ({ signal } = {}) => {
   const response = await axios.get(`${API_URL}/store-hours`, {
     withCredentials: true,
+    signal,
+    timeout: 12000,
   });
   return response.data;
 };

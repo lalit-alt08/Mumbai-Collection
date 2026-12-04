@@ -23,7 +23,8 @@ test("pending checkout renders while checking and when idle", async () => {
     }));
     assert.match(cooldown, /<button[^>]*\sdisabled=""[^>]*><span>Check payment status/);
     assert.match(idle, /Check payment status/);
-    assert.doesNotMatch(idle, /Cancel checkout/);
+    assert.match(idle, /Payment pending/);
+    assert.doesNotMatch(idle, /checkout-pending-desc|Cancel checkout|Try Paying Again/);
     const cancellable = renderToStaticMarkup(React.createElement(CheckoutBottomBar, { ...props, canCancelPending: true }));
     assert.match(cancellable, /Cancel checkout/);
     const retryable = renderToStaticMarkup(React.createElement(CheckoutBottomBar, { ...props, checkoutAction: "payment_retry", isPaymentUnpaid: true, canCancelPending: true }));
@@ -50,6 +51,14 @@ test("pending checkout renders while checking and when idle", async () => {
     const refundPending = renderToStaticMarkup(React.createElement(CheckoutBottomBar, { ...props, isRefundPending: true, pendingStatusFeedback: "Refund pending — confirming your refund with Razorpay.", canCancelPending: false }));
     assert.match(refundPending, /Refund pending/);
     assert.doesNotMatch(refundPending, /Cancel checkout/);
+
+    const { CustomerPendingPaymentBanner } = await server.ssrLoadModule("/src/components/orders/CustomerPendingPaymentBanner.jsx");
+    const processingOrder = renderToStaticMarkup(React.createElement(CustomerPendingPaymentBanner, {
+      pendingPayment: { razorpay_order_id: "order_pending" }, paymentState: "processing",
+    }));
+    assert.match(processingOrder, /Payment pending/);
+    assert.match(processingOrder, /Check payment/);
+    assert.doesNotMatch(processingOrder, /<p\b|Bank processing|Cancel checkout|Try Paying/);
   } finally {
     await server.close();
   }

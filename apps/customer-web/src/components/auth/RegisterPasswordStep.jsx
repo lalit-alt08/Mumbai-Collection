@@ -53,7 +53,7 @@ export function RegisterPasswordStep({
             aria-describedby="password-help"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="h-[52px] w-full rounded-2xl border border-[#E2E8F0] bg-[#F0F8E8] pl-11 pr-12 text-[15px] font-medium text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:border-[#22499F] focus:ring-4 focus:ring-[#22499F]/15"
+            className="h-[52px] w-full rounded-full border border-[#E2E8F0] bg-[#F0F8E8] pl-11 pr-12 text-[15px] font-medium text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:border-[#22499F] focus:ring-4 focus:ring-[#22499F]/15"
           />
           <button
             type="button"
@@ -109,7 +109,7 @@ export function RegisterPasswordStep({
             placeholder="Re-enter your password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className="h-[52px] w-full rounded-2xl border border-[#E2E8F0] bg-[#F0F8E8] pl-11 pr-12 text-[15px] font-medium text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:border-[#22499F] focus:ring-4 focus:ring-[#22499F]/15"
+            className="h-[52px] w-full rounded-full border border-[#E2E8F0] bg-[#F0F8E8] pl-11 pr-12 text-[15px] font-medium text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:border-[#22499F] focus:ring-4 focus:ring-[#22499F]/15"
           />
           <button
             type="button"
@@ -131,7 +131,7 @@ export function RegisterPasswordStep({
       <button
         type="submit"
         disabled={loading}
-        className="mt-1 flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#22499F] text-[15px] sm:text-[16px] font-black text-[#FFFFFF] shadow-lg transition-all hover:bg-[#1B3B82] active:scale-[0.98] disabled:opacity-60 cursor-pointer"
+        className="mt-1 flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[#22499F] text-[15px] sm:text-[16px] font-black text-[#FFFFFF] shadow-lg transition-all hover:bg-[#1B3B82] active:scale-[0.98] disabled:opacity-60 cursor-pointer"
       >
         <span>{loading ? "Creating Account..." : "Create Account"}</span>
         {!loading && <ArrowRight size={18} />}

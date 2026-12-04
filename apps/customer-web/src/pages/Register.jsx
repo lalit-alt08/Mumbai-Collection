@@ -391,14 +391,14 @@ function Register() {
               <button
                 type="button"
                 onClick={() => navigate("/", { replace: true })}
-                className="flex h-[50px] w-full items-center justify-center rounded-2xl bg-[#22499F] text-[15px] font-black text-[#FFFFFF] shadow-md transition hover:bg-[#1B3B82] active:scale-[0.98] cursor-pointer"
+                className="flex h-[50px] w-full items-center justify-center rounded-full bg-[#22499F] text-[15px] font-black text-[#FFFFFF] shadow-md transition hover:bg-[#1B3B82] active:scale-[0.98] cursor-pointer"
               >
                 Go to Home
               </button>
               <button
                 type="button"
                 onClick={() => navigate("/account")}
-                className="flex h-[48px] w-full items-center justify-center rounded-2xl border border-[#E2E8F0] bg-[#F0F8E8] text-[14.5px] font-bold text-[#1E293B] transition hover:border-[#22499F]/40 active:scale-[0.98] cursor-pointer"
+                className="flex h-[48px] w-full items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F0F8E8] text-[14.5px] font-bold text-[#1E293B] transition hover:border-[#22499F]/40 active:scale-[0.98] cursor-pointer"
               >
                 My Account
               </button>

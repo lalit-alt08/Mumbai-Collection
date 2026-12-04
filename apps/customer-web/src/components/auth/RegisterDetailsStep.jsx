@@ -67,7 +67,7 @@ export function RegisterDetailsStep({
                   setFirstNameError("");
                   setError("");
                 }}
-                className={`h-[44px] sm:h-[48px] md:h-[50px] w-full rounded-xl sm:rounded-2xl border bg-[#F0F8E8] pl-9 pr-3 text-[14px] sm:pl-10 sm:text-[15px] text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:bg-[#F0F8E8] focus:ring-4 focus:ring-[#22499F]/15 ${
+                className={`h-[44px] sm:h-[48px] md:h-[50px] w-full rounded-full border bg-[#F0F8E8] pl-9 pr-3 text-[14px] sm:pl-10 sm:text-[15px] text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:bg-[#F0F8E8] focus:ring-4 focus:ring-[#22499F]/15 ${
                   firstNameError
                     ? "border-rose-400 focus:border-rose-400"
                     : "border-[#E2E8F0] focus:border-[#22499F]"
@@ -99,7 +99,7 @@ export function RegisterDetailsStep({
                   setLastNameError("");
                   setError("");
                 }}
-                className={`h-[44px] sm:h-[48px] md:h-[50px] w-full rounded-xl sm:rounded-2xl border bg-[#F0F8E8] pl-9 pr-3 text-[14px] sm:pl-10 sm:text-[15px] text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:bg-[#F0F8E8] focus:ring-4 focus:ring-[#22499F]/15 ${
+                className={`h-[44px] sm:h-[48px] md:h-[50px] w-full rounded-full border bg-[#F0F8E8] pl-9 pr-3 text-[14px] sm:pl-10 sm:text-[15px] text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:bg-[#F0F8E8] focus:ring-4 focus:ring-[#22499F]/15 ${
                   lastNameError
                     ? "border-rose-500 focus:border-rose-500"
                     : "border-[#E2E8F0] focus:border-[#22499F]"
@@ -132,7 +132,7 @@ export function RegisterDetailsStep({
                 setEmailError("");
                 setError("");
               }}
-              className={`h-[44px] sm:h-[48px] md:h-[50px] w-full rounded-xl sm:rounded-2xl border bg-[#F0F8E8] pl-9 pr-3 text-[14px] sm:pl-10 sm:text-[15px] text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:bg-[#F0F8E8] focus:ring-4 focus:ring-[#22499F]/15 ${
+              className={`h-[44px] sm:h-[48px] md:h-[50px] w-full rounded-full border bg-[#F0F8E8] pl-9 pr-3 text-[14px] sm:pl-10 sm:text-[15px] text-[#1E293B] placeholder-[#64748B] outline-none transition-all focus:bg-[#F0F8E8] focus:ring-4 focus:ring-[#22499F]/15 ${
                 emailError
                   ? "border-rose-500 focus:border-rose-500"
                   : "border-[#E2E8F0] focus:border-[#22499F]"
@@ -192,7 +192,7 @@ export function RegisterDetailsStep({
         <button
           type="submit"
           disabled={!acceptedTerms || loading || googleBusy}
-          className="mt-1 flex h-[44px] sm:h-[48px] md:h-[50px] w-full items-center justify-center gap-2 rounded-xl sm:rounded-2xl bg-[#22499F] text-[15px] font-black text-[#FFFFFF] shadow-lg transition-all hover:bg-[#1B3B82] hover:text-[#FFFFFF] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
+          className="mt-1 flex h-[44px] sm:h-[48px] md:h-[50px] w-full items-center justify-center gap-2 rounded-full bg-[#22499F] text-[15px] font-black text-[#FFFFFF] shadow-lg transition-all hover:bg-[#1B3B82] hover:text-[#FFFFFF] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
         >
           {loading ? "Sending verification code..." : "Continue"}
           {!loading && <ArrowRight size={17} />}
@@ -214,7 +214,6 @@ export function RegisterDetailsStep({
           disabled={!acceptedTerms || loading}
           termsVersion={acceptedTerms ? ACCOUNT_TERMS_VERSION : undefined}
           onBusyChange={onGoogleBusyChange}
-          onError={(msg) => setError(msg)}
         />
       </div>
 

@@ -13,7 +13,7 @@ import {
 } from "../services/authService";
 
 import { clearCartSession, invalidateCartRequests } from "../services/storeApi";
-import { clearSavedAddresses, SAVED_ADDRESSES_CHANGED } from "../services/savedAddresses.js";
+import { clearSavedAddresses, notifySavedAddressesChanged, SAVED_ADDRESSES_CHANGED } from "../services/savedAddresses.js";
 import safeStorage, { safeSessionStorage } from "../utils/safeStorage.js";
 import { startSessionReconnect } from "../utils/sessionReconnect.js";
 
@@ -280,7 +280,7 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const onStorage = (event) => {
       if (event.key === SAVED_ADDRESSES_CHANGED) {
-        clearSavedAddresses();
+        notifySavedAddressesChanged();
       } else if (event.key === "mc_explicit_logout" && event.newValue === "true") {
         handleSessionExpired();
       } else if (event.key === "mc_auth_session_change" && event.newValue) {

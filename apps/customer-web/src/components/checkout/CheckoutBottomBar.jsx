@@ -32,6 +32,13 @@ export function CheckoutBottomBar({
 }) {
   const paymentRecovery = recoveryOnly || hasActivePendingPayment || checkoutAction === "legacy_payment";
   const paymentCheckLabel = manualCheckStatus === "checking" ? "Verifying payment…" : "Check payment status";
+  const pendingDescription = isRefundPending
+    ? pendingStatusFeedback || "Confirming your refund with Razorpay."
+    : isConfirmingOrder
+    ? "Completing your order confirmation. Please do not pay again."
+    : canCancelPending && !recoveryOnly
+    ? "Cancel this checkout to edit your cart."
+    : "";
 
   const handleAddressCapsuleClick = () => {
     if (requiresSignIn) {
@@ -138,15 +145,11 @@ export function CheckoutBottomBar({
                         ? "No payment received"
                         : "Payment pending"}
                     </p>
-                    <p className="checkout-pending-desc text-[10px] leading-tight mt-0.5 break-words">
-                      {isRefundPending
-                        ? pendingStatusFeedback || "Confirming your refund with Razorpay."
-                        : isConfirmingOrder
-                        ? "Completing your order confirmation. Please do not pay again."
-                        : canCancelPending && !recoveryOnly
-                        ? "Cancel this checkout to edit your cart."
-                        : "Check payment status to continue"}
-                    </p>
+                    {pendingDescription && (
+                      <p className="checkout-pending-desc text-[10px] leading-tight mt-0.5 break-words">
+                        {pendingDescription}
+                      </p>
+                    )}
                   </div>
                 </div>
                 {canCancelPending && (
@@ -259,6 +262,8 @@ export function CheckoutBottomBar({
                 </>
               ) : checkoutAction === "retry_addresses" ? (
                 <span>Try again</span>
+              ) : checkoutAction === "select_address" ? (
+                <span>Choose delivery address</span>
               ) : checkoutAction === "review_cart" ? (
                 <span>Review cart</span>
               ) : checkoutAction === "keep_shopping" ? (

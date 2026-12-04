@@ -14,10 +14,15 @@ export function clearSavedAddresses() {
   previous?.controller.abort();
 }
 
+export function notifySavedAddressesChanged() {
+  clearSavedAddresses();
+  globalThis.window?.dispatchEvent(new Event(SAVED_ADDRESSES_CHANGED));
+}
+
 export function trackSavedAddressWrite(request) {
   // A lost response can still mean the server applied the change.
   return request.finally(() => {
-    clearSavedAddresses();
+    notifySavedAddressesChanged();
     safeStorage.setItem(SAVED_ADDRESSES_CHANGED, `${Date.now()}-${Math.random()}`);
   });
 }

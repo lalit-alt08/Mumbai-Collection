@@ -7,14 +7,14 @@ const PAYMENT_LABELS = {
   unpaid: ["No Payment Received", "UNPAID", "unpaid"],
   confirming: ["Payment received", "CONFIRMING ORDER", "pending"],
   refund_pending: ["Refund pending", "REFUND PENDING", "pending"],
-  processing: ["Bank processing payment", "PROCESSING", "pending"],
-  pending: ["Payment pending", "PENDING", "pending"],
+  pending: ["Payment pending"],
 };
 
 export function CustomerPendingPaymentBanner({
   pendingPayment,
   pendingFeedback,
   checkingPending,
+  paymentActionBusy,
   cancellingPending,
   canCancelPending,
   paymentState,
@@ -47,13 +47,13 @@ export function CustomerPendingPaymentBanner({
               <h3 role="status" aria-live="polite" className="text-sm font-extrabold text-[#1E293B] whitespace-nowrap">
                 {title}
               </h3>
-              <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold border whitespace-nowrap status-pill-${style}`}>
-                {label}
-              </span>
+              {label && (
+                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold border whitespace-nowrap status-pill-${style}`}>
+                  {label}
+                </span>
+              )}
             </div>
-            <p className="mt-1 text-xs text-[#64748B] leading-relaxed">
-              {pendingFeedback || "Check payment for the latest status. If money was debited, please do not pay again."}
-            </p>
+            {pendingFeedback && <p className="mt-1 text-xs text-[#64748B] leading-relaxed">{pendingFeedback}</p>}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
@@ -68,7 +68,7 @@ export function CustomerPendingPaymentBanner({
           <button
             type="button"
             onClick={() => onCheckPending(pendingPayment.razorpay_order_id)}
-            disabled={checkingPending || cancellingPending}
+            disabled={paymentActionBusy || checkingPending || cancellingPending}
             className={`rounded-full px-4 py-2 text-xs font-black shadow-xs active:scale-95 cursor-pointer disabled:opacity-50 ${
               isPaymentUnpaid
                 ? "border border-[#E2E8F0] bg-white text-[#1E293B] hover:bg-slate-50"
@@ -81,7 +81,7 @@ export function CustomerPendingPaymentBanner({
             <button
               type="button"
               onClick={() => onCancelPending(pendingPayment.razorpay_order_id)}
-              disabled={cancellingPending || checkingPending}
+              disabled={paymentActionBusy || cancellingPending || checkingPending}
               className="pending-cancel-pill active:scale-95 cursor-pointer disabled:opacity-50"
             >
               {cancellingPending ? "Ending attempt…" : "Cancel checkout"}

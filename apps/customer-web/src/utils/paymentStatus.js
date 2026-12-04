@@ -41,7 +41,7 @@ export function describePaymentStatus(result) {
     return outcome("confirming", "Payment received · Confirming your order");
   }
   if (result?.processing || result?.authorized) {
-    return outcome("processing", "Payment is processing with your bank. Please check again in a moment.");
+    return { state: "processing", message: "" };
   }
   if (result?.payment_unpaid === true || (result?.can_cancel === true && result?.paid === false)) {
     return {

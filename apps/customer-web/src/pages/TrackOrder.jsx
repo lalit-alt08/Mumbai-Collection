@@ -25,6 +25,7 @@ import { isValidPersonName } from "../utils/nameValidator";
 import { formatOrderPlacedDateTime } from "../utils/orderDateTime.js";
 
 const RESUME_REFRESH_COOLDOWN_MS = 1000;
+const TERMINAL_REFRESH_COOLDOWN_MS = 30_000;
 
 function TrackOrder() {
   const { orderId } = useParams();
@@ -181,19 +182,11 @@ function TrackOrder() {
       currentOrder.status === "refunded" ||
       currentOrder.status === "failed";
 
-    if (isTerminalState) {
-      if (pollTimerRef.current) {
-        clearTimeout(pollTimerRef.current);
-        pollTimerRef.current = null;
-      }
-      return;
-    }
-
     let isDisposed = false;
     const canPoll = () => !isDisposed && !document.hidden && navigator.onLine !== false;
 
     const scheduleNextPoll = () => {
-      if (!pollTimerRef.current && canPoll()) {
+      if (!isTerminalState && !pollTimerRef.current && canPoll()) {
         pollCountRef.current += 1;
         // Adaptive polling interval: 30s initial, 60s medium, 120s long-stay
         const baseInterval =
@@ -223,8 +216,9 @@ function TrackOrder() {
       if (!canPoll()) return;
       const now = Date.now();
       const lastRefresh = lastResumeRefreshRef.current;
+      const cooldown = isTerminalState ? TERMINAL_REFRESH_COOLDOWN_MS : RESUME_REFRESH_COOLDOWN_MS;
       if (requestControllerRef.current || (
-        lastRefresh?.orderId === activeOrderId && now - lastRefresh.at < RESUME_REFRESH_COOLDOWN_MS
+        lastRefresh?.orderId === activeOrderId && now - lastRefresh.at < cooldown
       )) {
         scheduleNextPoll();
         return;

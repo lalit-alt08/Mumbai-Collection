@@ -1,5 +1,5 @@
 import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useEffectEvent, useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ChevronLeft,
@@ -10,9 +10,11 @@ import { CustomerOrderCard } from "../components/orders/CustomerOrderCard.jsx";
 import { triggerHaptic } from "../utils/haptics";
 import { getMyOrders } from "../services/orderService";
 import { checkPaymentStatus, cancelPaymentOrder } from "../services/paymentService";
-import { describePaymentStatus } from "../utils/paymentStatus";
+import { describePaymentStatus, isCheckoutCancellationConfirmed } from "../utils/paymentStatus";
 import {
   getPendingPayment,
+  setPendingPayment as storePendingPayment,
+  subscribeToPendingPayment,
   clearPendingPayment,
   clearCheckoutIdempotencyKey,
   buildOrderSuccessNavigationState,
@@ -32,13 +34,19 @@ function Orders() {
   const [expandedOrderId, setExpandedOrderId] = useState(null);
 
   const [pendingPayment, setPendingPayment] = useState(null);
-  const [checkingPending, setCheckingPending] = useState(false);
+  const [paymentCheck, setPaymentCheck] = useState(null);
+  const paymentCheckRef = useRef(null);
+  const [cardFeedback, setCardFeedback] = useState(null);
   const [cancellingPending, setCancellingPending] = useState(false);
   const [pendingFeedback, setPendingFeedback] = useState("");
   const [cancelPermission, setCancelPermission] = useState(null);
   const [paymentState, setPaymentState] = useState(null);
-  const paymentIdentityRef = useRef(null);
-  paymentIdentityRef.current = `${user?.id || ""}:${pendingPayment?.razorpay_order_id || ""}`;
+  const activeUserRef = useRef(user?.id);
+  activeUserRef.current = user?.id;
+  const pendingOrderId = pendingPayment?.razorpay_order_id;
+  const pendingIdentity = `${user?.id || ""}:${pendingOrderId || ""}`;
+  const checkingPending = paymentCheck?.source === "pending" && paymentCheck.orderId === pendingOrderId;
+  const paymentActionBusy = Boolean(paymentCheck) || cancellingPending;
 
   const [page, setPage] = useState(1);
   const [totalOrders, setTotalOrders] = useState(0);
@@ -51,13 +59,9 @@ function Orders() {
 
   const fetchOrders = async (targetPage = 1, isLoadMore = false) => {
     const safePage = typeof targetPage === "number" && Number.isInteger(targetPage) && targetPage > 0 ? targetPage : 1;
-    let controller = null;
-    if (!isLoadMore) {
-      abortControllerRef.current?.abort();
-      controller = new AbortController();
-      abortControllerRef.current = controller;
-    }
-    const currentSignal = isLoadMore ? undefined : controller?.signal;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     try {
       if (isLoadMore) {
@@ -65,6 +69,7 @@ function Orders() {
         setLoadMoreError("");
       } else {
         setLoading(true);
+        setLoadingMore(false);
         setError("");
         setLoadMoreError("");
       }
@@ -73,7 +78,7 @@ function Orders() {
         page: safePage,
         per_page: 10,
         email: userEmail,
-        signal: currentSignal,
+        signal: controller.signal,
       });
 
       if (controller?.signal?.aborted) return;
@@ -124,88 +129,132 @@ function Orders() {
     return () => {
       abortControllerRef.current?.abort();
     };
-  }, [userEmail]);
+  }, [user?.id, userEmail]);
+
+  const refreshAfterExternalCheckout = useEffectEvent(() => {
+    void fetchOrders(1, false);
+  });
 
   useEffect(() => {
-    setCancelPermission(null);
-    setPendingFeedback("");
-    setCheckingPending(false);
-    setCancellingPending(false);
-    setPaymentState(null);
-    const checkStoredPending = () => {
-      const stored = getPendingPayment(user?.id);
-      if (stored?.razorpay_order_id) {
-        setPendingPayment(stored);
-      } else {
-        setPendingPayment(null);
+    const userId = user?.id;
+    let currentOrderId;
+    setCardFeedback(null);
+    setPaymentCheck(null);
+    const checkStoredPending = (event) => {
+      const stored = getPendingPayment(userId);
+      const orderId = stored?.razorpay_order_id || null;
+      if (orderId !== currentOrderId) {
+        const clearedExternally = userId && currentOrderId && !orderId &&
+          (event?.type === "storage" || event?.type === "focus");
+        currentOrderId = orderId;
+        if (paymentCheckRef.current?.source === "pending") {
+          paymentCheckRef.current = null;
+          setPaymentCheck(null);
+        }
+        setCancelPermission(null);
+        setPendingFeedback("");
+        setCancellingPending(false);
+        setPaymentState(null);
+        if (clearedExternally) refreshAfterExternalCheckout();
       }
+      setPendingPayment(orderId ? stored : null);
     };
 
     checkStoredPending();
+    const unsubscribe = subscribeToPendingPayment(checkStoredPending);
     window.addEventListener("focus", checkStoredPending);
-    return () => window.removeEventListener("focus", checkStoredPending);
+    return () => {
+      paymentCheckRef.current = null;
+      unsubscribe();
+      window.removeEventListener("focus", checkStoredPending);
+    };
   }, [user?.id]);
 
-  const handleCheckPending = async (rzpOrderId) => {
-    const idToCheck = rzpOrderId || pendingPayment?.razorpay_order_id;
-    if (!idToCheck) return;
+  const handleCheckPending = async (idToCheck, source = "pending") => {
+    const userId = user?.id;
+    const isStoredCheckout = () => getPendingPayment(userId)?.razorpay_order_id === idToCheck;
+    if (!userId || !idToCheck || paymentCheckRef.current || cancellingPending ||
+        (source === "pending" && !isStoredCheckout())) return;
 
-    const identity = `${user?.id || ""}:${idToCheck}`;
-    try {
+    const check = { orderId: idToCheck, source };
+    paymentCheckRef.current = check;
+    setPaymentCheck(check);
+    const isCurrentCheck = () => activeUserRef.current === userId && paymentCheckRef.current === check;
+    if (isStoredCheckout()) {
       setCancelPermission(null);
-      setCheckingPending(true);
       setPendingFeedback("");
+    }
+    if (source === "card") setCardFeedback(null);
+    try {
       const res = await checkPaymentStatus(idToCheck);
-      if (paymentIdentityRef.current !== identity) return;
+      if (!isCurrentCheck()) return;
+      const matchesPending = isStoredCheckout();
+      if (source === "pending" && !matchesPending) return;
       const outcome = describePaymentStatus(res);
-      setPaymentState(outcome.state);
-      if (outcome.state === "unpaid" && res.can_cancel === true) setCancelPermission(identity);
+      if (matchesPending && ["confirmed", "refunded", "ended"].includes(outcome.state)) {
+        clearPendingPayment(userId);
+        clearCheckoutIdempotencyKey(userId);
+      }
       if (outcome.state === "confirmed") {
-        clearPendingPayment(user?.id);
-        clearCheckoutIdempotencyKey(user?.id);
-        setPendingPayment(null);
+        if (!matchesPending) {
+          navigate(`/orders/${res.order_id}/track`);
+          return;
+        }
         navigate(`/order-success/${res.order_id}`, {
           state: buildOrderSuccessNavigationState({
-            userId: user.id,
+            userId,
             orderId: res.order_id,
             status: res.orderStatus || "Processing",
           }),
         });
         return;
       }
-      if (outcome.state === "review") {
-        setPendingPayment({ ...pendingPayment, support_required: true });
+      if (matchesPending) {
+        setPaymentState(outcome.state);
+        if (outcome.state === "unpaid" && res.can_cancel === true) setCancelPermission(`${userId}:${idToCheck}`);
+        if (outcome.state === "review") {
+          storePendingPayment({ ...getPendingPayment(userId), support_required: true, message: outcome.message }, userId);
+        }
+        setPendingFeedback(outcome.message);
       }
       if (outcome.state === "refunded" || outcome.state === "ended") {
-        clearPendingPayment(user?.id);
-        setPendingPayment(null);
-        fetchOrders(1, false);
+        void fetchOrders(1, false);
       }
-      setPendingFeedback(outcome.message);
+      if (source === "card") {
+        const message = outcome.state === "unpaid" && !matchesPending ? "No payment received for this order." : outcome.message || "Payment pending.";
+        setCardFeedback({ orderId: idToCheck, message });
+      }
     } catch (_) {
-      if (paymentIdentityRef.current === identity) {
+      if (!isCurrentCheck()) return;
+      const message = "Couldn’t check payment status. Please check again.";
+      if (isStoredCheckout()) {
         setPaymentState("unknown");
-        setPendingFeedback("Could not check payment status with gateway right now. Please tap to retry.");
+        setPendingFeedback(message);
       }
+      if (source === "card") setCardFeedback({ orderId: idToCheck, message });
     } finally {
-      if (paymentIdentityRef.current === identity) setCheckingPending(false);
+      if (paymentCheckRef.current === check) {
+        paymentCheckRef.current = null;
+        setPaymentCheck(null);
+      }
     }
   };
 
   const handleCancelPending = async (rzpOrderId) => {
-    const idToCancel = rzpOrderId || pendingPayment?.razorpay_order_id;
-    const identity = `${user?.id || ""}:${idToCancel}`;
-    if (!idToCancel || cancellingPending || checkingPending || cancelPermission !== identity) return;
+    const idToCancel = rzpOrderId || pendingOrderId;
+    const userId = user?.id;
+    const isCurrentCancellation = () => activeUserRef.current === userId && getPendingPayment(userId)?.razorpay_order_id === idToCancel;
+    if (!userId || !idToCancel || cancellingPending || paymentCheckRef.current ||
+        cancelPermission !== `${userId}:${idToCancel}` || !isCurrentCancellation()) return;
 
     try {
       setCancellingPending(true);
       setCancelPermission(null);
       const res = await cancelPaymentOrder(idToCancel);
-      if (paymentIdentityRef.current !== identity) return;
-      if (res?.cancelled || res?.terminal) {
-        clearPendingPayment(user?.id);
-        clearCheckoutIdempotencyKey(user?.id);
-        setPendingPayment(null);
+      if (!isCurrentCancellation()) return;
+      if (isCheckoutCancellationConfirmed(res)) {
+        clearPendingPayment(userId);
+        clearCheckoutIdempotencyKey(userId);
         setPendingFeedback(res?.message || "Checkout attempt ended and reserved items released.");
         fetchOrders(1, false);
       } else if (res?.code === "PAYMENT_ALREADY_CAPTURED" || res?.code === "PAYMENT_PROCESSING") {
@@ -214,11 +263,11 @@ function Orders() {
         setPendingFeedback(getFriendlyErrorMessage(res, "Could not confirm cancellation. Check payment status before trying again."));
       }
     } catch (err) {
-      if (paymentIdentityRef.current === identity) {
+      if (isCurrentCancellation()) {
         setPendingFeedback(getFriendlyErrorMessage(err, "Could not confirm cancellation. Check payment status before trying again."));
       }
     } finally {
-      if (paymentIdentityRef.current === identity) setCancellingPending(false);
+      if (isCurrentCancellation()) setCancellingPending(false);
     }
   };
 
@@ -295,8 +344,9 @@ function Orders() {
           pendingPayment={pendingPayment}
           pendingFeedback={pendingFeedback}
           checkingPending={checkingPending}
+          paymentActionBusy={paymentActionBusy}
           cancellingPending={cancellingPending}
-          canCancelPending={!checkingPending && cancelPermission === paymentIdentityRef.current}
+          canCancelPending={cancelPermission === pendingIdentity}
           paymentState={paymentState}
           onCheckPending={handleCheckPending}
           onCancelPending={handleCancelPending}
@@ -374,8 +424,10 @@ function Orders() {
                 order={order}
                 isExpanded={expandedOrderId === order.id}
                 onToggleExpand={toggleExpandOrder}
-                checkingPending={checkingPending}
-                onCheckPending={handleCheckPending}
+                checkingRzpOrderId={paymentCheck?.source === "card" ? paymentCheck.orderId : null}
+                paymentActionBusy={paymentActionBusy}
+                cardFeedback={cardFeedback}
+                onCheckPending={(id) => handleCheckPending(id, "card")}
                 formatDate={formatDate}
               />
             ))}
