@@ -652,6 +652,11 @@ add_action('rest_api_init', function () {
         'callback'            => 'mumbai_admin_update_employee_status',
         'permission_callback' => 'mumbai_internal_server_permission',
     ]);
+    register_rest_route('mumbai-auth/v1', '/admin/employees/archive', [
+        'methods'             => 'POST',
+        'callback'            => 'mumbai_admin_archive_employee',
+        'permission_callback' => 'mumbai_internal_server_permission',
+    ]);
     register_rest_route('mumbai-auth/v1', '/admin/employees/revoke-sessions', [
         'methods'             => 'POST',
         'callback'            => 'mumbai_admin_revoke_employee_sessions',
@@ -6424,6 +6429,29 @@ function mumbai_require_employee_transition($user_id, array $allowed_statuses) {
     return $user;
 }
 
+function mumbai_admin_archive_employee(WP_REST_Request $request) {
+    $user_id = absint($request->get_param('user_id') ?? 0);
+    $admin_id = absint($request->get_param('admin_id') ?? 0);
+    if (!$user_id || $user_id === $admin_id) {
+        return new WP_Error('invalid_target', 'Choose an inactive staff entry.', ['status' => 400]);
+    }
+
+    return mumbai_with_user_session_lock($user_id, function () use ($user_id, $admin_id) {
+        $user = mumbai_require_employee_transition($user_id, ['deactivated', 'rejected', 'archived']);
+        if (is_wp_error($user)) return $user;
+
+        $status = get_user_meta($user_id, '_mumbai_employee_status', true);
+        if ($status !== 'archived') {
+            if (!update_user_meta($user_id, '_mumbai_employee_status', 'archived', $status)) {
+                return new WP_Error('employee_archive_failed', 'Unable to remove the staff entry.', ['status' => 503]);
+            }
+            mumbai_log("Inactive staff entry archived for user {$user_id} by admin {$admin_id} (previous_status={$status})");
+        }
+
+        return rest_ensure_response(['success' => true, 'message' => 'Removed from staff list.']);
+    });
+}
+
 /**
  * Get all employees, pending access requests, and allowlisted emails
  */
@@ -6498,6 +6526,9 @@ function mumbai_admin_get_employees(WP_REST_Request $request) {
 
         $email = strtolower(trim($u->user_email));
         $processed_emails[] = $email;
+        if ($status === 'archived') {
+            continue;
+        }
 
         $name = trim($u->display_name);
         if (empty($name)) {
@@ -6626,7 +6657,7 @@ function mumbai_admin_request_employee_access(WP_REST_Request $request) {
 
     if ($user) {
         return mumbai_with_user_session_lock($user->ID, function () use ($user, $notes, $admin_id) {
-            $current = mumbai_require_employee_transition($user->ID, ['', 'pending', 'rejected', 'deactivated']);
+            $current = mumbai_require_employee_transition($user->ID, ['', 'pending', 'rejected', 'deactivated', 'archived']);
             if (is_wp_error($current)) return $current;
             if (mumbai_is_google_only_account($current)) {
                 return new WP_Error('google_only_account', 'Staff access requires an email-and-password account.', ['status' => 400]);

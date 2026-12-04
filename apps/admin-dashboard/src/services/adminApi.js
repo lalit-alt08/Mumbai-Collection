@@ -155,6 +155,11 @@ export const revokeEmployeeSessions = async (id) => {
   return res.data;
 };
 
+export const archiveEmployee = async (id) => {
+  const res = await api.post(`/employees/${id}/archive`);
+  return res.data;
+};
+
 // Store Operating Hours Configuration
 export const getStoreHours = async () => {
   const res = await api.get("/store-hours");

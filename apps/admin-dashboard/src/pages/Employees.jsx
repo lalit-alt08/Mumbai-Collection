@@ -23,6 +23,7 @@ import {
   getEmployees,
   requestEmployeeAccess,
   removeEmployeeInvitation,
+  archiveEmployee,
   approveEmployee,
   rejectEmployee,
   updateEmployeeStatus,
@@ -153,6 +154,9 @@ function Employees() {
       } else if (actionType === "remove invitation") {
         const res = await removeEmployeeInvitation(actionTarget.email);
         showSuccess(res.message || "Staff invitation removed.");
+      } else if (actionType === "archive") {
+        const res = await archiveEmployee(actionTarget.id);
+        showSuccess(res.message || "Removed from staff list.");
       }
 
       setActionTarget(null);
@@ -527,6 +531,7 @@ function Employees() {
                         )}
 
                         {(emp.status === "deactivated" || emp.status === "rejected") && emp.is_registered && (
+                          <>
                           <button
                             onClick={() => {
                               setActionTarget(emp);
@@ -537,6 +542,18 @@ function Employees() {
                             <RotateCcw size={12} />
                             <span>Reactivate</span>
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActionTarget(emp);
+                              setActionType("archive");
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-bold text-gray-700 hover:bg-gray-100 transition cursor-pointer"
+                          >
+                            <X size={12} />
+                            <span>Remove from staff list</span>
+                          </button>
+                          </>
                         )}
 
                         {emp.status === "allowlisted" && (
@@ -638,13 +655,13 @@ function Employees() {
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <div className="flex items-center gap-2">
                 {actionType === "approve" && <CheckCircle2 size={18} className="text-emerald-600" />}
-                {(actionType === "reject" || actionType === "remove invitation") && <XCircle size={18} className="text-rose-600" />}
+                {(actionType === "reject" || actionType === "remove invitation" || actionType === "archive") && <XCircle size={18} className="text-rose-600" />}
                 {actionType === "deactivate" && <Ban size={18} className="text-rose-600" />}
                 {actionType === "reactivate" && <RotateCcw size={18} className="text-emerald-600" />}
                 {actionType === "revoke" && <KeyRound size={18} className="text-amber-600" />}
 
                 <h3 className="text-base font-black text-gray-900 capitalize">
-                  {actionType === "remove invitation" ? "Remove Staff Invitation" : `${actionType} Employee Access`}
+                  {actionType === "archive" ? "Remove from staff list" : actionType === "remove invitation" ? "Remove Staff Invitation" : `${actionType} Employee Access`}
                 </h3>
               </div>
               <button
@@ -716,6 +733,16 @@ function Employees() {
                 </div>
               )}
 
+              {actionType === "archive" && (
+                <>
+                  <p className="text-xs text-gray-600">
+                    This hides the inactive staff entry and preserves the customer account and order history.
+                    To grant staff access again, submit a new request for this email.
+                  </p>
+                  {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
+                </>
+              )}
+
               {actionType === "revoke" && (
                 <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-amber-800 space-y-1">
                   <div className="flex items-center gap-1.5 font-bold">
@@ -755,7 +782,7 @@ function Employees() {
                     : "bg-[#121417] hover:bg-gray-800"
                 }`}
               >
-                {actionLoading ? "Processing..." : "Confirm"}
+                {actionLoading ? "Processing..." : actionType === "archive" ? "Remove" : "Confirm"}
               </button>
             </div>
           </div>

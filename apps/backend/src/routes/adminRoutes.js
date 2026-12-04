@@ -34,6 +34,7 @@ import {
   getAdminEmployees,
   requestEmployeeAccess,
   removeEmployeeInvitation,
+  archiveEmployee,
   approveEmployee,
   rejectEmployee,
   updateEmployeeStatus,
@@ -314,6 +315,14 @@ router.patch(
   staffAccountLimiter,
   validateRequest({ params: schemas.idParam, body: schemas.employeeStatus }),
   updateEmployeeStatus
+);
+
+router.post(
+  "/employees/:id/archive",
+  ...requireStaff,
+  staffAccountLimiter,
+  validateRequest({ params: schemas.idParam }),
+  archiveEmployee
 );
 
 router.post(

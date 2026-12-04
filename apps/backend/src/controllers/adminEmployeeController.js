@@ -138,6 +138,22 @@ export const removeEmployeeInvitation = async (req, res) => {
   }
 };
 
+export const archiveEmployee = async (req, res) => {
+  try {
+    const response = await wp.post("/wp-json/mumbai-auth/v1/admin/employees/archive", {
+      user_id: Number(req.params.id),
+      admin_id: Number(req.wpUserId || req.user?.id || 0),
+    });
+    return res.json(response.data);
+  } catch (error) {
+    logError(req, error, "Archive employee error");
+    return res.status(error.response?.status || 500).json({
+      success: false,
+      message: error.response?.data?.message || "Failed to remove the staff entry.",
+    });
+  }
+};
+
 export const approveEmployee = async (req, res) => {
   try {
     const targetUserId = parseInt(req.params.id, 10);
