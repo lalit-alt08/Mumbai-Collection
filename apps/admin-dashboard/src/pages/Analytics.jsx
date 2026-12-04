@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useOutletContext } from "react-router-dom";
+import { useVisibleRevalidation } from "../hooks/useVisibleRevalidation.js";
 import {
   AlertCircle,
   CalendarDays,
@@ -52,6 +53,7 @@ function Analytics() {
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [appliedProduct, setAppliedProduct] = useState(null);
   const [productSearchLoading, setProductSearchLoading] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const searchRequestId = useRef(0);
   const productSearchAbortRef = useRef(null);
   const reportAbortRef = useRef(null);
@@ -160,7 +162,7 @@ function Analytics() {
     setAppliedProduct(selectedProduct);
   };
 
-  const setPreset = (preset) => {
+  const setPreset = (preset, { preserveProduct = false } = {}) => {
     const now = new Date();
     const to = getISTDate(now);
     let from = to;
@@ -195,8 +197,16 @@ function Analytics() {
     setDateTo(finalTo);
     setActivePreset(preset);
     setAppliedRange({ from, to: finalTo });
-    setAppliedProduct(selectedProduct);
+    if (!preserveProduct) setAppliedProduct(selectedProduct);
   };
+
+  useVisibleRevalidation(() => {
+    if (activePreset !== "custom") {
+      setPreset(activePreset, { preserveProduct: true });
+    } else {
+      setRefreshTick((tick) => tick + 1);
+    }
+  }, () => loading || datePickerOpen);
 
   const handleCustomRangeApply = (newFrom, newTo) => {
     setDateFrom(newFrom);
@@ -251,6 +261,7 @@ function Analytics() {
               maxDate={today}
               presets={ANALYTICS_PRESETS}
               activePreset={activePreset}
+              onOpenChange={setDatePickerOpen}
               onPresetSelect={setPreset}
               onApply={handleCustomRangeApply}
             />

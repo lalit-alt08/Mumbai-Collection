@@ -51,8 +51,12 @@ export default function DateRangePicker({
   presets = [],
   activePreset,
   onPresetSelect,
+  onOpenChange,
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  useEffect(() => {
+    onOpenChange?.(isOpen);
+  }, [isOpen, onOpenChange]);
   const containerRef = useRef(null);
 
   // Draft range while calendar is open

@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { useVisibleRevalidation } from "../hooks/useVisibleRevalidation.js";
 import {
   Save,
   CheckCircle2,
@@ -164,20 +165,26 @@ function StoreHours() {
   const [dayFilter, setDayFilter] = useState("all");
   const [showCustomPeak, setShowCustomPeak] = useState(false);
   const [showCustomClosed, setShowCustomClosed] = useState(false);
+  const [hasUnsavedText, setHasUnsavedText] = useState(false);
+  const editRevisionRef = useRef(0);
+  const editorRef = useRef(null);
 
   // Check if weekly schedule has unsaved changes
   const isScheduleDirty = useMemo(() => {
     return JSON.stringify(schedule) !== JSON.stringify(savedSchedule);
   }, [schedule, savedSchedule]);
 
-  const loadData = async (preserveError = false) => {
+  const loadData = async (preserveError = false, background = false) => {
+    const editRevision = editRevisionRef.current;
     try {
-      setLoading(true);
+      if (!background) setLoading(true);
       if (!preserveError) {
         setError("");
       }
       const data = await getStoreHours();
+      if (background && editRevision !== editRevisionRef.current) return;
       if (data) {
+        if (!background) setHasUnsavedText(false);
         setHoursVersion(data.version || data.config?.version || 1);
         setManualOverride(data.manual_override || "auto");
         setClosedMessage(data.closed_message || data.notice_message || "");
@@ -211,13 +218,18 @@ function StoreHours() {
         err.response?.data?.message || "Failed to load store operating hours."
       );
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   };
 
   useEffect(() => {
     loadData();
   }, []);
+
+  useVisibleRevalidation(
+    () => loadData(false, true),
+    () => loading || saving || togglingPeak || togglingOverride || isScheduleDirty || hasUnsavedText || showCustomPeak || showCustomClosed
+  );
 
   const showToast = (msg) => {
     setSuccessMsg(msg);
@@ -246,6 +258,8 @@ function StoreHours() {
       if (res) {
         if (res.version) setHoursVersion(res.version);
         setManualOverride(targetMode);
+        setSavedSchedule(schedule);
+        setHasUnsavedText(false);
 
         if (targetMode === "closed") {
           showToast("🔴 Orders PAUSED immediately! Checkout is now blocked for customers.");
@@ -257,8 +271,7 @@ function StoreHours() {
       }
     } catch (err) {
       if (err.response?.status === 409) {
-        setError("Another administrator updated store hours while you were editing. Fresh settings have been reloaded.");
-        await loadData(true);
+        setError("Store hours changed elsewhere. Copy any unsaved edits, then reload this page to review the latest settings.");
         return;
       }
       setError(
@@ -293,8 +306,7 @@ function StoreHours() {
       }
     } catch (err) {
       if (err.response?.status === 409) {
-        setError("Another administrator updated store hours while you were editing. Fresh settings have been reloaded.");
-        await loadData(true);
+        setError("Store hours changed elsewhere. Copy any unsaved edits, then reload this page to review the latest settings.");
         return;
       }
       setError(
@@ -347,8 +359,7 @@ function StoreHours() {
         }
       } catch (err) {
         if (err.response?.status === 409) {
-          setError("Another administrator updated store hours while you were editing. Fresh settings have been reloaded.");
-          await loadData(true);
+          setError("Store hours changed elsewhere. Copy any unsaved edits, then reload this page to review the latest settings.");
           return;
         }
         setError(err.response?.data?.message || "Failed to update closed message.");
@@ -413,12 +424,12 @@ function StoreHours() {
       if (res) {
         if (res.version) setHoursVersion(res.version);
         setSavedSchedule(schedule);
+        setHasUnsavedText(false);
         showToast(res.message || "Store operating hours updated successfully!");
       }
     } catch (err) {
       if (err.response?.status === 409) {
-        setError("Another administrator updated store hours while you were editing. Fresh settings have been reloaded.");
-        await loadData(true);
+        setError("Store hours changed elsewhere. Copy any unsaved edits, then reload this page to review the latest settings.");
         return;
       }
       setError(
@@ -442,7 +453,7 @@ function StoreHours() {
   }
 
   return (
-    <div className="space-y-5 pb-24 max-w-5xl">
+    <div ref={editorRef} onChangeCapture={(event) => { editRevisionRef.current += 1; if (event.target.matches('textarea, input[type="text"]')) setHasUnsavedText(true); }} onClickCapture={() => { editRevisionRef.current += 1; }} className="space-y-5 pb-24 max-w-5xl">
       {/* 1. Page Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>

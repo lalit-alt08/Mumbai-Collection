@@ -128,6 +128,9 @@ function Customers() {
 
   // Selected customer for Profile Modal
   const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const selectedCustomerRef = useRef(selectedCustomer);
+  selectedCustomerRef.current = selectedCustomer;
+  const [customerSummaryStale, setCustomerSummaryStale] = useState(false);
   const [customerOrders, setCustomerOrders] = useState([]);
   const [customerOrdersPage, setCustomerOrdersPage] = useState(1);
   const [customerOrdersTotalPages, setCustomerOrdersTotalPages] = useState(1);
@@ -243,9 +246,23 @@ function Customers() {
       if (controller.signal.aborted || requestId !== requestIdRef.current) return;
       if (res.success && Array.isArray(res.customers)) {
         setCustomers(res.customers);
-        setSelectedCustomer((current) => current
-          ? res.customers.find((customer) => String(customer.id) === String(current.id)) ?? current
-          : current);
+        const selected = selectedCustomerRef.current;
+        let updated = selected && res.customers.find((customer) => String(customer.id) === String(selected.id));
+        if (selected && !updated && selected.email && selected.email !== "N/A") {
+          try {
+            const lookup = await getCustomers({ search: selected.email, per_page: 100 }, { signal: controller.signal });
+            if (controller.signal.aborted || requestId !== requestIdRef.current) return;
+            updated = lookup.success && lookup.customers?.find((customer) => String(customer.id) === String(selected.id));
+          } catch (lookupError) {
+            if (controller.signal.aborted) return;
+          }
+        }
+        if (updated) {
+          setSelectedCustomer((current) => current && String(current.id) === String(updated.id) ? updated : current);
+          setCustomerSummaryStale(false);
+        } else if (selected && String(selectedCustomerRef.current?.id) === String(selected.id)) {
+          setCustomerSummaryStale(true);
+        }
         setTotalPages(res.totalPages || 1);
         setTotalCustomers(res.total || res.customers.length);
       } else if (background) {
@@ -283,14 +300,10 @@ function Customers() {
   useVisibleRevalidation(
     () => {
       if (selectedCustomer?.id) {
-        if (!customerOrdersLoading && !ordersAbortControllerRef.current) {
-          setCustomerOrdersPage(1);
-          setCustomerOrdersRetryKey((current) => current + 1);
-        }
-        if (!customerPaymentsLoading) {
-          setPaymentCursor(null);
-          setCustomerPaymentsRetryKey((current) => current + 1);
-        }
+        setCustomerOrdersPage(1);
+        setCustomerOrdersRetryKey((current) => current + 1);
+        setPaymentCursor(null);
+        setCustomerPaymentsRetryKey((current) => current + 1);
       }
       return fetchCustomerList({ background: true });
     },
@@ -428,6 +441,7 @@ function Customers() {
   };
 
   const openCustomerProfile = (customer) => {
+    setCustomerSummaryStale(false);
     refAbortControllerRef.current?.abort();
     refAbortControllerRef.current = null;
     setCustomerOrders([]);
@@ -939,6 +953,7 @@ function Customers() {
       {selectedCustomer && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 sm:p-4 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="w-full max-w-2xl max-h-[92vh] flex flex-col rounded-3xl bg-white shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+            {customerSummaryStale && <p role="status" className="bg-amber-50 px-4 py-2 text-xs font-semibold text-amber-800">Customer details could not be refreshed. Search for this customer again.</p>}
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-gray-100 p-4 sm:p-6 bg-gradient-to-b from-gray-50/80 to-white">
               <div className="flex items-center gap-3 min-w-0">

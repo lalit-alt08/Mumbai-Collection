@@ -1,4 +1,5 @@
 ﻿import { useState } from "react";
+import { useVisibleRevalidation } from "../hooks/useVisibleRevalidation.js";
 import {
   Search,
   UserX,
@@ -44,6 +45,22 @@ export default function CustomerSuspension() {
   // Modal State
   const [confirmModal, setConfirmModal] = useState(null); // 'suspend' | 'unsuspend' | null
   const [actionLoading, setActionLoading] = useState(false);
+
+  useVisibleRevalidation(async () => {
+    if (!customer?.email) return;
+    try {
+      setLookupLoading(true);
+      const result = await lookupCustomerSuspension(customer.email);
+      if (!result.success || !result.customer) throw new Error("Customer status unavailable.");
+      setCustomer(result.customer);
+      setError("");
+    } catch {
+      setCustomer(null);
+      setError("Could not refresh the customer status. Search again before taking action.");
+    } finally {
+      setLookupLoading(false);
+    }
+  }, () => lookupLoading || actionLoading || Boolean(confirmModal));
 
   const showSuccess = (msg) => {
     setSuccessMessage(msg);
@@ -386,6 +403,7 @@ export default function CustomerSuspension() {
               <div className="flex justify-end pt-2">
                 <button
                   type="button"
+                  disabled={lookupLoading || actionLoading}
                   onClick={() => setConfirmModal("unsuspend")}
                   className="rounded-2xl bg-emerald-600 px-6 py-3 text-xs font-bold text-white hover:bg-emerald-700 shadow-sm transition active:scale-95 cursor-pointer flex items-center gap-2"
                 >
@@ -472,6 +490,7 @@ export default function CustomerSuspension() {
               <div className="flex justify-end pt-2">
                 <button
                   type="button"
+                  disabled={lookupLoading || actionLoading}
                   onClick={() => setConfirmModal("suspend")}
                   className="rounded-2xl bg-rose-600 px-6 py-3 text-xs font-bold text-white hover:bg-rose-700 shadow-sm transition active:scale-95 cursor-pointer flex items-center gap-2"
                 >
