@@ -25,6 +25,7 @@ import {
 import {
   validateAdjustInput,
   applyProductAdjustment,
+  buildProductAdjustmentPayload,
   calculateStockStep,
 } from "../utils/productAdjuster";
 import { resolveMediaUrl } from "../utils/imageUtils.js";
@@ -236,9 +237,9 @@ function Products() {
   const handleOpenQuickAdjust = (product) => {
     setQuickAdjustProduct(product);
     setAdjustForm({
-      regular_price: product.regular_price || product.price || "",
-      sale_price: product.sale_price || "",
-      stock_quantity: product.stock_quantity ?? 0,
+      regular_price: product.regular_price ?? product.price ?? "",
+      sale_price: product.sale_price ?? "",
+      stock_quantity: product.stock_quantity ?? "",
     });
   };
 
@@ -253,7 +254,11 @@ function Products() {
     const submittedViewKey = listViewKeyRef.current;
     const productId = quickAdjustProduct.id;
 
-    const validation = validateAdjustInput(adjustForm);
+    const validation = validateAdjustInput(adjustForm, quickAdjustProduct);
+    if (validation.noChanges) {
+      handleCloseQuickAdjust();
+      return;
+    }
     if (!validation.isValid) {
       showToast(validation.error, "error");
       return;
@@ -261,12 +266,13 @@ function Products() {
 
     try {
       setAdjustSaving(true);
-      const res = await updateProduct(productId, { ...validation.updateData, expected_stock_quantity: quickAdjustProduct.stock_quantity ?? null });
+      const payload = buildProductAdjustmentPayload(validation.updateData, quickAdjustProduct);
+      const res = await updateProduct(productId, payload);
       if (res.success) {
         if (listViewKeyRef.current === submittedViewKey) {
           setProducts((prev) =>
             prev.map((p) =>
-              p.id === productId ? applyProductAdjustment(p, adjustForm) : p
+              p.id === productId ? applyProductAdjustment(p, validation.updateData) : p
             )
           );
           await fetchProductList();
@@ -277,6 +283,12 @@ function Products() {
         showToast(res.message || "Failed to update product.", "error");
       }
     } catch (err) {
+      const latestStock = err.response?.data?.current_stock;
+      if (err.response?.status === 409 && Number.isSafeInteger(latestStock) && latestStock >= 0) {
+        setQuickAdjustProduct({ ...quickAdjustProduct, stock_quantity: latestStock });
+        setAdjustForm((current) => ({ ...current, stock_quantity: latestStock }));
+        if (listViewKeyRef.current === submittedViewKey) await fetchProductList();
+      }
       showToast(
         err.response?.data?.message || err.message || "Failed to update product.",
         "error"

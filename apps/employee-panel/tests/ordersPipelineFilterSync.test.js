@@ -32,6 +32,42 @@ test("a failed background refresh reports that displayed orders are stale", asyn
   assert.match(error, /out of date/);
 });
 
+test("live status events coalesce into one fresh read after the current read and mutation", async () => {
+  let finishOldRead;
+  let finishRefresh;
+  const oldRead = new Promise((resolve) => { finishOldRead = resolve; });
+  const refreshed = new Promise((resolve) => { finishRefresh = resolve; });
+  const queries = [];
+  let updating = true;
+  let page = 1;
+  const coordinator = new OrdersPipelineCoordinator({
+    getOrders: async (params) => {
+      queries.push(params.page);
+      if (queries.length === 2) await oldRead;
+      return { success: true, orders: [{ id: 23, status: queries.length < 3 ? "processing" : "packed" }] };
+    },
+    onStateUpdate: ({ orders }) => {
+      if (orders[0].status === "packed") finishRefresh(orders[0]);
+    },
+  });
+
+  await coordinator.fetchOrderList();
+  const inFlight = coordinator.fetchOrderList({ isBackground: true });
+  const getOptions = () => ({ hasUpdatingIds: updating, activeFilters: { page } });
+  coordinator.queueEventRefresh(getOptions);
+  coordinator.queueEventRefresh(getOptions);
+  finishOldRead();
+  await inFlight;
+  assert.deepEqual(queries, [1, 1]);
+
+  updating = false;
+  page = 2;
+  coordinator.flushEventRefresh();
+  coordinator.flushEventRefresh();
+  assert.deepEqual(await refreshed, { id: 23, status: "packed" });
+  assert.deepEqual(queries, [1, 1, 2]);
+});
+
 test("the orders page shows retry guidance when a foreground request gets a 502", async () => {
   const gatewayError = Object.assign(new Error("Request failed with status code 502"), {
     response: { status: 502, data: "<html>Bad Gateway</html>" },

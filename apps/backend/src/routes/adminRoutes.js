@@ -56,7 +56,7 @@ import { requireAuth } from "../middlewares/authMiddleware.js";
 import { requireRole } from "../middlewares/roleMiddleware.js";
 import { requireIdempotency } from "../middlewares/idempotencyMiddleware.js";
 import { validateImageBuffer } from "../utils/imageValidator.js";
-import { uploadLimiter } from "../middlewares/rateLimiter.js";
+import { staffAccountLimiter, staffBulkLimiter, staffReportLimiter, uploadLimiter } from "../middlewares/rateLimiter.js";
 import { schemas, validateRequest } from "../middlewares/requestValidation.js";
 
 const upload = multer({
@@ -117,60 +117,61 @@ const handleImageUpload = (req, res, next) => {
 };
 
 const router = express.Router();
+const requireStaff = [requireAuth("admin"), requireRole(["administrator"])];
 
 // Executive Dashboard & Overview
 router.get(
   "/overview",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   getDashboardOverview
 );
 
 // Products & Inventory Management
 router.get(
   "/products/options",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ query: schemas.pagination }),
   getAdminProductOptions
 );
 
 router.get(
   "/products",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ query: schemas.pagination }),
   getAdminProducts
 );
 
 router.put(
   "/products/:id",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ params: schemas.idParam, body: schemas.productUpdate }),
   updateProduct
 );
 
 router.patch(
   "/products/:id",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ params: schemas.idParam, body: schemas.productUpdate }),
   updateProduct
 );
 
 router.delete(
   "/products/:id",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ params: schemas.idParam }),
   deleteProduct
 );
 
 router.post(
   "/products",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   requireIdempotency,
   validateRequest({ body: schemas.productCreate }),
   createProduct
@@ -178,8 +179,8 @@ router.post(
 
 router.post(
   "/upload",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   uploadLimiter,
   handleImageUpload,
   uploadProductImage
@@ -187,40 +188,40 @@ router.post(
 
 router.post(
   "/media/cleanup-orphans",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffBulkLimiter,
   triggerOrphanCleanup
 );
 
 // Customers Directory
-router.get("/customer-suggestions", requireAuth("admin"), requireRole(["administrator"]), getCustomerSuggestions);
+router.get("/customer-suggestions", ...requireStaff, staffAccountLimiter, getCustomerSuggestions);
 router.get(
   "/customers",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ query: schemas.pagination }),
   getAdminCustomers
 );
 
 router.get(
   "/customers/:id/orders",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ params: schemas.idParam, query: schemas.pagination }),
   getAdminCustomerOrders
 );
 
 router.get(
   "/customers/payment-lookup",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffReportLimiter,
   lookupAdminPaymentReference
 );
 
 router.get(
   "/customers/:id/payments",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffReportLimiter,
   validateRequest({ params: schemas.idParam }),
   getAdminCustomerPayments
 );
@@ -228,24 +229,24 @@ router.get(
 // Order Management (H4: previously orphaned — now mounted)
 router.get(
   "/orders",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ query: schemas.pagination }),
   getAdminOrders
 );
 
 router.put(
   "/orders/:id/status",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ params: schemas.idParam, body: schemas.orderStatus }),
   updateAdminOrderStatus
 );
 
 router.patch(
   "/orders/:id/status",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ params: schemas.idParam, body: schemas.orderStatus }),
   updateAdminOrderStatus
 );
@@ -253,15 +254,15 @@ router.patch(
 // Dedicated Deep Analytics & Reporting
 router.get(
   "/analytics",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffReportLimiter,
   getAdminAnalytics
 );
 
 router.get(
   "/analytics/report",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffReportLimiter,
   validateRequest({ query: schemas.analyticsReport }),
   getAdminAnalyticsReport
 );
@@ -269,56 +270,56 @@ router.get(
 // Employee Access & Staff Directory Management
 router.get(
   "/employees",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ query: schemas.pagination }),
   getAdminEmployees
 );
 
 router.post(
   "/employees/access",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ body: schemas.employeeAccess }),
   requestEmployeeAccess
 );
 
 router.delete(
   "/employees/invitation",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ body: schemas.employeeInvitation }),
   removeEmployeeInvitation
 );
 
 router.patch(
   "/employees/:id/approve",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ params: schemas.idParam, body: schemas.employeeRole }),
   approveEmployee
 );
 
 router.patch(
   "/employees/:id/reject",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ params: schemas.idParam, body: schemas.employeeReject }),
   rejectEmployee
 );
 
 router.patch(
   "/employees/:id/status",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ params: schemas.idParam, body: schemas.employeeStatus }),
   updateEmployeeStatus
 );
 
 router.post(
   "/employees/:id/revoke-sessions",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ params: schemas.idParam }),
   revokeEmployeeSessions
 );
@@ -326,15 +327,15 @@ router.post(
 // Store Operating Hours Configuration
 router.get(
   "/store-hours",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   getAdminStoreHours
 );
 
 router.put(
   "/store-hours",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   requireIdempotency,
   validateRequest({ body: schemas.storeHoursUpdate }),
   updateAdminStoreHours
@@ -342,8 +343,8 @@ router.put(
 
 router.put(
   "/store-hours/peak-toggle",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ body: schemas.storeHoursPeakToggle }),
   toggleAdminPeakHours
 );
@@ -351,24 +352,24 @@ router.put(
 // Customer Suspension Management
 router.get(
   "/customer-suspension/lookup",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ query: schemas.suspensionLookup }),
   lookupCustomerSuspension
 );
 
 router.post(
   "/customer-suspension/suspend",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ body: schemas.suspension }),
   suspendCustomer
 );
 
 router.post(
   "/customer-suspension/unsuspend",
-  requireAuth("admin"),
-  requireRole(["administrator"]),
+  ...requireStaff,
+  staffAccountLimiter,
   validateRequest({ body: schemas.unsuspension }),
   unsuspendCustomer
 );

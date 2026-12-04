@@ -1,6 +1,7 @@
 import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState, useRef, useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
+import { useVisibleRevalidation } from "../hooks/useVisibleRevalidation.js";
 import {
   Image as ImageIcon,
   Upload,
@@ -70,6 +71,9 @@ function Banners() {
   const [saving, setSaving] = useState(false);
   const heroUploadRef = useRef(false);
   const [pendingHeroUpload, setPendingHeroUpload] = useState(null);
+  const bannerEditorRef = useRef(null);
+  const bannerRequestIdRef = useRef(0);
+  const bannerEditRevisionRef = useRef(0);
   const [error, setError] = useState("");
   const [toast, setToast] = useState(null);
 
@@ -99,11 +103,23 @@ function Banners() {
     video_media_id: banner?.video_media_id || null,
   });
 
-  const fetchBannerList = async () => {
+  const bannerEditorIsBusy = () => {
+    const focused = document.activeElement;
+    return saving || heroUploadRef.current || thinBannerOperationRef.current || Boolean(pendingHeroUpload) ||
+      (bannerEditorRef.current?.contains(focused) && focused?.matches("input:not([type='file']), textarea, [role='combobox']"));
+  };
+
+  const fetchBannerList = async ({ background = false } = {}) => {
+    const requestId = ++bannerRequestIdRef.current;
+    const editRevision = bannerEditRevisionRef.current;
+    const canApply = () => requestId === bannerRequestIdRef.current && (!background || (
+      editRevision === bannerEditRevisionRef.current && !bannerEditorIsBusy()
+    ));
     try {
-      setLoading(true);
+      if (!background) setLoading(true);
       setError("");
       const res = await getBanners();
+      if (!canApply()) return;
       if (res?.version) {
         setBannerVersion(res.version);
       }
@@ -128,10 +144,11 @@ function Banners() {
         setThinBanner(confirmed);
       }
     } catch (err) {
-      setBannerVersion(null);
+      if (!canApply()) return;
+      if (!background) setBannerVersion(null);
       setError(getFriendlyErrorMessage(err, "Unable to load homepage banners right now. Please try again."));
     } finally {
-      setLoading(false);
+      if (!background && requestId === bannerRequestIdRef.current) setLoading(false);
     }
   };
 
@@ -171,12 +188,18 @@ function Banners() {
     };
   }, []);
 
+  useVisibleRevalidation(
+    () => fetchBannerList({ background: true }),
+    () => loading || bannerEditorIsBusy()
+  );
+
   /**
    * 1-Click Instant Persistence Helper
    * Automatically saves changes directly to WordPress & live website.
    * No separate "Save & Publish" button needed!
    */
   const persistBanners = async (updatedBanners, successMsg) => {
+    bannerEditRevisionRef.current += 1;
     try {
       setSaving(true);
       setError("");
@@ -238,6 +261,7 @@ function Banners() {
   const persistThinBanner = async (updatedThin, successMsg, { lockHeld = false } = {}) => {
     const ownsLock = !lockHeld;
     if (ownsLock && thinBannerOperationRef.current) return false;
+    bannerEditRevisionRef.current += 1;
     if (ownsLock) {
       thinBannerOperationRef.current = true;
       setSaving(true);
@@ -958,7 +982,7 @@ function Banners() {
   };
 
   return (
-    <div className="space-y-6 sm:space-y-8 max-w-5xl mx-auto pb-16 px-1 sm:px-0">
+    <div ref={bannerEditorRef} className="space-y-6 sm:space-y-8 max-w-5xl mx-auto pb-16 px-1 sm:px-0">
       {/* Toast Notification */}
       {toast && (
         <div
@@ -1168,7 +1192,7 @@ function Banners() {
                     <input
                       type="text"
                       defaultValue={banner.title || ""}
-                      key={banner.id + "-title"}
+                      key={`${banner.id}-title-${banner.title ?? ""}`}
                       onBlur={(e) => {
                         if (e.target.value !== banner.title) {
                           handleUpdateTitle(index, e.target.value);
@@ -1181,6 +1205,7 @@ function Banners() {
 
                   <div>
                     <DestinationLinkSelector
+                      key={`${banner.id}-link-${banner.link ?? ""}`}
                       banner={banner}
                       index={index}
                       products={products}
@@ -1564,7 +1589,7 @@ function Banners() {
                 <input
                   type="text"
                   defaultValue={thinBanner.title || ""}
-                  key={thinBanner.id + "-title"}
+                  key={`${thinBanner.id}-title-${thinBanner.title ?? ""}`}
                   onBlur={(e) => {
                     if (e.target.value !== thinBanner.title) {
                       handleUpdateThinTitle(e.target.value);
@@ -1577,6 +1602,7 @@ function Banners() {
 
               <div>
                 <DestinationLinkSelector
+                  key={`${thinBanner.id}-link-${thinBanner.link ?? ""}`}
                   banner={thinBanner}
                   index={0}
                   products={products}

@@ -120,6 +120,34 @@ const makeScopedKeyGenerator = (prefix) => (req) => {
   return `${prefix}:ip:${getClientIp(req)}`;
 };
 
+const staffPanelScope = (req) => req.baseUrl?.toLowerCase() || "staff";
+
+export const staffPanelIpLimiter = createRateLimiter({
+  name: "staff-panel-ip",
+  windowMs: 60_000,
+  max: 600,
+  keyGenerator: (req) => `${staffPanelScope(req)}:${getClientIp(req)}`,
+});
+
+// These are installed only after staff authentication and role checks.
+const createStaffAccountLimiter = (name, max) => createRateLimiter({
+  name,
+  max,
+  windowMs: 60_000,
+  keyGenerator: (req) => `${staffPanelScope(req)}:user:${req.wpUserId ?? req.user?.id}`,
+});
+
+const staffReadLimiter = createStaffAccountLimiter("staff-read", 180);
+const staffWriteLimiter = createStaffAccountLimiter("staff-write", 60);
+
+export const staffAccountLimiter = (req, res, next) => (
+  req.method === "GET" || req.method === "HEAD" ? staffReadLimiter : staffWriteLimiter
+)(req, res, next);
+
+export const staffReportLimiter = createStaffAccountLimiter("staff-report", 20);
+export const staffBulkLimiter = createStaffAccountLimiter("staff-bulk", 12);
+export const staffStreamLimiter = createStaffAccountLimiter("staff-stream", 20);
+
 export const ipAuthLimiter = createRateLimiter({
   windowMs: 15 * 60 * 1000,
   max: 60,

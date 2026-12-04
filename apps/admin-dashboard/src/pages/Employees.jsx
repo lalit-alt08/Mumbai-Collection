@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react";
+import { useVisibleRevalidation } from "../hooks/useVisibleRevalidation.js";
 import {
   ShieldCheck,
   Search,
@@ -37,6 +38,7 @@ function Employees() {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const requestIdRef = useRef(0);
+  const requestInFlightRef = useRef(false);
   const [statusFilter, setStatusFilter] = useState("all");
 
   // Modals state
@@ -59,18 +61,19 @@ function Employees() {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  const fetchEmployeeList = async () => {
+  const fetchEmployeeList = async ({ background = false } = {}) => {
     const requestId = ++requestIdRef.current;
+    requestInFlightRef.current = true;
     try {
-      setLoading(true);
+      if (!background) setLoading(true);
       setError("");
       const res = await getEmployees({
         search: debouncedSearch || undefined,
         status: statusFilter !== "all" ? statusFilter : undefined,
       });
 
+      if (requestId !== requestIdRef.current) return;
       if (res.success) {
-        if (requestId !== requestIdRef.current) return;
         setEmployees(res.employees || []);
       } else {
         setError(res.message || "Failed to load staff list.");
@@ -79,13 +82,21 @@ function Employees() {
       if (requestId !== requestIdRef.current) return;
       setError(err.response?.data?.message || err.message || "Failed to load staff list.");
     } finally {
-      if (requestId === requestIdRef.current) setLoading(false);
+      if (requestId === requestIdRef.current) {
+        requestInFlightRef.current = false;
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     fetchEmployeeList();
   }, [debouncedSearch, statusFilter]);
+
+  useVisibleRevalidation(
+    () => fetchEmployeeList({ background: true }),
+    () => requestInFlightRef.current || actionLoading || addLoading || Boolean(actionTarget) || isAddModalOpen
+  );
 
   const showSuccess = (msg) => {
     setSuccessMessage(msg);
@@ -242,7 +253,7 @@ function Employees() {
 
         <div className="flex items-center gap-2.5">
           <button
-            onClick={fetchEmployeeList}
+            onClick={() => fetchEmployeeList()}
             disabled={loading}
             className="flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 shadow-2xs transition cursor-pointer disabled:opacity-50"
             title="Refresh Staff List"

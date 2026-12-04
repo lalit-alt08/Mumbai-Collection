@@ -20,6 +20,7 @@ import {
   statusCheckLimiter,
   paymentRecoveryIpLimiter,
   paymentCallbackLimiter,
+  staffBulkLimiter,
 } from "../middlewares/rateLimiter.js";
 import { requireIdempotency } from "../middlewares/idempotencyMiddleware.js";
 import { schemas, validateRequest } from "../middlewares/requestValidation.js";
@@ -100,6 +101,7 @@ router.post(
   "/reconcile/:id",
   requireAuth("admin"),
   requireRole(["administrator"]),
+  staffBulkLimiter,
   validateRequest({ params: schemas.idParam }),
   reconcileOrder
 );

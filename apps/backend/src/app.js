@@ -25,7 +25,7 @@ import {
   resolveRequestPanelScope,
   getOriginsForPanel,
 } from "./middlewares/csrfMiddleware.js";
-import { storeLimiter, catalogLimiter } from "./middlewares/rateLimiter.js";
+import { storeLimiter, catalogLimiter, staffPanelIpLimiter } from "./middlewares/rateLimiter.js";
 import pinoHttp from "pino-http";
 import crypto from "crypto";
 import { alertStaffAnomaly } from "./services/alertService.js";
@@ -167,6 +167,8 @@ app.use(
     next();
   }
 );
+
+app.use(["/api/admin", "/api/employee", "/api/payments/reconcile"], staffPanelIpLimiter);
 
 app.use(
   express.json({

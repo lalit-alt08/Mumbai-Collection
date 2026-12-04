@@ -220,13 +220,13 @@ function Customers() {
   };
 
   // Fetch Customers with server pagination, sorting & search
-  const fetchCustomerList = async ({ forceRefresh = false } = {}) => {
+  const fetchCustomerList = async ({ forceRefresh = false, background = false } = {}) => {
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
     const requestId = ++requestIdRef.current;
     try {
-      setLoading(true);
+      if (!background) setLoading(true);
       setError("");
       const res = await getCustomers(
         {
@@ -240,11 +240,16 @@ function Customers() {
         { signal: controller.signal }
       );
 
+      if (controller.signal.aborted || requestId !== requestIdRef.current) return;
       if (res.success && Array.isArray(res.customers)) {
-        if (requestId !== requestIdRef.current) return;
         setCustomers(res.customers);
+        setSelectedCustomer((current) => current
+          ? res.customers.find((customer) => String(customer.id) === String(current.id)) ?? current
+          : current);
         setTotalPages(res.totalPages || 1);
         setTotalCustomers(res.total || res.customers.length);
+      } else if (background) {
+        setError("Could not refresh customers. The displayed list may be out of date.");
       } else {
         setCustomers([]);
         setTotalPages(1);
@@ -256,7 +261,7 @@ function Customers() {
       }
       if (requestId !== requestIdRef.current) return;
       setError(err.response?.data?.message || err.message || "Failed to load customers directory. Please retry.");
-      setCustomers([]);
+      if (!background) setCustomers([]);
     } finally {
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
@@ -274,12 +279,21 @@ function Customers() {
     };
   }, [page, debouncedSearch, selectedLocation, sortBy]);
 
-  const fetchCustomerListRef = useRef(fetchCustomerList);
-  fetchCustomerListRef.current = fetchCustomerList;
-
-  // Revalidate customers on app resume / wake-up
+  // Refresh the first page of each open history so new entries and status changes are visible.
   useVisibleRevalidation(
-    () => fetchCustomerListRef.current?.(),
+    () => {
+      if (selectedCustomer?.id) {
+        if (!customerOrdersLoading && !ordersAbortControllerRef.current) {
+          setCustomerOrdersPage(1);
+          setCustomerOrdersRetryKey((current) => current + 1);
+        }
+        if (!customerPaymentsLoading) {
+          setPaymentCursor(null);
+          setCustomerPaymentsRetryKey((current) => current + 1);
+        }
+      }
+      return fetchCustomerList({ background: true });
+    },
     () => Boolean(abortControllerRef.current)
   );
 

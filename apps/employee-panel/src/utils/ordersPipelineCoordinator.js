@@ -55,6 +55,7 @@ export class OrdersPipelineCoordinator {
     this.foregroundAbortController = null;
     this.backgroundAbortController = null;
     this.backgroundInFlightKey = null;
+    this.pendingEventRefresh = null;
     this.alarmAbortController = null;
     this.isAlarmCheckInFlight = false;
     this.alarmCursor = null;
@@ -75,6 +76,23 @@ export class OrdersPipelineCoordinator {
     if (!Number.isSafeInteger(id) || id <= 0) return;
     this.knownAlarmOrderIds.add(id);
     this.onAlarmAcknowledge(id);
+  }
+
+  queueEventRefresh(getOptions) {
+    this.pendingEventRefresh = getOptions;
+    this.flushEventRefresh();
+  }
+
+  flushEventRefresh() {
+    if (!this.pendingEventRefresh || this.isLoading || this.backgroundInFlightKey !== null) return;
+    const options = this.pendingEventRefresh();
+    if (options.hasUpdatingIds) return;
+    this.pendingEventRefresh = null;
+    void this.fetchOrderList({ ...options, isBackground: true });
+  }
+
+  clearEventRefresh() {
+    this.pendingEventRefresh = null;
   }
 
   /**
@@ -232,6 +250,7 @@ export class OrdersPipelineCoordinator {
           }
         }
       }
+      this.flushEventRefresh();
     }
   }
 

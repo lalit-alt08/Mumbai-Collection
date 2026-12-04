@@ -202,6 +202,11 @@ function Orders() {
   const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
   const statusDropdownRef = useRef(null);
 
+  useEffect(() => {
+    setCancelConfirmPending(false);
+    setIsStatusDropdownOpen(false);
+  }, [selectedOrder?.id, selectedOrder?.status]);
+
   // Toast notification state
   const [toast, setToast] = useState(null);
 
@@ -361,6 +366,10 @@ function Orders() {
 
       setError("");
       setOrders(newOrders);
+      setSelectedOrder((current) => {
+        if (!current || updatingIdsRef.current.has(current.id)) return current;
+        return newOrders.find((order) => order.id === current.id) ?? null;
+      });
       setLastOrderRefresh(Date.now());
       setOrdersQueryKey(queryKey);
       setTotalOrders(newTotal);
@@ -407,6 +416,10 @@ function Orders() {
     },
     [perPage]
   );
+
+  useEffect(() => {
+    if (updatingIds.size === 0) coordinatorRef.current?.flushEventRefresh();
+  }, [updatingIds]);
 
   // Counter packing alarm background checker
   const runAlarmCheck = useCallback(async () => {
@@ -494,12 +507,14 @@ function Orders() {
     };
 
     const scheduleEventRefresh = () => {
-      if (eventRefreshTimerRef.current) {
-        clearTimeout(eventRefreshTimerRef.current);
-      }
+      if (eventRefreshTimerRef.current) return;
       eventRefreshTimerRef.current = setTimeout(() => {
         eventRefreshTimerRef.current = null;
-        fetchOrderList(true);
+        coordinatorRef.current?.queueEventRefresh(() => ({
+          activeFilters: activeFiltersRef.current,
+          perPage,
+          hasUpdatingIds: updatingIdsRef.current.size > 0,
+        }));
       }, 700);
     };
 
@@ -644,6 +659,8 @@ function Orders() {
       cleanupCurrentStream();
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (eventRefreshTimerRef.current) clearTimeout(eventRefreshTimerRef.current);
+      eventRefreshTimerRef.current = null;
+      coordinatorRef.current?.clearEventRefresh();
       clearInterval(pollInterval);
       setPageRefresh?.(null);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
