@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
-const PARTICLE_COLORS = [
+const DARK_COLORS = [
   "#60A5FA",
   "#93C5FD",
   "#4A7ADA",
@@ -8,36 +8,55 @@ const PARTICLE_COLORS = [
   "#FFBF80",
 ];
 
-function pickColor(index) {
-  // ~65% cool Antigravity blues, ~25% soft starlight white, ~10% warm amber accent
-  const mod = index % 20;
-  if (mod < 13) return PARTICLE_COLORS[mod % 3];
-  if (mod < 18) return PARTICLE_COLORS[3];
-  return PARTICLE_COLORS[4];
+// Matches the #EAF3DF sage-cream home background with brand blue, aqua, and botanical sage tones.
+const LIGHT_COLORS = [
+  "#22499F",
+  "#3B66C4",
+  "#0EA5E9",
+  "#22B8CF",
+  "#4D8B55",
+  "#65A354",
+];
+
+function pickColor(index, isDark) {
+  if (isDark) {
+    // ~65% cool Antigravity blues, ~25% soft starlight white, ~10% warm amber accent
+    const mod = index % 20;
+    if (mod < 13) return DARK_COLORS[mod % 3];
+    if (mod < 18) return DARK_COLORS[3];
+    return DARK_COLORS[4];
+  }
+  // ~50% brand royal blue, ~25% aqua, ~25% botanical sage green
+  const mod = index % 12;
+  if (mod < 6) return LIGHT_COLORS[mod % 2];
+  if (mod < 9) return LIGHT_COLORS[2 + (mod % 2)];
+  return LIGHT_COLORS[4 + (mod % 2)];
 }
 
-function createParticles(width, height) {
-  const count = width < 640 ? 52 : width < 1024 ? 74 : 96;
+function createParticles(width, height, isDark) {
+  const count = width < 640 ? 95 : width < 1024 ? 135 : 175;
+  const minAlpha = isDark ? 0.32 : 0.18;
+  const alphaSpan = isDark ? 0.53 : 0.27;
   return Array.from({ length: count }, (_, i) => {
-    const speed = 6 + Math.random() * 14;
+    const speed = 7 + Math.random() * 15;
     const angle = Math.random() * Math.PI * 2;
     return {
       x: Math.random() * width,
       y: Math.random() * height,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
-      radius: 0.75 + Math.random() * 1.25,
-      baseAlpha: 0.25 + Math.random() * 0.55,
+      radius: 0.85 + Math.random() * 1.3,
+      baseAlpha: minAlpha + Math.random() * alphaSpan,
       twinkleSpeed: 0.8 + Math.random() * 1.6,
       phase: Math.random() * Math.PI * 2,
-      color: pickColor(i),
-      hasHalo: i % 5 === 0,
+      color: pickColor(i, isDark),
+      hasHalo: i % 4 === 0,
     };
   });
 }
 
 /**
- * Ambient drifting particle field rendered on the Home page in dark mode.
+ * Ambient drifting particle field rendered on the Home page in both dark and light mode.
  * Intentionally runs on mobile regardless of reduced-motion or low-power settings.
  */
 export default function DarkParticlesBackground() {
@@ -64,7 +83,6 @@ export default function DarkParticlesBackground() {
   }, []);
 
   useEffect(() => {
-    if (!isDark) return undefined;
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     const ctx = canvas.getContext("2d");
@@ -72,7 +90,7 @@ export default function DarkParticlesBackground() {
 
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let particles = createParticles(width, height);
+    let particles = createParticles(width, height, isDark);
     let rafId = null;
     let lastTime = performance.now();
 
@@ -91,7 +109,7 @@ export default function DarkParticlesBackground() {
       const prevMobile = width < 640;
       const nextMobile = nextWidth < 640;
       if (prevMobile !== nextMobile) {
-        particles = createParticles(nextWidth, nextHeight);
+        particles = createParticles(nextWidth, nextHeight, isDark);
       } else if (width > 0 && height > 0) {
         const sx = nextWidth / width;
         const sy = nextHeight / height;
@@ -131,7 +149,7 @@ export default function DarkParticlesBackground() {
         const alpha = p.baseAlpha * twinkle;
 
         if (p.hasHalo) {
-          ctx.globalAlpha = alpha * 0.2;
+          ctx.globalAlpha = alpha * (isDark ? 0.22 : 0.16);
           ctx.fillStyle = p.color;
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.radius * 2.5, 0, Math.PI * 2);
@@ -176,8 +194,6 @@ export default function DarkParticlesBackground() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [isDark]);
-
-  if (!isDark) return null;
 
   return (
     <canvas
