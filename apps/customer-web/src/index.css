@@ -1,5 +1,27 @@
 @import "tailwindcss";
 
+/* Pill surfaces follow the appearance selector's subtle rim and inset depth. */
+.appearance-pill-surface {
+  border: 1.5px solid #CBD5E1;
+  border-top: 2px solid #BAC7D5;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 6%), 0 2px 8px rgb(0 0 0 / 4%);
+}
+.appearance-pill-primary:not(:disabled) {
+  border: 1px solid #1B3C84;
+  border-top: 1.5px solid #3E6BC9;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 25%), 0 1px 4px rgb(34 73 159 / 30%);
+}
+html[data-store-theme="dark"] .appearance-pill-surface {
+  border-color: #64727E;
+  border-top-color: #82919D;
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 12%);
+}
+html[data-store-theme="dark"] .appearance-pill-primary:not(:disabled) {
+  border-color: #BD783B;
+  border-top-color: #FFBF80;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 20%), 0 1px 4px rgb(0 0 0 / 25%);
+}
+
 /* Dark appearance: slate surfaces with tangerine actions and highlights. */
 .store-theme-picker {
   display: flex;

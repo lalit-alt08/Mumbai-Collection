@@ -187,7 +187,7 @@ export function CheckoutBottomBar({
           {/* Row 2: Two Separate Pills (Price Pill + Place Order Pill) */}
           <div className="flex w-full flex-col gap-2.5 min-[380px]:flex-row min-[380px]:items-center sm:gap-3">
             {/* Pill 1: Price Pill */}
-            {!recoveryOnly && <div className="flex flex-col items-center justify-center h-[50px] sm:h-[52px] min-w-[125px] sm:min-w-[140px] px-5 sm:px-6 rounded-full bg-[#FFFFFF] border border-[#E2E8F0]/80 shadow-[0_1px_3px_rgba(0,0,0,0.2)] select-none shrink-0 gap-0.5">
+            {!recoveryOnly && <div className="appearance-pill-surface flex flex-col items-center justify-center h-[50px] sm:h-[52px] min-w-[125px] sm:min-w-[140px] px-5 sm:px-6 rounded-full bg-[#FFFFFF] border border-[#E2E8F0]/80 shadow-[0_1px_3px_rgba(0,0,0,0.2)] select-none shrink-0 gap-0.5">
               <span className="text-[9px] sm:text-[9.5px] font-extrabold uppercase tracking-[0.14em] text-[#64748B] leading-none">
                 TOTAL
               </span>
@@ -205,7 +205,7 @@ export function CheckoutBottomBar({
               onClick={onPrimaryAction}
               disabled={isDisabled}
               aria-busy={checkoutAction === "payment_status" && manualCheckStatus === "checking"}
-              className={`store-primary-action group flex min-h-[50px] min-w-0 items-center justify-center gap-2 rounded-full px-4 py-2 text-center text-[13.5px] font-black transition-all shadow-[0_6px_20px_rgba(66, 214, 232,0.28)] active:scale-[0.98] min-[380px]:flex-1 sm:min-h-[52px] sm:px-5 sm:text-[14.5px] ${
+              className={`appearance-pill-primary store-primary-action group flex min-h-[50px] min-w-0 items-center justify-center gap-2 rounded-full px-4 py-2 text-center text-[13.5px] font-black transition-all shadow-[0_6px_20px_rgba(66, 214, 232,0.28)] active:scale-[0.98] min-[380px]:flex-1 sm:min-h-[52px] sm:px-5 sm:text-[14.5px] ${
                 loading
                   ? "store-payment-loading cursor-wait"
                   : isDisabled

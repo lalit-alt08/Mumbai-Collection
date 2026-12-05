@@ -80,7 +80,7 @@ function Header({ isSearchActive, onSearchActiveChange }) {
     : "bg-[#F0F8E8]";
 
   // Clean, razor-sharp, solid surface with crisp border
-  const surfaceClasses = "bg-[#FFFFFF] border border-[#E2E8F0] shadow-xs";
+  const surfaceClasses = "appearance-pill-surface bg-[#FFFFFF] border border-[#E2E8F0] shadow-xs";
 
   if (isAuthPage) {
     return null;

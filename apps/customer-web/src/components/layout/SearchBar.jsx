@@ -9,6 +9,14 @@ import { normalizeSearchQuery, SEARCH_MAX_QUERY_LENGTH } from "../../utils/searc
 const SUGGESTION_LIMIT = 6;
 const SUGGESTION_MAX_AGE_MS = 30_000;
 const EMPTY_PRODUCTS = [];
+const PLACEHOLDER_TERMS = [
+  "toys",
+  "Hot Wheels",
+  "stationery",
+  "gifts",
+  "bottles",
+  "board games",
+];
 const priceFormatter = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
@@ -43,6 +51,9 @@ function SuggestionThumbnail({ src }) {
 function SearchBar({ open, setOpen }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const [isFocused, setIsFocused] = useState(false);
+  const [placeholderIndex, setPlaceholderIndex] = useState(0);
+  const [placeholderVisible, setPlaceholderVisible] = useState(true);
   const routeQuery = location.pathname === "/search"
     ? normalizeSearchQuery(new URLSearchParams(location.search).get("q"))
     : "";
@@ -51,6 +62,30 @@ function SearchBar({ open, setOpen }) {
   const [request, setRequest] = useState(null);
   const [retry, setRetry] = useState(0);
   const [composing, setComposing] = useState(false);
+
+  useEffect(() => {
+    if (isFocused || query) {
+      setPlaceholderVisible(true);
+      return undefined;
+    }
+
+    let swapTimer = null;
+    let enterFrame = null;
+    const interval = setInterval(() => {
+      if (document.hidden) return;
+      setPlaceholderVisible(false);
+      swapTimer = setTimeout(() => {
+        setPlaceholderIndex((prev) => (prev + 1) % PLACEHOLDER_TERMS.length);
+        enterFrame = window.requestAnimationFrame(() => setPlaceholderVisible(true));
+      }, 260);
+    }, 2800);
+
+    return () => {
+      clearInterval(interval);
+      if (swapTimer) clearTimeout(swapTimer);
+      if (enterFrame) window.cancelAnimationFrame(enterFrame);
+    };
+  }, [isFocused, query]);
   const inputRef = useRef(null);
   const formRef = useRef(null);
   const normalizedQuery = normalizeSearchQuery(query);
@@ -161,11 +196,14 @@ function SearchBar({ open, setOpen }) {
         if (event.target.closest("button, a")) event.preventDefault();
       }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) dismiss();
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setIsFocused(false);
+          dismiss();
+        }
       }}
       className="w-full min-w-0"
     >
-      <div className="store-search-capsule flex min-h-12 items-center rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-1 shadow-sm transition focus-within:border-[#22499F] focus-within:ring-2 focus-within:ring-[#22499F]/20">
+      <div className="appearance-pill-surface store-search-capsule flex min-h-12 items-center rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-1 shadow-sm transition focus-within:border-[#22499F] focus-within:ring-2 focus-within:ring-[#22499F]/20">
         <button
           type="submit"
           aria-label="Search catalog"
@@ -173,35 +211,61 @@ function SearchBar({ open, setOpen }) {
         >
           <Search size={19} aria-hidden="true" />
         </button>
-        <input
-          ref={inputRef}
-          id="store-search-input"
-          type="search"
-          role="combobox"
-          aria-label="Search products"
-          aria-expanded={expanded}
-          aria-controls={expanded ? "search-autocomplete-listbox" : undefined}
-          aria-autocomplete="list"
-          aria-activedescendant={selected ? `search-suggestion-${activeIndex}` : undefined}
-          autoComplete="off"
-          enterKeyHint="search"
-          maxLength={SEARCH_MAX_QUERY_LENGTH}
-          placeholder="Search products"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setActiveIndex(-1);
-            setOpen(true);
-          }}
-          onFocus={() => {
-            setRequest((previous) => previous?.fetchedAt && Date.now() - previous.fetchedAt >= SUGGESTION_MAX_AGE_MS ? null : previous);
-            setOpen(true);
-          }}
-          onKeyDown={handleKeyDown}
-          onCompositionStart={() => setComposing(true)}
-          onCompositionEnd={() => setComposing(false)}
-          className="w-0 min-w-0 flex-1 appearance-none border-0 bg-transparent ps-1.5 pe-2.5 text-base font-semibold text-[#1E293B] outline-none placeholder:text-[#64748B] [&::-webkit-search-cancel-button]:hidden"
-        />
+        <div className="relative flex flex-1 min-w-0 items-center">
+          <input
+            ref={inputRef}
+            id="store-search-input"
+            type="search"
+            role="combobox"
+            aria-label="Search products"
+            aria-expanded={expanded}
+            aria-controls={expanded ? "search-autocomplete-listbox" : undefined}
+            aria-autocomplete="list"
+            aria-activedescendant={selected ? `search-suggestion-${activeIndex}` : undefined}
+            autoComplete="off"
+            enterKeyHint="search"
+            maxLength={SEARCH_MAX_QUERY_LENGTH}
+            placeholder={isFocused ? "Search products" : ""}
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setActiveIndex(-1);
+              setOpen(true);
+            }}
+            onFocus={() => {
+              setIsFocused(true);
+              setRequest((previous) => previous?.fetchedAt && Date.now() - previous.fetchedAt >= SUGGESTION_MAX_AGE_MS ? null : previous);
+              setOpen(true);
+            }}
+            onKeyDown={handleKeyDown}
+            onCompositionStart={() => setComposing(true)}
+            onCompositionEnd={() => setComposing(false)}
+            className="w-full min-w-0 appearance-none border-0 bg-transparent ps-1.5 pe-2.5 text-base font-semibold text-[#1E293B] outline-none placeholder:text-[#64748B] [&::-webkit-search-cancel-button]:hidden"
+          />
+          {!isFocused && !query && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 right-0 flex items-center ps-1.5 pe-2.5 text-base font-semibold text-[#64748B] truncate select-none"
+            >
+              <span className="mr-1.5 shrink-0">Search</span>
+              <span className="inline-flex overflow-hidden">
+                {PLACEHOLDER_TERMS[placeholderIndex].split(/\s+/).map((word, wordIdx) => (
+                  <span
+                    key={`${placeholderIndex}-${word}-${wordIdx}`}
+                    className="inline-block mr-[0.26em] last:mr-0 transition-[transform,opacity] duration-[850ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+                    style={{
+                      transform: placeholderVisible ? "translateY(0)" : "translateY(16px)",
+                      opacity: placeholderVisible ? 1 : 0,
+                      transitionDelay: `${wordIdx * 90}ms`,
+                    }}
+                  >
+                    {word}
+                  </span>
+                ))}
+              </span>
+            </span>
+          )}
+        </div>
         {query && (
           <button
             type="button"

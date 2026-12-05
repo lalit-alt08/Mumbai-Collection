@@ -111,7 +111,7 @@ function CartItem({ item, updatingKey, editsLocked = false, onDecrease, onIncrea
 
           {/* Quantity Controls */}
           <div
-            className={`flex h-[38px] w-[96px] items-center justify-between rounded-full px-1 shadow-sm flex-shrink-0 select-none transition-colors ${
+            className={`appearance-pill-primary flex h-[38px] w-[96px] items-center justify-between rounded-full px-1 shadow-sm flex-shrink-0 select-none transition-colors ${
               isOutOfStock
                 ? "bg-rose-700 text-white"
                 : "bg-[#22499F] text-[#FFFFFF] shadow-[0_2px_10px_rgba(66,214,232,0.3)]"

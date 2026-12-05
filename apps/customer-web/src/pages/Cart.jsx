@@ -791,7 +791,7 @@ function Cart() {
         </p>
         <button
           onClick={() => navigate("/login", { state: { from: "/cart" } })}
-          className="rounded-full bg-[#22499F] px-8 py-3.5 font-black text-[#FFFFFF] transition-all hover:bg-[#1B3B82] hover:text-[#FFFFFF] active:scale-95 shadow-[0_4px_20px_rgba(66, 214, 232,0.3)] cursor-pointer"
+          className="appearance-pill-primary rounded-full bg-[#22499F] px-8 py-3.5 font-black text-[#FFFFFF] transition-all hover:bg-[#1B3B82] hover:text-[#FFFFFF] active:scale-95 shadow-[0_4px_20px_rgba(66, 214, 232,0.3)] cursor-pointer"
         >
           Sign in to recover your checkout
         </button>
@@ -818,7 +818,7 @@ function Cart() {
         </p>
         <button
           onClick={handleRetry}
-          className="rounded-full bg-[#22499F] px-8 py-3.5 font-black text-[#FFFFFF] transition-all hover:bg-[#1B3B82] hover:text-[#FFFFFF] active:scale-95 shadow-[0_4px_20px_rgba(66, 214, 232,0.3)] cursor-pointer"
+          className="appearance-pill-primary rounded-full bg-[#22499F] px-8 py-3.5 font-black text-[#FFFFFF] transition-all hover:bg-[#1B3B82] hover:text-[#FFFFFF] active:scale-95 shadow-[0_4px_20px_rgba(66, 214, 232,0.3)] cursor-pointer"
         >
           Retry
         </button>
@@ -865,13 +865,13 @@ function Cart() {
             }
           }}
           aria-label="Go back"
-          className="flex h-12 w-12 sm:h-[52px] sm:w-[52px] shrink-0 items-center justify-center rounded-full bg-[#FFFFFF]/90 backdrop-blur-md text-[#22499F] border border-[#E2E8F0] shadow-[inset_0_1px_1px_rgba(255,255,255,0.1),0_2px_8px_rgba(0,0,0,0.25)] transition-all hover:bg-[#FFFFFF] hover:border-[#22499F]/40 active:scale-95 cursor-pointer"
+          className="appearance-pill-surface flex h-12 w-12 sm:h-[52px] sm:w-[52px] shrink-0 items-center justify-center rounded-full bg-[#FFFFFF]/90 backdrop-blur-md text-[#22499F] border border-[#E2E8F0] shadow-[inset_0_1px_1px_rgba(255,255,255,0.1),0_2px_8px_rgba(0,0,0,0.25)] transition-all hover:bg-[#FFFFFF] hover:border-[#22499F]/40 active:scale-95 cursor-pointer"
         >
           <ChevronLeft size={23} strokeWidth={2.5} />
         </button>
 
         {/* Center: Capsule utilizing available space with full descender clearance */}
-        <div className="flex-1 min-w-0 flex items-center justify-center rounded-full bg-[#FFFFFF]/95 backdrop-blur-md border border-[#E2E8F0] px-5 sm:px-7 py-2.5 sm:py-3 min-h-[48px] sm:min-h-[52px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.12),0_2px_10px_rgba(0,0,0,0.3)]">
+        <div className="appearance-pill-surface flex-1 min-w-0 flex items-center justify-center rounded-full bg-[#FFFFFF]/95 backdrop-blur-md border border-[#E2E8F0] px-5 sm:px-7 py-2.5 sm:py-3 min-h-[48px] sm:min-h-[52px] shadow-[inset_0_1px_1px_rgba(255,255,255,0.12),0_2px_10px_rgba(0,0,0,0.3)]">
           <h1 className="text-[19px] sm:text-[20px] font-extrabold text-[#1E293B] tracking-[-0.01em] leading-normal antialiased select-none">
             My Cart
           </h1>
@@ -885,7 +885,7 @@ function Cart() {
               handleShareCart();
             }}
             aria-label="Share cart"
-            className="flex h-12 w-12 sm:h-[52px] sm:w-[52px] shrink-0 items-center justify-center rounded-full bg-[#FFFFFF]/90 backdrop-blur-md text-[#22499F] border border-[#E2E8F0] shadow-[inset_0_1px_1px_rgba(255,255,255,0.1),0_2px_8px_rgba(0,0,0,0.25)] transition-all hover:bg-[#FFFFFF] hover:border-[#22499F]/40 hover:text-white active:scale-95 cursor-pointer"
+            className="appearance-pill-surface flex h-12 w-12 sm:h-[52px] sm:w-[52px] shrink-0 items-center justify-center rounded-full bg-[#FFFFFF]/90 backdrop-blur-md text-[#22499F] border border-[#E2E8F0] shadow-[inset_0_1px_1px_rgba(255,255,255,0.1),0_2px_8px_rgba(0,0,0,0.25)] transition-all hover:bg-[#FFFFFF] hover:border-[#22499F]/40 hover:text-white active:scale-95 cursor-pointer"
           >
             {shareFeedback ? (
               <Check size={20} className="text-[#22499F]" />
@@ -963,7 +963,7 @@ function Cart() {
           </p>
           <button
             onClick={() => navigate("/")}
-            className="rounded-full bg-[#22499F] px-8 py-3.5 font-black text-[#FFFFFF] transition-all hover:bg-[#1B3B82] hover:text-[#FFFFFF] active:scale-95 shadow-[0_4px_20px_rgba(66, 214, 232,0.3)] cursor-pointer"
+            className="appearance-pill-primary rounded-full bg-[#22499F] px-8 py-3.5 font-black text-[#FFFFFF] transition-all hover:bg-[#1B3B82] hover:text-[#FFFFFF] active:scale-95 shadow-[0_4px_20px_rgba(66, 214, 232,0.3)] cursor-pointer"
           >
             Start Shopping
           </button>
