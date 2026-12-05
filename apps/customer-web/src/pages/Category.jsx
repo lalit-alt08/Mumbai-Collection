@@ -34,7 +34,9 @@ function Category() {
   const productsContainerRef = useRef(null);
   const subcategoryRailRef = useRef(null);
   const lastScrollTopRef = useRef(0);
+  const filterScrollTimeoutRef = useRef(null);
   const [isSubcategoryBarVisible, setIsSubcategoryBarVisible] = useState(true);
+  const [isFilterBarVisible, setIsFilterBarVisible] = useState(true);
   const categoryRequestIdRef = useRef(0);
   const loadMoreControllerRef = useRef(null);
   const [page, setPage] = useState(1);
@@ -226,6 +228,15 @@ function Category() {
     let ticking = false;
 
     const handleScroll = () => {
+      setIsFilterBarVisible(false);
+      if (filterScrollTimeoutRef.current) {
+        clearTimeout(filterScrollTimeoutRef.current);
+      }
+      filterScrollTimeoutRef.current = setTimeout(() => {
+        filterScrollTimeoutRef.current = null;
+        setIsFilterBarVisible(true);
+      }, 400);
+
       if (!ticking) {
         window.requestAnimationFrame(() => {
           const currentScrollTop = el.scrollTop;
@@ -252,6 +263,9 @@ function Category() {
     el.addEventListener("scroll", handleScroll, { passive: true });
     return () => {
       el.removeEventListener("scroll", handleScroll);
+      if (filterScrollTimeoutRef.current) {
+        clearTimeout(filterScrollTimeoutRef.current);
+      }
     };
   }, []);
 
@@ -865,6 +879,7 @@ function Category() {
         setInStockOnly={setInStockOnly}
         onReset={handleResetFilters}
         totalProducts={totalCount}
+        isVisible={isFilterBarVisible}
         onApply={(draft) => setFilters({ sort: draft.sortBy, price_range: draft.priceFilter, in_stock: draft.inStockOnly ? "1" : "0" })}
       />
 

@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import { triggerHaptic } from "../../utils/haptics";
 
+const PILL_LAYOUT = "relative flex h-11 w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-1 min-[400px]:flex-row min-[400px]:gap-1.5 min-[400px]:px-2 sm:h-9 sm:w-auto sm:px-3.5";
+
 const SORT_OPTIONS = [
   { id: "default", label: "Featured" },
   { id: "price-asc", label: "Lowest Price" },
@@ -36,6 +38,7 @@ export default function CategoryFilterBar({
   onReset,
   onApply,
   totalProducts = 0,
+  isVisible = true,
 }) {
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [targetSection, setTargetSection] = useState("all"); // 'all' | 'sort' | 'price' | 'stock'
@@ -184,18 +187,23 @@ export default function CategoryFilterBar({
   };
 
   return (
-    <div className="relative shrink-0 z-30 bg-[#F0F8E8] px-3 sm:px-4 py-2 select-none">
-      <div className="mx-auto max-w-7xl flex items-center justify-between gap-2.5">
-        {/* Wrap filters on narrow screens so every option remains visible. */}
-        <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-2.5 sm:overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] py-0.5">
+    <div
+      className={`relative shrink-0 z-30 bg-[#F0F8E8] px-3 sm:px-4 select-none transition-all duration-250 ease-out ${
+        isVisible
+          ? "max-h-32 py-1.5 opacity-100 translate-y-0"
+          : "max-h-0 py-0 opacity-0 -translate-y-2 overflow-hidden pointer-events-none"
+      }`}
+    >
+      <div className="mx-auto max-w-7xl flex items-center justify-between gap-2">
+        <div className="grid w-full min-w-0 grid-cols-4 items-center gap-1.5 py-0.5 min-[400px]:gap-2 sm:flex sm:w-auto sm:flex-wrap">
           {/* 1. All Filters Pill (Stretched & Prominent) */}
-          <div className="relative shrink-0">
+          <div className="min-w-0">
             <button
               type="button"
               onClick={(e) => handleOpenSheet("all", e)}
               aria-expanded={isSheetOpen && targetSection === "all"}
-              aria-label="Filter options"
-              className={`flex items-center justify-center gap-2 rounded-full px-4.5 sm:px-5 h-9 min-w-[96px] sm:min-w-[106px] text-[12.5px] sm:text-[13px] font-extrabold tracking-[0.01em] transition-all active:scale-95 cursor-pointer antialiased shadow-xs ${
+              aria-label={activeCount ? `Filter options, ${activeCount} active` : "Filter options"}
+              className={`${PILL_LAYOUT} text-[11.5px] sm:text-[12px] font-extrabold tracking-[0.01em] transition-all active:scale-95 cursor-pointer antialiased shadow-xs ${
                 activeCount > 0
                   ? "bg-[#FFFFFF] text-[#22499F] border border-[#22499F]/70 shadow-[0_0_12px_rgba(66,214,232,0.2)]"
                   : isSheetOpen && targetSection === "all"
@@ -204,13 +212,13 @@ export default function CategoryFilterBar({
               }`}
             >
               <SlidersHorizontal
-                size={13}
+                size={12}
                 strokeWidth={2.4}
                 className={`shrink-0 transition-colors ${activeCount > 0 ? "text-[#22499F]" : "text-[#64748B]"}`}
               />
               <span>Filters</span>
               {activeCount > 0 && (
-                <span className="flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-[#22499F] text-[#FFFFFF] text-[10px] font-black leading-none">
+                <span aria-hidden="true" className="absolute right-1 top-1 flex h-3.5 min-w-3.5 shrink-0 items-center justify-center rounded-full bg-[#22499F] px-1 text-[9.5px] font-black leading-none text-[#FFFFFF] min-[400px]:static">
                   {activeCount}
                 </span>
               )}
@@ -218,13 +226,13 @@ export default function CategoryFilterBar({
           </div>
 
           {/* 2. Sort By Pill */}
-          <div className="relative shrink-0">
+          <div className="min-w-0">
             <button
               type="button"
               onClick={(e) => handleOpenSheet("sort", e)}
               aria-expanded={isSheetOpen && targetSection === "sort"}
-              aria-label="Sort products"
-              className={`flex items-center gap-1.5 sm:gap-2 rounded-full px-3.5 sm:px-4 h-9 text-[12.5px] sm:text-[13px] font-bold transition-all active:scale-95 cursor-pointer antialiased shadow-xs ${
+              aria-label={sortBy === "default" ? "Sort products" : `Sort products: ${currentSortLabel}`}
+              className={`${PILL_LAYOUT} text-[11.5px] sm:text-[12px] font-bold transition-all active:scale-95 cursor-pointer antialiased shadow-xs ${
                 sortBy !== "default"
                   ? "bg-[#FFFFFF] text-[#22499F] border border-[#22499F]/70 shadow-[0_0_12px_rgba(66,214,232,0.2)]"
                   : isSheetOpen && targetSection === "sort"
@@ -233,15 +241,16 @@ export default function CategoryFilterBar({
               }`}
             >
               <ArrowUpDown
-                size={13}
+                size={12}
                 strokeWidth={2.2}
                 className={`shrink-0 transition-colors ${sortBy !== "default" ? "text-[#22499F]" : "text-[#64748B]"}`}
               />
-              <span className="max-w-[130px] truncate">{currentSortLabel}</span>
+              <span className="min-[560px]:hidden">Sort</span>
+              <span className="hidden min-w-0 leading-tight min-[560px]:inline sm:max-w-[120px] sm:truncate">{currentSortLabel}</span>
               <ChevronDown
-                size={13}
+                size={12}
                 strokeWidth={2.4}
-                className={`shrink-0 transition-transform duration-200 ${
+                className={`hidden shrink-0 transition-transform duration-200 min-[400px]:block ${
                   isSheetOpen && targetSection === "sort" ? "rotate-180 text-[#22499F]" : "text-[#64748B]"
                 }`}
               />
@@ -249,13 +258,13 @@ export default function CategoryFilterBar({
           </div>
 
           {/* 3. Price Filter Pill */}
-          <div className="relative shrink-0">
+          <div className="min-w-0">
             <button
               type="button"
               onClick={(e) => handleOpenSheet("price", e)}
               aria-expanded={isSheetOpen && targetSection === "price"}
-              aria-label="Filter by price"
-              className={`flex items-center gap-1.5 sm:gap-2 rounded-full px-3.5 sm:px-4 h-9 text-[12.5px] sm:text-[13px] font-bold transition-all active:scale-95 cursor-pointer antialiased shadow-xs ${
+              aria-label={priceFilter === "all" ? "Filter by price" : `Filter by price: ${currentPriceLabel}`}
+              className={`${PILL_LAYOUT} text-[11.5px] sm:text-[12px] font-bold transition-all active:scale-95 cursor-pointer antialiased shadow-xs ${
                 priceFilter !== "all"
                   ? "bg-[#FFFFFF] text-[#22499F] border border-[#22499F]/70 shadow-[0_0_12px_rgba(66,214,232,0.2)]"
                   : isSheetOpen && targetSection === "price"
@@ -263,12 +272,13 @@ export default function CategoryFilterBar({
                   : "bg-[#FFFFFF]/90 text-[#CBD5E1] border border-white/10 hover:bg-[#FFFFFF] hover:text-white hover:border-white/20"
               }`}
             >
-              <span className={`text-[13px] font-bold shrink-0 ${priceFilter !== "all" ? "text-[#22499F]" : "text-[#64748B]"}`}>₹</span>
-              <span className="max-w-[130px] truncate">{currentPriceLabel}</span>
+              <span className={`text-[12px] font-bold shrink-0 ${priceFilter !== "all" ? "text-[#22499F]" : "text-[#64748B]"}`}>₹</span>
+              <span className="min-[560px]:hidden">Price</span>
+              <span className="hidden min-w-0 leading-tight min-[560px]:inline sm:max-w-[120px] sm:truncate">{currentPriceLabel}</span>
               <ChevronDown
-                size={13}
+                size={12}
                 strokeWidth={2.4}
-                className={`shrink-0 transition-transform duration-200 ${
+                className={`hidden shrink-0 transition-transform duration-200 min-[400px]:block ${
                   isSheetOpen && targetSection === "price" ? "rotate-180 text-[#22499F]" : "text-[#64748B]"
                 }`}
               />
@@ -276,20 +286,20 @@ export default function CategoryFilterBar({
           </div>
 
           {/* 4. In Stock Instant Toggle Pill */}
-          <div className="relative shrink-0">
+          <div className="min-w-0">
             <button
               type="button"
               onClick={handleToggleStockDirect}
               aria-pressed={inStockOnly}
               aria-label="Toggle in-stock only"
-              className={`flex items-center gap-1.5 sm:gap-2 rounded-full px-3.5 sm:px-4 h-9 text-[12.5px] sm:text-[13px] font-bold transition-all active:scale-95 cursor-pointer antialiased shadow-xs ${
+              className={`${PILL_LAYOUT} text-[11.5px] sm:text-[12px] font-bold transition-all active:scale-95 cursor-pointer antialiased shadow-xs ${
                 inStockOnly
                   ? "bg-[#FFFFFF] text-[#22499F] border border-[#22499F]/70 shadow-[0_0_12px_rgba(66,214,232,0.2)]"
                   : "bg-[#FFFFFF]/90 text-[#CBD5E1] border border-white/10 hover:bg-[#FFFFFF] hover:text-white hover:border-white/20"
               }`}
             >
               <Zap
-                size={13}
+                size={12}
                 strokeWidth={2.4}
                 className={`shrink-0 transition-colors ${inStockOnly ? "text-[#22499F] fill-[#22499F]" : "text-[#64748B]"}`}
               />
@@ -303,9 +313,9 @@ export default function CategoryFilterBar({
               type="button"
               onClick={handleResetDirect}
               aria-label="Reset all filters"
-              className="flex shrink-0 items-center gap-1.5 rounded-full bg-rose-950/30 border border-rose-500/30 px-3 h-9 text-xs font-bold text-rose-300 hover:bg-rose-900/40 hover:text-rose-200 transition-all active:scale-95 cursor-pointer"
+              className="col-span-full flex h-11 shrink-0 items-center justify-self-end gap-1 rounded-full bg-rose-950/30 border border-rose-500/30 px-2.5 sm:h-9 text-[11px] font-bold text-rose-300 hover:bg-rose-900/40 hover:text-rose-200 transition-all active:scale-95 cursor-pointer"
             >
-              <X size={12} strokeWidth={2.8} />
+              <X size={11} strokeWidth={2.8} />
               <span>Reset</span>
             </button>
           )}

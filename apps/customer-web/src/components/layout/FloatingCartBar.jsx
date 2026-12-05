@@ -12,12 +12,11 @@ function FloatingCartBar({ hiddenForSearch }) {
   const isHomePage = path === "/";
   const isProductPage = path.startsWith("/product");
 
-  // 1. Scroll-direction listener strictly for the Homepage (/)
+  // 1. Hide floating cart pill while scrolling (up or down), reappear 400ms after scroll stops
   // All React hooks MUST be called unconditionally at the top level of the component!
   const [isVisible, setIsVisible] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const lastScrollYRef = useRef(0);
-  const tickingRef = useRef(false);
+  const scrollTimeoutRef = useRef(null);
 
   // Hide floating cart when any modal/dialog is open
   useEffect(() => {
@@ -58,43 +57,39 @@ function FloatingCartBar({ hiddenForSearch }) {
   }, []);
 
   useEffect(() => {
-    if (!isHomePage) {
-      setIsVisible(true);
-      return;
-    }
+    setIsVisible(true);
 
-    lastScrollYRef.current = window.scrollY;
+    const handleScroll = (event) => {
+      const target = event?.target;
+      // Ignore purely horizontal rail swipes so vertical scrolling drives hide/reappear
+      if (
+        target &&
+        target !== document &&
+        target !== window &&
+        target !== document.documentElement &&
+        target.scrollHeight <= target.clientHeight
+      ) {
+        return;
+      }
 
-    const handleScroll = () => {
-      if (!tickingRef.current) {
-        window.requestAnimationFrame(() => {
-          const currentScrollY = window.scrollY;
-          const prevScrollY = lastScrollYRef.current;
-          const delta = currentScrollY - prevScrollY;
+      setIsVisible(false);
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current);
+      }
+      scrollTimeoutRef.current = setTimeout(() => {
+        scrollTimeoutRef.current = null;
+        setIsVisible(true);
+      }, 400);
+    };
 
-          // Always show when near top of the homepage
-          if (currentScrollY <= 25) {
-            setIsVisible(true);
-          } else if (delta > 8 && currentScrollY > 60) {
-            // Scrolling down -> smoothly translate down / hide
-            setIsVisible(false);
-          } else if (delta < -8) {
-            // Scrolling up -> smoothly bring back into view
-            setIsVisible(true);
-          }
-
-          lastScrollYRef.current = Math.max(0, currentScrollY);
-          tickingRef.current = false;
-        });
-        tickingRef.current = true;
+    window.addEventListener("scroll", handleScroll, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll, { capture: true });
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current);
       }
     };
-
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", handleScroll);
-    };
-  }, [isHomePage]);
+  }, [path]);
 
   // 2. Hide on checkout, cart, success, error, tracking, account, setup, support, and wishlist pages
   const hideOnPages = [
@@ -140,14 +135,10 @@ function FloatingCartBar({ hiddenForSearch }) {
     ? "hidden lg:flex lg:bottom-8"
     : "bottom-[calc(76px+env(safe-area-inset-bottom,0px))] lg:bottom-8";
 
-  // Translate transformation based on scroll state:
-  // On Mobile & Tablet (<1024px): smoothly shifts down slightly when scrolling down on homepage.
-  // On Desktop (>=1024px): stays securely floating slightly above the bottom at lg:bottom-8 with zero downward drift (lg:translate-y-0).
-  const visibilityClass = isHomePage
-    ? isVisible
-      ? "translate-y-0 opacity-100"
-      : "translate-y-10 sm:translate-y-12 lg:translate-y-0 opacity-100"
-    : "translate-y-0 opacity-100";
+  // Hide while scrolling and reappear smoothly once scrolling pauses
+  const visibilityClass = isVisible
+    ? "translate-y-0 opacity-100 pointer-events-auto"
+    : "translate-y-4 opacity-0 pointer-events-none";
 
   return (
     <aside
@@ -156,9 +147,9 @@ function FloatingCartBar({ hiddenForSearch }) {
     >
       <Link
         to="/cart"
-        className="group flex min-w-[260px] max-w-[305px] items-center justify-between gap-3.5 rounded-full bg-[#22499F] border border-[#22499F] py-2.5 pl-2.5 pr-3.5 shadow-[0_8px_24px_rgba(34,73,159,0.35)] transition-all hover:scale-[1.02] hover:border-[#E2E8F0]/60 active:scale-[0.98]"
+        className="group flex min-w-[215px] max-w-[260px] items-center justify-between gap-2.5 rounded-full bg-[#22499F] border border-[#22499F] py-1.5 pl-1.5 pr-2.5 shadow-[0_8px_24px_rgba(34,73,159,0.35)] transition-all hover:scale-[1.02] hover:border-[#E2E8F0]/60 active:scale-[0.98]"
       >
-        <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#FFFFFF] p-0.5 border border-white/20 shadow-xs">
+        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#FFFFFF] p-0.5 border border-white/20 shadow-xs">
           {firstItemImage ? (
             <img
               src={firstItemImage}
@@ -171,16 +162,16 @@ function FloatingCartBar({ hiddenForSearch }) {
         </div>
 
         <div className="flex flex-col text-left min-w-0 flex-1">
-          <span className="text-[14.5px] font-bold text-white leading-tight truncate">
+          <span className="text-[13px] font-bold text-white leading-tight truncate">
             View cart
           </span>
-          <span className="text-[12px] font-semibold text-[#F4B54B] leading-tight mt-0.5 font-bold">
+          <span className="text-[11px] font-semibold text-[#F4B54B] leading-tight mt-0.5 font-bold">
             {totalItems} {totalItems === 1 ? "Item" : "Items"}
           </span>
         </div>
 
-        <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-[#1F272E]/75 text-[#FFBF80] ml-0.5 transition-colors group-hover:bg-[#1F272E] group-hover:text-[#FFAC5C]">
-          <ChevronRight size={17} strokeWidth={2.8} />
+        <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[#1F272E]/75 text-[#FFBF80] ml-0.5 transition-colors group-hover:bg-[#1F272E] group-hover:text-[#FFAC5C]">
+          <ChevronRight size={15} strokeWidth={2.8} />
         </div>
       </Link>
     </aside>
