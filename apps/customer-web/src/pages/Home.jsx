@@ -3,6 +3,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useCal
 import { Link, useLocation } from "react-router-dom";
 import HeroBanner from "../components/home/HeroBanner";
 import MobileThinBanner from "../components/home/MobileThinBanner";
+import LiftoffHeading from "../components/home/LiftoffHeading";
 import BackToTopButton from "../components/home/BackToTopButton";
 import CategoryGrid from "../components/category/CategoryGrid";
 import ProductCard from "../components/product/ProductCard";
@@ -443,11 +444,12 @@ function Home() {
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                       <span
                         aria-hidden="true"
-                        className="home-section-accent h-6 sm:h-7 w-1.5 rounded-full shrink-0"
+                        className="home-section-accent h-7 sm:h-8 w-1.5 rounded-full shrink-0"
                       />
-                      <h2 className="home-section-heading truncate text-[21px] sm:text-2xl md:text-[26px] font-extrabold tracking-[-0.02em] leading-tight text-[#1E293B]">
-                        {section.name}
-                      </h2>
+                      <LiftoffHeading
+                        text={section.name}
+                        className="home-section-heading truncate text-[24px] sm:text-[28px] md:text-[32px] font-semibold tracking-[-0.03em] leading-[1.15] text-[#1E293B]"
+                      />
                     </div>
 
                     <Link

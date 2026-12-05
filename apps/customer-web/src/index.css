@@ -92,7 +92,7 @@ html[data-store-theme="dark"] .home-page-header {
   background-image: linear-gradient(to bottom, rgb(31 39 46 / 42%) 0%, rgb(31 39 46 / 82%) 100%);
 }
 .home-section-heading {
-  font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  font-family: 'Space Grotesk', 'Outfit', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 }
 @keyframes section-accent-pulse {
   0%, 100% { opacity: 0.9; transform: scaleY(0.94); }
