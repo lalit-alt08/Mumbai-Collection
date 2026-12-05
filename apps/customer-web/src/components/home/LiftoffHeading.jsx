@@ -14,14 +14,15 @@ export default function LiftoffHeading({ as: Tag = "h2", text, className = "" })
     const node = ref.current;
     if (!node) return undefined;
 
+    const threshold = 0.6;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
+        if (entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= threshold)) {
           setRevealed(true);
           observer.disconnect();
         }
       },
-      { threshold: 0.15, rootMargin: "0px 0px -20px 0px" }
+      { threshold, rootMargin: "0px 0px -10% 0px" }
     );
 
     observer.observe(node);
@@ -36,11 +37,11 @@ export default function LiftoffHeading({ as: Tag = "h2", text, className = "" })
         <span
           key={`${word}-${index}`}
           aria-hidden="true"
-          className="inline-block mr-[0.26em] last:mr-0 transition-[transform,opacity] duration-[950ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+          className="inline-block mr-[0.26em] last:mr-0 transition-[transform,opacity] duration-[1350ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
           style={{
-            transform: revealed ? "translateY(0)" : "translateY(20px)",
+            transform: revealed ? "translateY(0)" : "translateY(26px)",
             opacity: revealed ? 1 : 0,
-            transitionDelay: `${index * 110}ms`,
+            transitionDelay: `${60 + index * 160}ms`,
           }}
         >
           {word}
