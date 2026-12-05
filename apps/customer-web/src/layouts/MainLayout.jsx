@@ -90,18 +90,16 @@ function MainLayout() {
   const isAuthCardPage = authCardPages.some((p) => path.startsWith(p));
 
   const isHomePage = path === "/";
-  const showParticles = isHomePage || ["/cart", "/track-order", "/profile", "/account"]
-    .some((route) => path === route || path.startsWith(`${route}/`));
 
   return (
     <div
-      className={`min-h-screen flex flex-col text-[#1E293B] transition-colors duration-200 ${
+      className={`storefront-layout min-h-screen flex flex-col text-[#1E293B] transition-colors duration-200 ${
         isHomePage
           ? "bg-[#F0F8E8] home-page-background "
           : "bg-[#F0F8E8]"
       }`}
     >
-      {showParticles && <DarkParticlesBackground />}
+      <DarkParticlesBackground />
       <NetworkBanner />
       {!isHeaderHidden && (
         <Header

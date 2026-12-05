@@ -1,5 +1,22 @@
 @import "tailwindcss";
 
+/* Keep page-level backgrounds transparent so the shared particle field is visible. */
+.storefront-layout > main > :is([class*="min-h-screen"], [class*="min-h-[100"])[class*="bg-[#F0F8E8]"] {
+  background-color: transparent !important;
+}
+
+/* Match the appearance card's soft rim on neutral cards and pill controls. */
+.storefront-layout :is(button, a, div)[class*="rounded"][class*="border-[#E2E8F0]"][class*="bg-[#FFFFFF]"] {
+  border-color: #CBD5E1;
+  border-top-color: #BAC7D5;
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 45%), 0 2px 8px rgb(0 0 0 / 4%);
+}
+html[data-store-theme="dark"] .storefront-layout :is(button, a, div)[class*="rounded"][class*="border-[#E2E8F0]"][class*="bg-[#FFFFFF]"] {
+  border-color: #64727E;
+  border-top-color: #82919D;
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 7%), 0 2px 8px rgb(0 0 0 / 12%);
+}
+
 /* Pill surfaces follow the appearance selector's subtle rim and inset depth. */
 .appearance-pill-surface {
   border: 1.5px solid #CBD5E1 !important;
