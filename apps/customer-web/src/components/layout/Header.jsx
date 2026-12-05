@@ -5,8 +5,6 @@ import { useAuth } from "../../context/AuthContext";
 import { triggerHaptic } from "../../utils/haptics";
 import HapticTapTarget from "../common/HapticTapTarget";
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import CategoryIconBar from "../home/CategoryIconBar";
-import { getCachedCategories, getCategoriesSWR } from "../../services/productService";
 import { useStorefrontTheme } from "../../utils/storefrontTheme.js";
 
 function Header({ isSearchActive, onSearchActiveChange }) {
@@ -25,7 +23,6 @@ function Header({ isSearchActive, onSearchActiveChange }) {
   const isHomePage = location.pathname === "/";
   const isSearchPage = location.pathname.startsWith("/search");
 
-  const [categories, setCategories] = useState(() => getCachedCategories() || []);
   const [isInputFocused, setIsInputFocused] = useState(false);
   const searchAreaRef = useRef(null);
   const [searchAreaHeight, setSearchAreaHeight] = useState(0);
@@ -75,17 +72,6 @@ function Header({ isSearchActive, onSearchActiveChange }) {
       window.removeEventListener("resize", measure);
       observer?.disconnect();
     };
-  }, [isHomePage]);
-
-  useEffect(() => {
-    if (isHomePage) {
-      const cached = getCategoriesSWR((fresh) => {
-        if (Array.isArray(fresh) && fresh.length > 0) setCategories(fresh);
-      });
-      if (Array.isArray(cached) && cached.length > 0) {
-        setCategories(cached);
-      }
-    }
   }, [isHomePage]);
 
   // Seamlessly mix the page color all the way to the top status bar while letting particles show through
@@ -177,13 +163,6 @@ function Header({ isSearchActive, onSearchActiveChange }) {
             </div>
           </div>
         </div>
-
-        {/* ================= CATEGORY BAR UNDER SEARCH ON HOMEPAGE (Always visible & sticks on scroll) ================= */}
-        {isHomePage && (
-          <div className="mt-1 pt-0.5 relative z-10">
-            <CategoryIconBar categories={categories} />
-          </div>
-        )}
       </div>
     </header>
   );

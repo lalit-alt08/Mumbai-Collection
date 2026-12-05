@@ -26,10 +26,10 @@ test("Search Autocomplete Visibility & Header Overflow Protection Suite", async 
     );
   });
 
-  await t.test("2. Header gives search row higher stacking order than category bar", () => {
+  await t.test("2. Header keeps search row elevated and omits the removed category icon bar", () => {
     assert.ok(
-      headerSource.includes("z-20") && headerSource.includes("z-10"),
-      "Search grid row must have z-20 and category bar must have z-10"
+      headerSource.includes("z-20") && !headerSource.includes("CategoryIconBar"),
+      "Search grid row must keep z-20 and Header must not render CategoryIconBar"
     );
   });
 

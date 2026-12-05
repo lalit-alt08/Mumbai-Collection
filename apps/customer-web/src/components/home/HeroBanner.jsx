@@ -2,10 +2,9 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 
 import { Swiper, SwiperSlide } from "swiper/react";
-import { Autoplay, Pagination } from "swiper/modules";
+import { Autoplay } from "swiper/modules";
 
 import "swiper/css";
-import "swiper/css/pagination";
 
 import { useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { resolveMediaUrl } from "../../utils/imageUtils.js";
@@ -46,20 +45,13 @@ function HeroBanner({ data, prioritizeImage = true }) {
   return (
     <div className="-mx-2 sm:mx-0">
       <Swiper
-        modules={isMultiSlide ? [Autoplay, Pagination] : []}
+        modules={isMultiSlide ? [Autoplay] : []}
         autoplay={
           isMultiSlide
             ? {
                 delay: 5000,
                 disableOnInteraction: false,
                 waitForTransition: !reduceMotion,
-              }
-            : false
-        }
-        pagination={
-          isMultiSlide
-            ? {
-                clickable: true,
               }
             : false
         }

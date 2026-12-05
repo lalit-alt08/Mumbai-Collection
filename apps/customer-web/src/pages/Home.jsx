@@ -426,9 +426,6 @@ function Home() {
           <>
             {categorySections.map((section, index) => (
               <Fragment key={section.id}>
-                {index === 1 && homepageBanners && (
-                  <HeroBanner data={homepageBanners} prioritizeImage={false} />
-                )}
                 <section className="space-y-3 sm:space-y-4">
                   {/* Category Header with Responsive View All Link */}
                   <div className="flex items-center justify-between">
@@ -464,6 +461,9 @@ function Home() {
                     ))}
                   </div>
                 </section>
+                {index === 3 && homepageBanners && (
+                  <HeroBanner data={homepageBanners} prioritizeImage={false} />
+                )}
               </Fragment>
             ))}
 

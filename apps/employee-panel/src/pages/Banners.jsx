@@ -1010,23 +1010,8 @@ function Banners() {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setActiveTab("hero")}
-            className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer ${
-              activeTab === "hero"
-                ? "border-emerald-600 text-emerald-900 bg-emerald-50/60 rounded-t-xl"
-                : "border-transparent text-gray-500 hover:text-gray-800"
-            }`}
-          >
-            <Sliders size={14} className={activeTab === "hero" ? "text-emerald-600" : "text-gray-400"} />
-            <span>Hero Carousel</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-700">
-              {banners.length}/3
-            </span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setActiveTab("thin")}
+            aria-pressed={activeTab === "thin"}
             className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer ${
               activeTab === "thin"
                 ? "border-emerald-600 text-emerald-900 bg-emerald-50/60 rounded-t-xl"
@@ -1034,13 +1019,28 @@ function Banners() {
             }`}
           >
             <Smartphone size={14} className={activeTab === "thin" ? "text-emerald-600" : "text-gray-400"} />
-            <span>Mobile Banner (3:1)</span>
-            <span
-              className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
-                thinBanner?.is_active ? "bg-emerald-100 text-emerald-800" : "bg-gray-100 text-gray-600"
-              }`}
-            >
+            <span>Upper Banner</span>
+            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
+              thinBanner?.is_active ? "bg-emerald-100 text-emerald-800" : "bg-gray-100 text-gray-600"
+            }`}>
               {thinBanner?.is_active ? "Live" : "Off"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("hero")}
+            aria-pressed={activeTab === "hero"}
+            className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer ${
+              activeTab === "hero"
+                ? "border-emerald-600 text-emerald-900 bg-emerald-50/60 rounded-t-xl"
+                : "border-transparent text-gray-500 hover:text-gray-800"
+            }`}
+          >
+            <Sliders size={14} className={activeTab === "hero" ? "text-emerald-600" : "text-gray-400"} />
+            <span>Lower Banner</span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-700">
+              {banners.length}/3
             </span>
           </button>
         </div>
@@ -1076,10 +1076,10 @@ function Banners() {
           <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 text-xs text-emerald-950 shadow-xs">
             <Info size={18} className="shrink-0 text-emerald-600 mt-0.5" />
             <div className="space-y-1 leading-relaxed">
-              <p className="font-black text-emerald-950">Hero Carousel · Max 3 Slides ({banners.length}/3)</p>
+              <p className="font-black text-emerald-950">Lower Banner Carousel</p>
               <p className="text-emerald-900">
-                <strong>Desktop:</strong> Shows at the <strong>top</strong> of the homepage and <strong>again between</strong> product sections.{" "}
-                <strong>Mobile:</strong> Shows <strong>below categories</strong> and <strong>again between</strong> product sections.
+                Appears <strong>below category shortcuts on mobile</strong> and <strong>above them on desktop</strong>.
+                The same slides repeat farther down the homepage between product sections.
               </p>
             </div>
           </div>
@@ -1529,9 +1529,9 @@ function Banners() {
           <div className="flex items-start gap-3 rounded-2xl border border-blue-200 bg-blue-50/70 p-4 text-xs text-blue-950 shadow-xs">
             <Info size={18} className="shrink-0 text-blue-600 mt-0.5" />
             <div>
-              <p className="font-black text-blue-950">Mobile Top Banner · Stays at the Very Top (Max 1)</p>
+              <p className="font-black text-blue-950">Upper Banner · Mobile Only</p>
               <p className="text-blue-800 mt-0.5 leading-relaxed">
-                Stays at the <strong>very top</strong> of the homepage on mobile (above categories). Not shown on desktop. Use a <strong>3:1 ratio (1200 × 400 px)</strong>.
+                Appears <strong>above category shortcuts</strong> on the mobile homepage. Use a <strong>3:1 ratio (1200 × 400 px)</strong>.
               </p>
             </div>
           </div>
