@@ -91,6 +91,22 @@ html[data-store-theme="dark"] .home-page-header {
   background-color: transparent;
   background-image: linear-gradient(to bottom, rgb(31 39 46 / 42%) 0%, rgb(31 39 46 / 82%) 100%);
 }
+.home-section-heading {
+  font-family: 'Outfit', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+@keyframes section-accent-pulse {
+  0%, 100% { opacity: 0.9; transform: scaleY(0.94); }
+  50% { opacity: 1; transform: scaleY(1.06); }
+}
+.home-section-accent {
+  background: linear-gradient(180deg, #22499F 0%, #38BDF8 100%);
+  box-shadow: 0 0 10px rgb(34 73 159 / 28%);
+  animation: section-accent-pulse 2.6s ease-in-out infinite;
+}
+html[data-store-theme="dark"] .home-section-accent {
+  background: linear-gradient(180deg, #FF942F 0%, #FFBF80 100%);
+  box-shadow: 0 0 10px rgb(255 148 47 / 32%);
+}
 /* Dark checklist colors take precedence over the light Tailwind utilities. */
 html[data-store-theme="dark"] .return-eligible-card {
   background-color: #253B32;

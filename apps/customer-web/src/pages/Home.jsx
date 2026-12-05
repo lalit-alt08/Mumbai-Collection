@@ -439,21 +439,24 @@ function Home() {
               <Fragment key={section.id}>
                 <section className="space-y-3 sm:space-y-4">
                   {/* Category Header with Responsive View All Link */}
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 sm:gap-2.5">
-                      <span className="h-5 sm:h-6 w-1 sm:w-1.5 rounded-full bg-[#22499F] shrink-0" />
-                      <h2 className="text-lg sm:text-xl md:text-2xl font-bold tracking-normal text-[#1E293B]">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                      <span
+                        aria-hidden="true"
+                        className="home-section-accent h-6 sm:h-7 w-1.5 rounded-full shrink-0"
+                      />
+                      <h2 className="home-section-heading truncate text-[21px] sm:text-2xl md:text-[26px] font-extrabold tracking-[-0.02em] leading-tight text-[#1E293B]">
                         {section.name}
                       </h2>
                     </div>
 
                     <Link
                       to={`/category/${section.id || section.slug}`}
-                      className="group inline-flex h-[30px] sm:h-[34px] min-w-[84px] sm:min-w-[94px] items-center justify-center gap-1.5 rounded-full bg-[#FFFFFF] hover:bg-[#F0F8E8] border border-[#E2E8F0] hover:border-[#22499F]/70 px-3.5 sm:px-4 text-[11.5px] sm:text-xs font-bold text-[#22499F] shadow-xs transition-all duration-200 active:scale-95 shrink-0"
+                      className="group inline-flex h-[32px] sm:h-[36px] min-w-[88px] sm:min-w-[98px] items-center justify-center gap-1.5 rounded-full bg-[#FFFFFF] hover:bg-[#F0F8E8] border border-[#E2E8F0] hover:border-[#22499F]/70 px-3.5 sm:px-4 text-xs sm:text-[13px] font-extrabold text-[#22499F] shadow-xs transition-all duration-200 hover:-translate-y-0.5 active:scale-95 shrink-0"
                     >
                       <span className="leading-none">View All</span>
                       <ChevronRight
-                        size={13}
+                        size={14}
                         strokeWidth={2.8}
                         className="transition-transform duration-200 group-hover:translate-x-0.5 text-[#22499F] shrink-0"
                       />
