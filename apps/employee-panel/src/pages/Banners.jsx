@@ -39,6 +39,9 @@ import {
 } from "../utils/imageCompressor.js";
 import { DestinationLinkSelector } from "../components/banner/DestinationLinkSelector.jsx";
 import { BannerPreviewModal } from "../components/banner/BannerPreviewModal.jsx";
+import { getHeroSlot, HERO_SLOTS_PER_CAROUSEL, MAX_HERO_BANNERS } from "../../../shared/heroBannerSlots.mjs";
+
+const HERO_SLOTS = Array.from({ length: MAX_HERO_BANNERS }, (_, index) => index + 1);
 
 function Banners() {
   const { bannerAddRequest = 0 } = useOutletContext() || {};
@@ -96,8 +99,9 @@ function Banners() {
     }, 3500);
   };
 
-  const normalizeHeroBanner = (banner) => ({
+  const normalizeHeroBanner = (banner, index) => ({
     ...banner,
+    hero_slot: getHeroSlot(banner, index),
     media_type: banner?.media_type === "video" ? "video" : "image",
     video_url: banner?.video_url || "",
     video_media_id: banner?.video_media_id || null,
@@ -732,21 +736,26 @@ function Banners() {
   /**
    * Add a new banner slot
    */
-  const handleAddBanner = async () => {
+  const handleAddBanner = async (placement) => {
     if (saving || pendingHeroUpload || heroUploadRef.current || thinBannerOperationRef.current) {
       showToast("Please wait for the current banner operation to finish.", "info");
       return;
     }
     setActiveTab("hero");
-    if (banners.length >= 3) {
-      showToast("Maximum 3 homepage banners allowed.", "error");
+    const slot = HERO_SLOTS.find((candidate) =>
+      (!placement || (candidate <= HERO_SLOTS_PER_CAROUSEL ? "top" : "middle") === placement) &&
+      !banners.some((banner) => banner.hero_slot === candidate)
+    );
+    if (!slot) {
+      showToast(placement ? "This carousel already has 3 slides." : "Both carousels are full.", "error");
       return;
     }
 
     const firstProd = products[0];
     const newBanner = {
       id: `banner-${Date.now()}`,
-      title: firstProd ? firstProd.name : `Slide #${banners.length + 1}`,
+      hero_slot: slot,
+      title: firstProd ? firstProd.name : `Slide #${slot}`,
       link: firstProd ? `/product/${firstProd.id}` : "/categories",
       desktop_image: "",
       desktop_media_id: null,
@@ -758,7 +767,7 @@ function Banners() {
       is_active: false, // Starts as draft until photo/video is uploaded
     };
 
-    const updated = [...banners, newBanner];
+    const updated = [...banners, newBanner].sort((left, right) => left.hero_slot - right.hero_slot);
     setBanners(updated);
     await persistBanners(updated, "Draft created. Upload an image and turn it on when ready.");
   };
@@ -1038,9 +1047,9 @@ function Banners() {
             }`}
           >
             <Sliders size={14} className={activeTab === "hero" ? "text-emerald-600" : "text-gray-400"} />
-            <span>Lower Banner</span>
+            <span>Hero Carousels</span>
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-700">
-              {banners.length}/3
+              {banners.length}/{MAX_HERO_BANNERS}
             </span>
           </button>
         </div>
@@ -1076,11 +1085,25 @@ function Banners() {
           <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 text-xs text-emerald-950 shadow-xs">
             <Info size={18} className="shrink-0 text-emerald-600 mt-0.5" />
             <div className="space-y-1 leading-relaxed">
-              <p className="font-black text-emerald-950">Lower Banner Carousel</p>
+              <p className="font-black text-emerald-950">Hero Carousel · Max 6 Slides ({banners.length}/6)</p>
               <p className="text-emerald-900">
-                Appears <strong>below category shortcuts on mobile</strong> and <strong>above them on desktop</strong>.
-                The same slides repeat farther down the homepage between product sections.
+                <strong>Slides 1–3 (Top Banner):</strong> Shows at the <strong>top</strong> of the homepage (below category shortcuts on mobile, above them on desktop).
               </p>
+              <p className="text-emerald-900">
+                <strong>Slides 4–6 (Middle Banner):</strong> Shows in the <strong>middle</strong> of the homepage (after 4 category sections).
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button type="button" onClick={() => handleAddBanner("top")}
+                  disabled={banners.filter((banner) => banner.hero_slot <= HERO_SLOTS_PER_CAROUSEL).length >= HERO_SLOTS_PER_CAROUSEL}
+                  className="rounded-full border border-emerald-300 bg-white px-3 py-2 font-bold text-emerald-900 disabled:opacity-50">
+                  Add Top Slide
+                </button>
+                <button type="button" onClick={() => handleAddBanner("middle")}
+                  disabled={banners.filter((banner) => banner.hero_slot > HERO_SLOTS_PER_CAROUSEL).length >= HERO_SLOTS_PER_CAROUSEL}
+                  className="rounded-full border border-indigo-300 bg-white px-3 py-2 font-bold text-indigo-900 disabled:opacity-50">
+                  Add Middle Slide
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1114,7 +1137,7 @@ function Banners() {
           <div>
             <h3 className="text-sm font-bold text-gray-900">No Banners Configured</h3>
             <p className="text-xs text-gray-500 mt-0.5">
-              Click "+ Add Banner" above to create up to 3 custom promotional slides.
+              Choose Top or Middle above to add the first slide.
             </p>
           </div>
         </div>
@@ -1125,6 +1148,7 @@ function Banners() {
             const isMobileUploading = uploadingSlots[`${index}-mobile`]?.uploading;
             const videoUploadState = uploadingSlots[`${index}-video`];
             const isVideoMode = banner.media_type === "video";
+            const isTopSlot = banner.hero_slot <= HERO_SLOTS_PER_CAROUSEL;
 
             return (
               <div
@@ -1137,9 +1161,18 @@ function Banners() {
               >
                 {/* Banner Card Header */}
                 <div className="flex items-center justify-between border-b border-gray-100 pb-3 flex-wrap gap-2">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <span
+                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide ${
+                        isTopSlot
+                          ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                          : "bg-indigo-100 text-indigo-800 border border-indigo-200"
+                      }`}
+                    >
+                      {isTopSlot ? "Top Banner" : "Middle Banner"} · #{banner.hero_slot}
+                    </span>
                     <h2 className="text-sm font-black text-gray-900">
-                      {banner.title || `Banner ${index + 1}`}
+                      {banner.title || `Banner ${banner.hero_slot}`}
                     </h2>
                   </div>
 
@@ -1425,7 +1458,7 @@ function Banners() {
                   </div>
                 </div>
 
-                {/* Hero Banner Video Slot (MP4) — available on all 3 slides */}
+                {/* Hero Banner Video Slot (MP4) */}
                 <div className="rounded-2xl border border-emerald-200 bg-emerald-50/30 p-4 space-y-3">
                   <div className="flex items-center justify-between flex-wrap gap-2">
                     <div className="flex items-center gap-1.5">

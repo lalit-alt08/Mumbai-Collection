@@ -10,6 +10,7 @@ import {
  * Default banners empty fallback
  */
 export const DEFAULT_BANNERS = [];
+export const MAX_HERO_BANNERS = 6;
 
 export const DEFAULT_THIN_BANNER = {
   id: "thin-banner-1",
@@ -70,6 +71,7 @@ export const sanitizeBannerItem = (item, index) => {
 
   return {
     id: String(item.id || `banner-${index + 1}`).trim(),
+    hero_slot: item.hero_slot ?? index + 1,
     title: String(item.title || "").trim(),
     link: sanitizeBannerLink(item.link),
     desktop_image: String(item.desktop_image || "").trim(),
@@ -188,7 +190,7 @@ export const getBanners = async (forceFresh = false, { revalidate = false } = {}
       }
 
       const sanitized = Array.isArray(wpBanners)
-        ? wpBanners.map((b, idx) => sanitizeBannerItem(b, idx)).filter(Boolean).slice(0, 3)
+        ? wpBanners.slice(0, MAX_HERO_BANNERS).map(sanitizeBannerItem).filter(Boolean)
         : [];
 
       const sanitizedThin = wpThinBanner
@@ -240,13 +242,18 @@ export const saveBanners = async ({ banners, thin_banner, expected_version } = {
 
   let sanitizedBanners = null;
   if (Array.isArray(banners)) {
-    if (banners.length > 3) {
-      throw new Error("Maximum 3 homepage hero banners allowed.");
+    if (banners.length > MAX_HERO_BANNERS) {
+      throw new Error(`Maximum ${MAX_HERO_BANNERS} homepage hero banners allowed.`);
     }
     sanitizedBanners = banners
       .map((b, idx) => sanitizeBannerItem(b, idx))
-      .filter(Boolean)
-      .slice(0, 3);
+      .filter(Boolean);
+
+    const slots = sanitizedBanners.map((banner) => banner.hero_slot);
+    if (slots.some((slot) => !Number.isInteger(slot) || slot < 1 || slot > MAX_HERO_BANNERS) ||
+        new Set(slots).size !== slots.length) {
+      throw new Error("Each hero banner must have a unique slot from 1 to 6.");
+    }
 
     for (const b of sanitizedBanners) {
       if (b.is_active && !b.desktop_image && !b.mobile_image) {
@@ -298,6 +305,7 @@ export const saveBanners = async ({ banners, thin_banner, expected_version } = {
         sanitizedBanners.some((requested, index) => {
           const saved = confirmed[index];
           return saved?.id !== requested.id ||
+            saved.hero_slot !== requested.hero_slot ||
             (saved.media_type || "image") !== requested.media_type ||
             Number(saved.video_media_id || 0) !== Number(requested.video_media_id || 0) ||
             (requested.media_type === "video" && !saved.video_url);

@@ -2,6 +2,7 @@ import {
   getBanners,
   saveBanners,
   DEFAULT_THIN_BANNER,
+  MAX_HERO_BANNERS,
 } from "../services/bannerService.js";
 import { transformMediaUrls, transformMediaUrl } from "../utils/mediaUrl.js";
 import { uploadVideoMedia } from "../services/wordpressMediaService.js";
@@ -146,10 +147,10 @@ export const updateEmployeeBanners = async (req, res) => {
       });
     }
 
-    if (Array.isArray(banners) && banners.length > 3) {
+    if (Array.isArray(banners) && banners.length > MAX_HERO_BANNERS) {
       return res.status(400).json({
         success: false,
-        message: "Maximum 3 homepage hero banners allowed.",
+        message: `Maximum ${MAX_HERO_BANNERS} homepage hero banners allowed.`,
       });
     }
 

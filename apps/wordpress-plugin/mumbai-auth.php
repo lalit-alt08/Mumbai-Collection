@@ -3819,17 +3819,28 @@ function mumbai_save_banners(WP_REST_Request $request)
                     ['status' => 400]
                 );
             }
-            if (count($banners) > 3) {
+            if (count($banners) > 6) {
                 return new WP_Error(
                     'too_many_banners',
-                    'Maximum 3 homepage banners allowed.',
+                    'Maximum 6 homepage banners allowed.',
                     ['status' => 400]
                 );
             }
             // Sanitize each banner object
             $sanitized = [];
-            foreach ($banners as $index => $b) {
+            $used_hero_slots = [];
+            foreach (array_values($banners) as $index => $b) {
                 if (!is_array($b)) continue;
+
+                $hero_slot = $b['hero_slot'] ?? ($index + 1);
+                if (!is_int($hero_slot) || $hero_slot < 1 || $hero_slot > 6 || isset($used_hero_slots[$hero_slot])) {
+                    return new WP_Error(
+                        'invalid_hero_slot',
+                        'Each hero banner must have a unique slot from 1 to 6.',
+                        ['status' => 400]
+                    );
+                }
+                $used_hero_slots[$hero_slot] = true;
 
                 $raw_link = trim((string) ($b['link'] ?? ''));
                 $safe_link = '';
@@ -3916,6 +3927,7 @@ function mumbai_save_banners(WP_REST_Request $request)
 
                 $sanitized[] = [
                     'id'               => !empty($b['id']) ? sanitize_text_field($b['id']) : 'banner-' . ($index + 1),
+                    'hero_slot'        => $hero_slot,
                     'title'            => !empty($b['title']) ? sanitize_text_field($b['title']) : '',
                     'link'             => $safe_link,
                     'desktop_image'    => $desktop_image,

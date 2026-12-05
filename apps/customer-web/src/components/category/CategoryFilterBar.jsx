@@ -373,10 +373,10 @@ export default function CategoryFilterBar({
             </div>
 
             {/* Scrollable Filter Body */}
-            <div ref={sheetScrollRef} className="min-h-0 flex-1 overflow-y-auto pt-3.5 pb-4 space-y-5 overscroll-contain scroll-pb-4">
+            <div ref={sheetScrollRef} className="min-h-0 flex-1 overflow-y-auto px-0.5 pt-3.5 pb-4 space-y-4 overscroll-contain scroll-pb-4">
               {/* SECTION: SORT BY */}
               <div ref={sortSectionRef} tabIndex={-1} className="outline-none">
-                <div className="flex items-center justify-between mb-2.5">
+                <div className="flex items-center justify-between mb-2">
                   <label className="text-[11px] font-black uppercase tracking-wider text-[#64748B]">
                     Sort By
                   </label>
@@ -390,7 +390,7 @@ export default function CategoryFilterBar({
                     </button>
                   )}
                 </div>
-                <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {SORT_OPTIONS.map((opt) => {
                     const isSelected = opt.id === draft.sortBy;
                     return (
@@ -401,14 +401,14 @@ export default function CategoryFilterBar({
                           triggerHaptic("light");
                           setDraft((prev) => ({ ...prev, sortBy: opt.id }));
                         }}
-                        className={`flex items-center justify-between gap-2 px-3.5 py-2.5 min-h-[42px] rounded-xl text-[13px] font-bold border transition-all text-left active:scale-[0.98] cursor-pointer antialiased ${
+                        className={`flex items-center justify-between gap-1.5 px-3 py-2 min-h-[38px] rounded-full text-[12px] sm:text-[12.5px] font-bold border transition-all text-left active:scale-[0.98] cursor-pointer antialiased ${
                           isSelected
-                            ? "bg-[#FFFFFF] text-[#22499F] border-[#22499F] shadow-[0_0_12px_rgba(66,214,232,0.2)] ring-1 ring-[#22499F]/50"
+                            ? "bg-[#FFFFFF] text-[#22499F] border-[#22499F] shadow-[0_0_10px_rgba(66,214,232,0.2)] ring-1 ring-[#22499F]/50"
                             : "bg-[#FFFFFF] text-[#1E293B] border-[#E2E8F0] hover:border-[#22499F]/40"
                         }`}
                       >
-                        <span className="leading-snug">{opt.label}</span>
-                        {isSelected && <Check size={15} strokeWidth={3} className="text-[#22499F] shrink-0" />}
+                        <span className="min-w-0 truncate leading-tight">{opt.label}</span>
+                        {isSelected && <Check size={13} strokeWidth={3} className="text-[#22499F] shrink-0" />}
                       </button>
                     );
                   })}
@@ -417,7 +417,7 @@ export default function CategoryFilterBar({
 
               {/* SECTION: PRICE RANGE */}
               <div ref={priceSectionRef} tabIndex={-1} className="outline-none">
-                <div className="flex items-center justify-between mb-2.5">
+                <div className="flex items-center justify-between mb-2">
                   <label className="text-[11px] font-black uppercase tracking-wider text-[#64748B]">
                     Price Range
                   </label>
@@ -431,7 +431,7 @@ export default function CategoryFilterBar({
                     </button>
                   )}
                 </div>
-                <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {PRICE_OPTIONS.map((opt) => {
                     const isSelected = opt.id === draft.priceFilter;
                     return (
@@ -442,14 +442,14 @@ export default function CategoryFilterBar({
                           triggerHaptic("light");
                           setDraft((prev) => ({ ...prev, priceFilter: opt.id }));
                         }}
-                        className={`flex items-center justify-between gap-2 px-3.5 py-2.5 min-h-[42px] rounded-xl text-[13px] font-bold border transition-all text-left active:scale-[0.98] cursor-pointer antialiased ${
+                        className={`flex items-center justify-between gap-1.5 px-3 py-2 min-h-[38px] rounded-full text-[12px] sm:text-[12.5px] font-bold border transition-all text-left active:scale-[0.98] cursor-pointer antialiased ${
                           isSelected
-                            ? "bg-[#FFFFFF] text-[#22499F] border-[#22499F] shadow-[0_0_12px_rgba(66,214,232,0.2)] ring-1 ring-[#22499F]/50"
+                            ? "bg-[#FFFFFF] text-[#22499F] border-[#22499F] shadow-[0_0_10px_rgba(66,214,232,0.2)] ring-1 ring-[#22499F]/50"
                             : "bg-[#FFFFFF] text-[#1E293B] border-[#E2E8F0] hover:border-[#22499F]/40"
                         }`}
                       >
-                        <span className="leading-snug">{opt.label}</span>
-                        {isSelected && <Check size={15} strokeWidth={3} className="text-[#22499F] shrink-0" />}
+                        <span className="min-w-0 truncate leading-tight">{opt.label}</span>
+                        {isSelected && <Check size={13} strokeWidth={3} className="text-[#22499F] shrink-0" />}
                       </button>
                     );
                   })}
@@ -458,7 +458,7 @@ export default function CategoryFilterBar({
 
               {/* SECTION: AVAILABILITY & STOCK */}
               <div ref={stockSectionRef} tabIndex={-1} className="outline-none">
-                <label className="text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-2.5 block">
+                <label className="text-[11px] font-black uppercase tracking-wider text-[#64748B] mb-2 block">
                   Availability
                 </label>
                 <button
@@ -467,17 +467,17 @@ export default function CategoryFilterBar({
                     triggerHaptic("light");
                     setDraft((prev) => ({ ...prev, inStockOnly: !prev.inStockOnly }));
                   }}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 min-h-[44px] rounded-xl border text-[13px] font-bold transition-all active:scale-[0.98] cursor-pointer antialiased ${
+                  className={`inline-flex items-center justify-between gap-2.5 px-4 py-2 min-h-[38px] rounded-full border text-[12px] sm:text-[12.5px] font-bold transition-all active:scale-[0.98] cursor-pointer antialiased ${
                     draft.inStockOnly
-                      ? "bg-[#FFFFFF] text-[#22499F] border-[#22499F] shadow-[0_0_12px_rgba(66,214,232,0.2)] ring-1 ring-[#22499F]/50"
+                      ? "bg-[#FFFFFF] text-[#22499F] border-[#22499F] shadow-[0_0_10px_rgba(66,214,232,0.2)] ring-1 ring-[#22499F]/50"
                       : "bg-[#FFFFFF] text-[#1E293B] border-[#E2E8F0] hover:border-[#22499F]/40"
                   }`}
                 >
-                  <div className="flex items-center gap-2">
-                    <Zap size={15} strokeWidth={2.4} className={draft.inStockOnly ? "text-[#22499F] fill-[#22499F]" : "text-[#64748B]"} />
+                  <div className="flex items-center gap-1.5">
+                    <Zap size={13} strokeWidth={2.4} className={draft.inStockOnly ? "text-[#22499F] fill-[#22499F]" : "text-[#64748B]"} />
                     <span>In Stock Only</span>
                   </div>
-                  {draft.inStockOnly && <Check size={16} strokeWidth={3} className="text-[#22499F] shrink-0" />}
+                  {draft.inStockOnly && <Check size={14} strokeWidth={3} className="text-[#22499F] shrink-0" />}
                 </button>
               </div>
             </div>

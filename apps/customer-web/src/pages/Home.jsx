@@ -12,6 +12,7 @@ import { getSessionProductOrderSeed, orderProductsForSession } from "../utils/pr
 import { useLiveProductStock } from "../hooks/useLiveProductStock";
 import { usePageCanonical } from "../hooks/usePageCanonical";
 import { useHomepageBanners } from "../hooks/useHomepageBanners";
+import { getHeroSlot, HERO_SLOTS_PER_CAROUSEL, MAX_HERO_BANNERS } from "../../../shared/heroBannerSlots.mjs";
 
 // In-memory module cache for SWR (Stale-While-Revalidate) catalog rendering
 let cachedHomeData = {
@@ -37,6 +38,16 @@ function fetchHomeSnapshot() {
 
 function Home() {
   const homepageBanners = useHomepageBanners();
+  const [topHero, middleHero] = useMemo(() => {
+    if (!homepageBanners) return [null, null];
+    const banners = (homepageBanners.banners ?? [])
+      .map((banner, index) => ({ banner, slot: getHeroSlot(banner, index) }))
+      .sort((left, right) => left.slot - right.slot);
+    return [
+      { ...homepageBanners, banners: banners.filter(({ slot }) => slot >= 1 && slot <= HERO_SLOTS_PER_CAROUSEL).map(({ banner }) => banner) },
+      { ...homepageBanners, banners: banners.filter(({ slot }) => slot > HERO_SLOTS_PER_CAROUSEL && slot <= MAX_HERO_BANNERS).map(({ banner }) => banner) },
+    ];
+  }, [homepageBanners]);
   const location = useLocation();
   const [products, setProducts] = useState(() => cachedHomeData.products || []);
   const [categories, setCategories] = useState(() => cachedHomeData.categories || []);
@@ -370,7 +381,7 @@ function Home() {
       {/* Swap the two homepage banners on mobile while preserving desktop order. */}
       <div className="flex flex-col gap-2.5 sm:gap-3 md:gap-8">
         <div className="order-3 md:order-1">
-          <HeroBanner data={homepageBanners} />
+          <HeroBanner data={topHero} />
         </div>
 
         {/* Compact category shortcuts on mobile and desktop */}
@@ -461,8 +472,8 @@ function Home() {
                     ))}
                   </div>
                 </section>
-                {index === 3 && homepageBanners && (
-                  <HeroBanner data={homepageBanners} prioritizeImage={false} />
+                {index === 3 && middleHero?.banners.length > 0 && (
+                  <HeroBanner data={middleHero} prioritizeImage={false} />
                 )}
               </Fragment>
             ))}

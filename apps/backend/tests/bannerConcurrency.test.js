@@ -80,7 +80,7 @@ test("Banner Concurrency & Version Integrity Suite", async (t) => {
     axios.post = async () => ({
       data: {
         success: true,
-        banners: [{ id: "b1", title: "Sale", desktop_image: "/img.jpg", is_active: true }],
+        banners: [{ id: "b1", hero_slot: 1, title: "Sale", desktop_image: "/img.jpg", is_active: true }],
         // version omitted from response
       },
     });
@@ -332,7 +332,7 @@ test("Banner Concurrency & Version Integrity Suite", async (t) => {
     );
   });
 
-  await t.test("10. All 3 hero carousel banners support video mode, validation, and cache-busted public URLs", async () => {
+  await t.test("10. Six hero banners save and reload with stable slots after deletion", async () => {
     // A. Reject active hero video banner without poster image
     let statusCode = 200;
     let jsonBody = null;
@@ -364,8 +364,8 @@ test("Banner Concurrency & Version Integrity Suite", async (t) => {
     assert.equal(statusCode, 400);
     assert.match(jsonBody.message, /poster image/i);
 
-    // B. Save all 3 hero slides with video mode + posters
-    const threeVideoSlides = [1, 2, 3].map((n) => ({
+    // Missing slot numbers exercise compatibility with existing banner settings.
+    const videoSlides = [1, 2, 3, 4, 5, 6].map((n) => ({
       id: `hero-${n}`,
       title: `Video Slide ${n}`,
       link: `/category/slide-${n}`,
@@ -379,27 +379,23 @@ test("Banner Concurrency & Version Integrity Suite", async (t) => {
       is_active: true,
     }));
 
+    let stored;
     axios.post = async (_url, payload) => {
-      assert.equal(payload.banners.length, 3);
-      for (let i = 0; i < 3; i++) {
-        assert.equal(payload.banners[i].media_type, "video");
-        assert.equal(payload.banners[i].video_media_id, 501 + i);
-      }
-      return {
-        data: {
-          success: true,
-          banners: payload.banners,
-          thin_banner: { id: "thin-1", is_active: false },
-          version: 21,
-        },
+      stored = {
+        success: true,
+        banners: payload.banners,
+        thin_banner: { id: "thin-1", is_active: false },
+        version: payload.expected_version + 1,
       };
+      return { data: stored };
     };
+    axios.get = async () => ({ data: stored });
 
     statusCode = 200;
     jsonBody = null;
     await updateEmployeeBanners(
       {
-        body: { expected_version: 20, banners: threeVideoSlides },
+        body: { expected_version: 20, banners: videoSlides },
         protocol: "https",
         get: () => "localhost",
       },
@@ -407,18 +403,33 @@ test("Banner Concurrency & Version Integrity Suite", async (t) => {
     );
     assert.equal(statusCode, 200);
     assert.equal(jsonBody.success, true);
-    assert.equal(jsonBody.banners.length, 3);
+    assert.deepEqual(jsonBody.banners.map((banner) => banner.hero_slot), [1, 2, 3, 4, 5, 6]);
 
-    // C. Public banners expose all 3 video slides with cache-busted video URLs
+    // Force the WordPress read path before checking public media URLs.
+    const reloaded = await getBanners(true);
+    assert.deepEqual(reloaded.map((banner) => banner.hero_slot), [1, 2, 3, 4, 5, 6]);
     statusCode = 200;
     jsonBody = null;
     await getPublicBanners({ protocol: "https", get: () => "localhost" }, makeRes());
     assert.equal(statusCode, 200);
-    assert.equal(jsonBody.banners.length, 3);
-    for (let i = 0; i < 3; i++) {
+    assert.equal(jsonBody.banners.length, 6);
+    for (let i = 0; i < 6; i++) {
       assert.equal(jsonBody.banners[i].media_type, "video");
       assert.equal(new URL(jsonBody.banners[i].video_url).searchParams.get("v"), `${501 + i}-21`);
     }
+
+    const remaining = reloaded.filter((banner) => banner.hero_slot !== 2);
+    await assert.rejects(
+      saveBanners({ banners: [...remaining, { ...videoSlides[1], hero_slot: 4 }], expected_version: 21 }),
+      /unique slot/,
+    );
+    assert.equal(stored.version, 21);
+    await saveBanners({ banners: remaining, expected_version: 21 });
+    const afterDeletion = await getBanners(true);
+    assert.deepEqual(afterDeletion.map((banner) => banner.hero_slot), [1, 3, 4, 5, 6]);
+    assert.deepEqual(afterDeletion.filter((banner) => banner.hero_slot >= 4).map((banner) => banner.id), [
+      "hero-4", "hero-5", "hero-6",
+    ]);
 
     // D. WordPress plugin protects hero banner video_media_id from orphan cleanup
     const phpSource = fs.readFileSync(
