@@ -6,6 +6,7 @@ import { useCart } from "../context/CartContext";
 import { triggerHaptic } from "../utils/haptics";
 import { AlertCircle, ArrowLeft, ArrowRight, ChevronRight, ChevronLeft, ShoppingCart } from "lucide-react";
 import { usePageCanonical } from "../hooks/usePageCanonical";
+import LiftoffHeading from "../components/home/LiftoffHeading";
 
 const CATEGORY_PAGE_SIZE = 24;
 let cachedVisibleCategoryCount = CATEGORY_PAGE_SIZE;
@@ -267,9 +268,10 @@ function Categories() {
           <div className="pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-[#22499F]/15 blur-xl" />
 
           <div className="relative z-10 space-y-0.5">
-            <h2 className="text-base sm:text-lg md:text-xl font-bold tracking-normal text-white">
-              Explore Collections
-            </h2>
+            <LiftoffHeading
+              text="Explore Collections"
+              className="text-base sm:text-lg md:text-xl font-bold tracking-normal text-white"
+            />
             <p className="text-xs sm:text-sm font-medium text-[#FFFFFF]">
               Find toys, stationery & everyday essentials.
             </p>
@@ -338,9 +340,11 @@ function Categories() {
                 <div className="mt-3 flex-1 flex flex-col justify-between">
                   <div>
                     <div className="flex items-center justify-between gap-1">
-                      <h3 className="text-sm sm:text-base font-bold tracking-normal text-[#1E293B] group-hover:text-[#22499F] transition-colors truncate">
-                        {category.name}
-                      </h3>
+                      <LiftoffHeading
+                        as="h3"
+                        text={category.name}
+                        className="text-sm sm:text-base font-bold tracking-normal text-[#1E293B] group-hover:text-[#22499F] transition-colors truncate"
+                      />
                       <ChevronRight
                         size={15}
                         className="text-[#64748B] group-hover:text-[#22499F] group-hover:translate-x-0.5 transition-all shrink-0"

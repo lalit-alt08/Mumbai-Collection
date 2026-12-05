@@ -448,7 +448,7 @@ function Home() {
                       />
                       <LiftoffHeading
                         text={section.name}
-                        className="home-section-heading truncate text-[24px] sm:text-[28px] md:text-[32px] font-semibold tracking-[-0.03em] leading-[1.15] text-[#1E293B]"
+                        className="truncate text-[22px] sm:text-2xl md:text-[26px] font-extrabold tracking-tight leading-tight text-[#1E293B]"
                       />
                     </div>
 

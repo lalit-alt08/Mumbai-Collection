@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * Antigravity-style masked word liftoff reveal for homepage category headings.
+ * Magic UI-style "Slide Up by Word" reveal for category titles.
  */
-export default function LiftoffHeading({ text, className = "" }) {
+export default function LiftoffHeading({ as: Tag = "h2", text, className = "" }) {
   const ref = useRef(null);
   const [revealed, setRevealed] = useState(
     () => typeof IntersectionObserver === "undefined"
@@ -21,7 +21,7 @@ export default function LiftoffHeading({ text, className = "" }) {
           observer.disconnect();
         }
       },
-      { threshold: 0.15, rootMargin: "0px 0px -24px 0px" }
+      { threshold: 0.15, rootMargin: "0px 0px -20px 0px" }
     );
 
     observer.observe(node);
@@ -31,23 +31,21 @@ export default function LiftoffHeading({ text, className = "" }) {
   const words = String(text || "").trim().split(/\s+/).filter(Boolean);
 
   return (
-    <h2 ref={ref} aria-label={text} className={className}>
+    <Tag ref={ref} aria-label={text} className={className}>
       {words.map((word, index) => (
         <span
           key={`${word}-${index}`}
           aria-hidden="true"
-          className="inline-block overflow-hidden align-bottom mr-[0.26em] last:mr-0"
+          className="inline-block mr-[0.26em] last:mr-0 transition-[transform,opacity] duration-[950ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform"
+          style={{
+            transform: revealed ? "translateY(0)" : "translateY(20px)",
+            opacity: revealed ? 1 : 0,
+            transitionDelay: `${index * 110}ms`,
+          }}
         >
-          <span
-            className={`inline-block transition-[transform,opacity] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-transform ${
-              revealed ? "translate-y-0 opacity-100" : "translate-y-[110%] opacity-0"
-            }`}
-            style={{ transitionDelay: `${index * 55}ms` }}
-          >
-            {word}
-          </span>
+          {word}
         </span>
       ))}
-    </h2>
+    </Tag>
   );
 }
