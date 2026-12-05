@@ -76,6 +76,9 @@
 .cart-item-sold-out { background: #FCE5E7; border-color: #D98A94; color: #852532; }
 .home-page-background { background-color: #EAF3DF; }
 .home-page-header { background-image: none; background-color: #EAF3DF; }
+.home-hero-particles {
+  mask-image: linear-gradient(90deg, #000, transparent 16%, transparent 84%, #000);
+}
 .home-hero-carousel .swiper-pagination {
   position: relative;
   bottom: auto;

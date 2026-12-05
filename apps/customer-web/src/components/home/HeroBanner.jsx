@@ -56,13 +56,13 @@ function HeroBanner({ data }) {
     <div className="relative isolate w-full">
       {showParticles && (
         <Suspense fallback={null}>
-          <div className="pointer-events-none absolute -inset-y-5 -inset-x-5 -z-10" aria-hidden="true">
+          <div className="home-hero-particles pointer-events-none absolute -inset-y-5 -inset-x-5 z-10" aria-hidden="true">
             <Antigravity
               colors={particleColors}
               colorMode="random"
               count={140}
-              opacity={0.6}
-              ambient={0.55}
+              opacity={0.8}
+              ambient={0.75}
               maxDevicePixelRatio={1}
               interactive={false}
               clickBurst={false}
