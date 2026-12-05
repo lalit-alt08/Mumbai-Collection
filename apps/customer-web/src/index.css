@@ -75,7 +75,10 @@
 .cart-item-stock-issue { background: #FFF4F3; border-color: #D98A94; }
 .cart-item-sold-out { background: #FCE5E7; border-color: #D98A94; color: #852532; }
 .home-page-background { background-color: #EAF3DF; }
-.home-page-header { background-image: none; background-color: #EAF3DF; }
+.home-page-header {
+  background-color: transparent;
+  background-image: linear-gradient(to bottom, rgb(234 243 223 / 42%) 0%, rgb(234 243 223 / 82%) 100%);
+}
 .home-hero-carousel .swiper-pagination {
   position: relative;
   bottom: auto;
@@ -94,7 +97,10 @@ html[data-store-theme="dark"] .home-page-background {
   background-size: 100% 800px;
   background-repeat: repeat-y;
 }
-html[data-store-theme="dark"] .home-page-header { background-color: #1F272E; }
+html[data-store-theme="dark"] .home-page-header {
+  background-color: transparent;
+  background-image: linear-gradient(to bottom, rgb(31 39 46 / 42%) 0%, rgb(31 39 46 / 82%) 100%);
+}
 .sold-out-remove { background: #FCE5E7; border-color: #D98A94; color: #852532; }
 .sold-out-remove:hover:not(:disabled) { background: #F9D4D8; }
 .minimum-order-notice { background: #FFF8E8; border-color: #C69A45; color: #4E3B16; }

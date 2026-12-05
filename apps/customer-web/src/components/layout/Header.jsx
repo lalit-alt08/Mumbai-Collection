@@ -88,9 +88,9 @@ function Header({ isSearchActive, onSearchActiveChange }) {
     }
   }, [isHomePage]);
 
-  // Seamlessly mix the page color all the way to the top status bar with no visible border
+  // Seamlessly mix the page color all the way to the top status bar while letting particles show through
   const headerBgClass = isHomePage
-    ? "bg-gradient-to-b from-[#F0F8E8] via-[#F0F8E8] to-[#F0F8E8] home-page-header"
+    ? "home-page-header"
     : "bg-[#F0F8E8]";
 
   // Clean, razor-sharp, solid surface with crisp border

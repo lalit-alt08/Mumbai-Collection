@@ -3,30 +3,30 @@ import { useEffect, useRef, useState } from "react";
 const DARK_COLORS = [
   "#60A5FA",
   "#93C5FD",
-  "#4A7ADA",
-  "#E2E8F0",
+  "#38BDF8",
+  "#F8FAFC",
   "#FFBF80",
 ];
 
-// Matches the #EAF3DF sage-cream home background with brand blue, aqua, and botanical sage tones.
+// Vibrant brand-matched colors for the #EAF3DF light-mode home background.
 const LIGHT_COLORS = [
-  "#22499F",
-  "#3B66C4",
-  "#0EA5E9",
-  "#22B8CF",
-  "#4D8B55",
-  "#65A354",
+  "#1D4ED8",
+  "#2563EB",
+  "#0284C7",
+  "#0D9488",
+  "#15803D",
+  "#4F46E5",
 ];
 
 function pickColor(index, isDark) {
   if (isDark) {
-    // ~65% cool Antigravity blues, ~25% soft starlight white, ~10% warm amber accent
+    // ~65% bright Antigravity blues, ~25% crisp starlight white, ~10% warm amber accent
     const mod = index % 20;
     if (mod < 13) return DARK_COLORS[mod % 3];
     if (mod < 18) return DARK_COLORS[3];
     return DARK_COLORS[4];
   }
-  // ~50% brand royal blue, ~25% aqua, ~25% botanical sage green
+  // ~50% brand royal blue, ~25% sky/teal, ~25% botanical green/indigo
   const mod = index % 12;
   if (mod < 6) return LIGHT_COLORS[mod % 2];
   if (mod < 9) return LIGHT_COLORS[2 + (mod % 2)];
@@ -34,23 +34,23 @@ function pickColor(index, isDark) {
 }
 
 function createParticles(width, height, isDark) {
-  const count = width < 640 ? 95 : width < 1024 ? 135 : 175;
-  const minAlpha = isDark ? 0.32 : 0.18;
-  const alphaSpan = isDark ? 0.53 : 0.27;
+  const count = width < 640 ? 155 : width < 1024 ? 210 : 260;
+  const minAlpha = isDark ? 0.48 : 0.30;
+  const alphaSpan = isDark ? 0.47 : 0.40;
   return Array.from({ length: count }, (_, i) => {
-    const speed = 7 + Math.random() * 15;
+    const speed = 8 + Math.random() * 16;
     const angle = Math.random() * Math.PI * 2;
     return {
       x: Math.random() * width,
       y: Math.random() * height,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
-      radius: 0.85 + Math.random() * 1.3,
+      radius: 1.0 + Math.random() * 1.4,
       baseAlpha: minAlpha + Math.random() * alphaSpan,
-      twinkleSpeed: 0.8 + Math.random() * 1.6,
+      twinkleSpeed: 0.9 + Math.random() * 1.7,
       phase: Math.random() * Math.PI * 2,
       color: pickColor(i, isDark),
-      hasHalo: i % 4 === 0,
+      hasHalo: i % 3 === 0,
     };
   });
 }
@@ -149,10 +149,10 @@ export default function DarkParticlesBackground() {
         const alpha = p.baseAlpha * twinkle;
 
         if (p.hasHalo) {
-          ctx.globalAlpha = alpha * (isDark ? 0.22 : 0.16);
+          ctx.globalAlpha = alpha * (isDark ? 0.28 : 0.20);
           ctx.fillStyle = p.color;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.radius * 2.5, 0, Math.PI * 2);
+          ctx.arc(p.x, p.y, p.radius * 2.8, 0, Math.PI * 2);
           ctx.fill();
         }
 
@@ -199,7 +199,7 @@ export default function DarkParticlesBackground() {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0"
+      className="pointer-events-none fixed inset-0 z-0 transform-gpu"
     />
   );
 }
