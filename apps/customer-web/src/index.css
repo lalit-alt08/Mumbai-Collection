@@ -108,6 +108,22 @@ html[data-store-theme="dark"] :is(.return-eligible-card, .return-ineligible-card
 }
 .sold-out-remove { background: #FCE5E7; border-color: #D98A94; color: #852532; }
 .sold-out-remove:hover:not(:disabled) { background: #F9D4D8; }
+.filter-reset-pill {
+  background-color: #FFF1F2;
+  border: 1px solid #FDA4AF;
+  color: #BE123C;
+}
+.filter-reset-pill:hover {
+  background-color: #FFE4E6;
+}
+html[data-store-theme="dark"] .filter-reset-pill {
+  background-color: #49353B;
+  border-color: #A05A66;
+  color: #FFD2D4;
+}
+html[data-store-theme="dark"] .filter-reset-pill:hover {
+  background-color: #604149;
+}
 .minimum-order-notice { background: #FFF8E8; border-color: #C69A45; color: #4E3B16; }
 .minimum-order-title, .minimum-order-shortfall { color: #684A0B; }
 .minimum-order-badge { background: #F4E4BD; border-color: #C69A45; color: #684A0B; }

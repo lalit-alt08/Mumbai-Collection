@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, ShoppingCart } from "lucide-react";
 import { useCart } from "../../context/CartContext";
-import { getCatalogImageUrl } from "../../utils/imageUtils";
 
 function FloatingCartBar({ hiddenForSearch }) {
   const { cart } = useCart();
@@ -124,9 +123,6 @@ function FloatingCartBar({ hiddenForSearch }) {
     return null;
   }
 
-  const firstItemImage = hasItems ? getCatalogImageUrl(cart.items[0]) : null;
-  const firstItemAlt = hasItems ? cart.items[0]?.name || "Cart item" : "Cart item";
-
   // Responsive bottom positioning:
   // On product pages below 'lg' (1024px), the View Cart action is merged directly into the sticky bottom bar.
   // FloatingCartBar is hidden on mobile product pages to prevent double-stacking, and visible at lg:bottom-8 on desktop.
@@ -143,22 +139,14 @@ function FloatingCartBar({ hiddenForSearch }) {
   return (
     <aside
       aria-label="Floating cart summary"
-      className={`fixed left-1/2 z-50 w-auto -translate-x-1/2 transition-all duration-300 ease-in-out ${bottomPositionClass} ${visibilityClass}`}
+      className={`fixed left-1/2 z-50 w-max -translate-x-1/2 transition-all duration-300 ease-in-out ${bottomPositionClass} ${visibilityClass}`}
     >
       <Link
         to="/cart"
-        className="group flex min-w-[215px] max-w-[260px] items-center justify-between gap-2.5 rounded-full bg-[#22499F] border border-[#22499F] py-1.5 pl-1.5 pr-2.5 shadow-[0_8px_24px_rgba(34,73,159,0.35)] transition-all hover:scale-[1.02] hover:border-[#E2E8F0]/60 active:scale-[0.98]"
+        className="group flex items-center gap-2 rounded-full bg-[#22499F] border border-[#22499F] py-1.5 pl-1.5 pr-2.5 shadow-[0_8px_24px_rgba(34,73,159,0.35)] transition-all hover:scale-[1.02] hover:border-[#E2E8F0]/60 active:scale-[0.98]"
       >
-        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#FFFFFF] p-0.5 border border-white/20 shadow-xs">
-          {firstItemImage ? (
-            <img
-              src={firstItemImage}
-              alt={firstItemAlt}
-              className="h-full w-full rounded-full object-contain"
-            />
-          ) : (
-            <div className="h-full w-full rounded-full bg-[#F0F8E8]" />
-          )}
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#22499F] shadow-xs">
+          <ShoppingCart size={18} strokeWidth={2.2} aria-hidden="true" />
         </div>
 
         <div className="flex flex-col text-left min-w-0 flex-1">
