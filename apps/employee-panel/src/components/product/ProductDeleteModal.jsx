@@ -1,4 +1,5 @@
-import { Trash2, AlertTriangle, Loader2 } from "lucide-react";
+import LoadingSpinner from "../LoadingSpinner.jsx";
+import { Trash2, AlertTriangle } from "lucide-react";
 
 export function ProductDeleteModal({
   product,
@@ -60,7 +61,7 @@ export function ProductDeleteModal({
           >
             {deleting ? (
               <>
-                <Loader2 size={14} className="animate-spin" /> Moving...
+                <LoadingSpinner size={14} /> Moving...
               </>
             ) : (
               <>

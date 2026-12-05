@@ -1,10 +1,10 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import { Link } from "react-router-dom";
 import {
   Home,
   Building2,
   AlertCircle,
   MapPin,
-  Loader2,
 } from "lucide-react";
 
 export function AddressFormCard({
@@ -392,10 +392,7 @@ export function AddressFormCard({
             className="flex-1 h-12 flex items-center justify-center gap-2 rounded-xl bg-[#22499F] text-sm font-extrabold text-[#FFFFFF] shadow-[0_4px_16px_rgba(66,214,232,0.3)] transition hover:bg-[#1B3B82] active:scale-95 disabled:cursor-not-allowed disabled:opacity-70 cursor-pointer"
           >
             {saving && (
-              <Loader2
-                size={17}
-                className="animate-spin text-[#FFFFFF]"
-              />
+              <LoadingSpinner size={17} />
             )}
 
             <span>

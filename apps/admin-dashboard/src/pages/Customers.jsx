@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useVisibleRevalidation } from "../hooks/useVisibleRevalidation.js";
 import {
@@ -714,7 +715,7 @@ function Customers() {
       <div className="rounded-2xl border border-gray-200/80 bg-white shadow-xs overflow-hidden">
         {loading ? (
           <div className="p-12 text-center">
-            <div className="inline-flex h-10 w-10 animate-spin items-center justify-center rounded-full border-3 border-[#FF8A00] border-t-transparent mb-3" />
+            <LoadingSpinner size={40} className="mb-3" />
             <p className="text-xs font-bold text-gray-600">Loading registered customers...</p>
           </div>
         ) : processedCustomers.length === 0 ? (
@@ -1319,7 +1320,7 @@ function Customers() {
                     disabled={customerPaymentsLoading}
                     className="mx-auto flex min-h-10 items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-5 py-2 text-xs font-bold text-gray-700 disabled:opacity-60"
                   >
-                    {customerPaymentsLoading && <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-orange-500" />}
+                    {customerPaymentsLoading && <LoadingSpinner size={16} />}
                     {customerPaymentsLoading ? "Loading payments…" : "Load more payments"}
                   </button>
                 )}

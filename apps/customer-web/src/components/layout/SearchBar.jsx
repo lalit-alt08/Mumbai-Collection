@@ -1,4 +1,5 @@
-import { AlertCircle, ArrowRight, Loader2, Search, X } from "lucide-react";
+import LoadingSpinner from "../LoadingSpinner.jsx";
+import { AlertCircle, ArrowRight, Search, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { searchProducts } from "../../services/productService";
@@ -257,7 +258,7 @@ function SearchBar({ open, setOpen }) {
           {!products.length && (
             <div className="flex flex-col items-center gap-1.5 px-4 py-5 text-center">
               {loading
-                ? <Loader2 size={18} aria-hidden="true" className="animate-spin text-[#22499F] motion-reduce:animate-none" />
+                ? <LoadingSpinner size={18} />
                 : current?.error
                   ? <AlertCircle size={18} aria-hidden="true" className="text-rose-600" />
                   : <Search size={18} aria-hidden="true" className="text-[#64748B]" />}

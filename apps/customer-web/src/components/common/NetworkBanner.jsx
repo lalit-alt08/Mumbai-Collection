@@ -1,3 +1,4 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import { useState, useEffect, useRef } from "react";
 import { WifiOff, Wifi, RefreshCw } from "lucide-react";
 import API_URL from "../../config/api.js";
@@ -134,10 +135,7 @@ function NetworkBanner() {
             disabled={checking}
             className="flex items-center gap-1 rounded-full bg-[#FFFFFF] border border-[#E2E8F0] px-3 py-1 text-[11px] font-bold text-[#22499F] transition hover:bg-[#22499F] hover:text-[#FFFFFF] active:scale-95 disabled:opacity-50"
           >
-            <RefreshCw
-              size={11}
-              className={checking ? "animate-spin" : ""}
-            />
+            {checking ? <LoadingSpinner size={11} /> : <RefreshCw size={11} />}
             {checking ? "Checking..." : "Retry"}
           </button>
         )}

@@ -1,3 +1,4 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import { useState, useRef, useEffect, useMemo } from "react";
 import {
   Edit3,
@@ -5,7 +6,6 @@ import {
   AlertCircle,
   Check,
   RefreshCw,
-  Loader2,
   Folder,
   FolderTree,
   ChevronDown,
@@ -544,7 +544,7 @@ function UpdateCategoryModal({
             >
               {updating ? (
                 <>
-                  <Loader2 size={15} className="animate-spin" />
+                  <LoadingSpinner size={15} />
                   <span>{updateStatusText || "Updating category..."}</span>
                 </>
               ) : (

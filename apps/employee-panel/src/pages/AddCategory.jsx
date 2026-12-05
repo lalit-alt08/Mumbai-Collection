@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { useOutletContext } from "react-router-dom";
@@ -6,7 +7,6 @@ import {
   FolderTree,
   AlertCircle,
   CheckCircle2,
-  Loader2,
   RefreshCw,
   Layers,
   Lock,
@@ -801,7 +801,7 @@ function AddCategory() {
           <div className="flex items-center gap-3">
             {isSavingOrder && (
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg animate-pulse">
-                <Loader2 size={13} className="animate-spin" />
+                <LoadingSpinner size={13} />
                 Saving order...
               </span>
             )}
@@ -812,7 +812,7 @@ function AddCategory() {
               disabled={loadingList}
               className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-500 hover:text-gray-800 transition cursor-pointer disabled:opacity-50"
             >
-              <RefreshCw size={13} className={loadingList ? "animate-spin text-emerald-600" : ""} />
+              {loadingList ? <LoadingSpinner size={13} /> : <RefreshCw size={13} />}
               Refresh
             </button>
           </div>

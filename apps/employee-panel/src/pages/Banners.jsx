@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState, useRef, useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
@@ -8,7 +9,6 @@ import {
   X,
   AlertCircle,
   CheckCircle2,
-  Loader2,
   Plus,
   RefreshCw,
   Trash2,
@@ -857,9 +857,9 @@ function Banners() {
             `Tip: Selected image ratio is ${ratio.toFixed(1)}:1. Recommended desktop ratio is 8:3 (2.67:1).`,
             "info"
           );
-        } else if (slot === "mobile" && (ratio < 1.7 || ratio > 2.8)) {
+        } else if (slot === "mobile" && Math.abs(ratio - 16 / 9) > 0.1) {
           showToast(
-            `Tip: Selected image ratio is ${ratio.toFixed(1)}:1. Recommended mobile ratio is 16:7 (2.28:1).`,
+            `Tip: Selected image ratio is ${ratio.toFixed(2)}:1. Recommended mobile size is 1280 × 720 px (16:9).`,
             "info"
           );
         }
@@ -1018,7 +1018,7 @@ function Banners() {
             }`}
           >
             <Sliders size={14} className={activeTab === "hero" ? "text-emerald-600" : "text-gray-400"} />
-            <span>Hero Carousel (16:7)</span>
+            <span>Hero Carousel</span>
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-700">
               {banners.length}/3
             </span>
@@ -1047,7 +1047,7 @@ function Banners() {
 
         {saving && (
           <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 pr-2">
-            <Loader2 size={13} className="animate-spin text-emerald-600" />
+            <LoadingSpinner size={13} />
             <span className="hidden sm:inline">Publishing live...</span>
           </div>
         )}
@@ -1073,6 +1073,17 @@ function Banners() {
       {/* Hero Carousel Tab Content */}
       {activeTab === "hero" && (
         <div className="space-y-5">
+          <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 text-xs text-emerald-950 shadow-xs">
+            <Info size={18} className="shrink-0 text-emerald-600 mt-0.5" />
+            <div className="space-y-1 leading-relaxed">
+              <p className="font-black text-emerald-950">Hero Carousel · Max 3 Slides ({banners.length}/3)</p>
+              <p className="text-emerald-900">
+                <strong>Desktop:</strong> Shows at the <strong>top</strong> of the homepage and <strong>again between</strong> product sections.{" "}
+                <strong>Mobile:</strong> Shows <strong>below categories</strong> and <strong>again between</strong> product sections.
+              </p>
+            </div>
+          </div>
+
           {/* Notice if all banners are inactive */}
       {!loading && banners.length > 0 && !banners.some((b) => b.is_active) && (
         <div className="flex items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 shadow-xs">
@@ -1127,11 +1138,8 @@ function Banners() {
                 {/* Banner Card Header */}
                 <div className="flex items-center justify-between border-b border-gray-100 pb-3 flex-wrap gap-2">
                   <div className="flex items-center gap-2.5">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-emerald-600 text-white font-mono font-black text-xs shadow-2xs">
-                      #{index + 1}
-                    </span>
                     <h2 className="text-sm font-black text-gray-900">
-                      {banner.title || `Slide #${index + 1}`}
+                      {banner.title || `Banner ${index + 1}`}
                     </h2>
                   </div>
 
@@ -1167,7 +1175,7 @@ function Banners() {
                           banner.is_active ? "bg-emerald-500 shadow-xs animate-pulse" : "bg-gray-400"
                         }`}
                       />
-                      <span>{banner.is_active ? "Live on Store" : "Hidden (Turn On)"}</span>
+                      <span>{banner.is_active ? "Live" : "Hidden"}</span>
                     </button>
 
                     {/* Delete Banner */}
@@ -1187,7 +1195,7 @@ function Banners() {
                 <div className="space-y-3">
                   <div className="space-y-1">
                     <label className="block text-[11px] font-black uppercase tracking-wider text-gray-700">
-                      Banner Title / Internal Name
+                      Banner title
                     </label>
                     <input
                       type="text"
@@ -1257,105 +1265,18 @@ function Banners() {
                   </div>
                 </div>
 
-                {/* Hero Banner Video Slot (MP4) — available on all 3 slides */}
-                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/30 p-4 space-y-3">
-                  <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <Film size={15} className="text-emerald-600" />
-                      <span className="text-xs font-black uppercase tracking-wider text-emerald-950">
-                        {isVideoMode ? "Hero Banner Video (MP4)" : "Optional Video Draft (MP4)"}
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md border border-emerald-200">
-                      16:6 / 16:7 Widescreen • Max 5MB • H.264
-                    </span>
-                  </div>
-
-                  <input
-                    type="file"
-                    id={`file-hero-video-${index}`}
-                    onChange={(e) => handleUploadHeroVideo(e, index)}
-                    accept="video/mp4"
-                    className="hidden"
-                  />
-
-                  {banner.video_url ? (
-                    <div className="space-y-2">
-                      <div className="relative rounded-xl overflow-hidden border border-emerald-200 bg-black aspect-[16/6] flex items-center justify-center">
-                        <video
-                          key={banner.video_url}
-                          src={banner.video_url}
-                          poster={banner.desktop_image || banner.mobile_image || undefined}
-                          controls
-                          preload="none"
-                          muted
-                          loop
-                          playsInline
-                          className="h-full w-full object-cover"
-                        />
-                        {videoUploadState?.uploading && (
-                          <div className="absolute inset-0 bg-black/75 backdrop-blur-xs flex flex-col items-center justify-center text-white gap-2 z-10">
-                            <Loader2 size={24} className="animate-spin text-emerald-400" />
-                            <span className="text-xs font-bold">{videoUploadState.progress}</span>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center justify-between flex-wrap gap-2 text-xs text-gray-500 pt-1">
-                        <span className="text-[11px] text-emerald-800 font-medium flex items-center gap-1">
-                          <CheckCircle2 size={12} className="text-emerald-600" />
-                          {isVideoMode ? "Video active for this slide" : "Draft saved; images stay live until Video Mode is enabled"}
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <label
-                            htmlFor={`file-hero-video-${index}`}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 text-xs font-bold transition shadow-2xs cursor-pointer"
-                          >
-                            <Upload size={12} />
-                            {isVideoMode ? "Replace Video" : "Replace Draft"}
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveHeroVideo(index)}
-                            disabled={saving}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold transition cursor-pointer"
-                          >
-                            <Trash2 size={12} />
-                            Remove Video
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <label
-                      htmlFor={`file-hero-video-${index}`}
-                      className="flex flex-col items-center justify-center aspect-[16/6] sm:aspect-[16/5] border-2 border-dashed border-emerald-300 rounded-xl hover:border-emerald-500 hover:bg-emerald-100/30 transition cursor-pointer p-4 group bg-white/60 text-center"
-                    >
-                      {videoUploadState?.uploading ? (
-                        <div className="flex flex-col items-center gap-2">
-                          <Loader2 size={24} className="animate-spin text-emerald-600" />
-                          <span className="text-xs font-bold text-gray-600">{videoUploadState.progress}</span>
-                        </div>
-                      ) : (
-                        <>
-                          <Film size={22} className="text-emerald-500 group-hover:scale-110 transition" />
-                          <span className="text-xs font-bold text-gray-800 mt-1">Upload Slide #{index + 1} Video</span>
-                          <span className="text-[10px] text-gray-500">MP4 (H.264) • Up to 5MB • Works across desktop &amp; mobile</span>
-                        </>
-                      )}
-                    </label>
-                  )}
-                </div>
-
                 {/* Dual Image Slots: Desktop & Mobile (also serve as Poster/Fallback in Video Mode) */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+                {isVideoMode && (
+                  <p className="text-xs text-gray-600">These images show while the video loads or if it can’t play.</p>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {/* Slot A: Desktop Banner */}
                   <div className="rounded-2xl border border-gray-200 bg-gray-50/40 p-4 space-y-3">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5">
                         <Monitor size={15} className="text-sky-600" />
                         <span className="text-xs font-black uppercase tracking-wider text-gray-800">
-                          {isVideoMode ? "Desktop Poster Image" : "Desktop Image"}
+                          Desktop image
                         </span>
                       </div>
                       <span className="text-[10px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md border border-sky-200">
@@ -1382,7 +1303,7 @@ function Banners() {
 
                           {isDesktopUploading && (
                             <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center text-white gap-2 text-xs font-bold">
-                              <Loader2 size={18} className="animate-spin text-emerald-400" />
+                              <LoadingSpinner size={18} />
                               <span>Uploading &amp; Publishing...</span>
                             </div>
                           )}
@@ -1404,28 +1325,22 @@ function Banners() {
                           >
                             <RefreshCw size={12} /> Replace Image
                           </label>
-                          {banner.desktop_media_id && (
-                            <span className="text-[10px] text-gray-400 font-mono">
-                              WP Media #{banner.desktop_media_id}
-                            </span>
-                          )}
                         </div>
                       </div>
                     ) : (
                       <label
                         htmlFor={`file-desktop-${index}`}
-                        className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-200 bg-white p-5 text-center hover:border-emerald-400 hover:bg-emerald-50/20 transition cursor-pointer aspect-[16/6]"
+                        className="flex min-h-20 flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 bg-white p-4 text-center hover:border-emerald-400 hover:bg-emerald-50/20 transition cursor-pointer"
                       >
                         {isDesktopUploading ? (
                           <div className="flex flex-col items-center gap-2 text-xs font-bold text-gray-600">
-                            <Loader2 size={20} className="animate-spin text-emerald-600" />
+                            <LoadingSpinner size={20} />
                             <span>Uploading &amp; Publishing...</span>
                           </div>
                         ) : (
                           <>
                             <Upload size={20} className="text-gray-400 mb-1" />
-                            <span className="text-xs font-bold text-gray-700">Choose Desktop Creative</span>
-                            <span className="text-[10px] text-gray-400">1600 × 600 px • WebP, JPG, PNG</span>
+                            <span className="text-xs font-bold text-gray-700">Upload desktop image</span>
                           </>
                         )}
                       </label>
@@ -1434,15 +1349,15 @@ function Banners() {
 
                   {/* Slot B: Mobile Banner */}
                   <div className="rounded-2xl border border-gray-200 bg-gray-50/40 p-4 space-y-3">
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5">
                         <Smartphone size={15} className="text-indigo-600" />
                         <span className="text-xs font-black uppercase tracking-wider text-gray-800">
-                          {isVideoMode ? "Mobile Poster Image" : "Mobile Image"}
+                          Mobile image
                         </span>
                       </div>
                       <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200">
-                        800 × 350 px (16:7)
+                        1280 × 720 px (16:9)
                       </span>
                     </div>
 
@@ -1456,7 +1371,7 @@ function Banners() {
 
                     {banner.mobile_image ? (
                       <div className="space-y-2">
-                        <div className="relative rounded-xl overflow-hidden border border-gray-200 bg-white aspect-[16/7] flex items-center justify-center">
+                        <div className="relative rounded-xl overflow-hidden border border-gray-200 bg-white aspect-video flex items-center justify-center">
                           <img
                             src={banner.mobile_image}
                             alt="Mobile Banner"
@@ -1465,7 +1380,7 @@ function Banners() {
 
                           {isMobileUploading && (
                             <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center text-white gap-2 text-xs font-bold">
-                              <Loader2 size={18} className="animate-spin text-emerald-400" />
+                              <LoadingSpinner size={18} />
                               <span>Uploading &amp; Publishing...</span>
                             </div>
                           )}
@@ -1487,33 +1402,116 @@ function Banners() {
                           >
                             <RefreshCw size={12} /> Replace Image
                           </label>
-                          {banner.mobile_media_id && (
-                            <span className="text-[10px] text-gray-400 font-mono">
-                              WP Media #{banner.mobile_media_id}
-                            </span>
-                          )}
                         </div>
                       </div>
                     ) : (
                       <label
                         htmlFor={`file-mobile-${index}`}
-                        className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-gray-200 bg-white p-5 text-center hover:border-indigo-400 hover:bg-indigo-50/20 transition cursor-pointer aspect-[16/7]"
+                        className="flex min-h-20 flex-col items-center justify-center rounded-xl border border-dashed border-gray-300 bg-white p-4 text-center hover:border-indigo-400 hover:bg-indigo-50/20 transition cursor-pointer"
                       >
                         {isMobileUploading ? (
                           <div className="flex flex-col items-center gap-2 text-xs font-bold text-gray-600">
-                            <Loader2 size={20} className="animate-spin text-indigo-600" />
+                            <LoadingSpinner size={20} />
                             <span>Uploading &amp; Publishing...</span>
                           </div>
                         ) : (
                           <>
                             <Upload size={20} className="text-gray-400 mb-1" />
-                            <span className="text-xs font-bold text-gray-700">Choose Mobile Creative</span>
-                            <span className="text-[10px] text-gray-400">800 × 350 px • WebP, JPG, PNG</span>
+                            <span className="text-xs font-bold text-gray-700">Upload mobile image</span>
                           </>
                         )}
                       </label>
                     )}
                   </div>
+                </div>
+
+                {/* Hero Banner Video Slot (MP4) — available on all 3 slides */}
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/30 p-4 space-y-3">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Film size={15} className="text-emerald-600" />
+                      <span className="text-xs font-black uppercase tracking-wider text-emerald-950">
+                        {isVideoMode ? "Banner video" : "Optional video"}
+                      </span>
+                    </div>
+                    <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md border border-emerald-200">
+                      MP4 (H.264) · 1280 × 720 px for mobile · Max 5 MB
+                    </span>
+                  </div>
+
+                  <input
+                    type="file"
+                    id={`file-hero-video-${index}`}
+                    onChange={(e) => handleUploadHeroVideo(e, index)}
+                    accept="video/mp4"
+                    className="hidden"
+                  />
+
+                  {banner.video_url ? (
+                    <div className="space-y-2">
+                      <div className="relative rounded-xl overflow-hidden border border-emerald-200 bg-black aspect-video sm:aspect-[16/6] flex items-center justify-center">
+                        <video
+                          key={banner.video_url}
+                          src={banner.video_url}
+                          poster={banner.desktop_image || banner.mobile_image || undefined}
+                          controls
+                          preload="none"
+                          muted
+                          loop
+                          playsInline
+                          className="h-full w-full object-cover"
+                        />
+                        {videoUploadState?.uploading && (
+                          <div className="absolute inset-0 bg-black/75 backdrop-blur-xs flex flex-col items-center justify-center text-white gap-2 z-10">
+                            <LoadingSpinner size={24} />
+                            <span className="text-xs font-bold">{videoUploadState.progress}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between flex-wrap gap-2 text-xs text-gray-500 pt-1">
+                        <span className="text-[11px] text-emerald-800 font-medium flex items-center gap-1">
+                          <CheckCircle2 size={12} className="text-emerald-600" />
+                          {isVideoMode ? "Video selected" : "Saved as a draft"}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <label
+                            htmlFor={`file-hero-video-${index}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 text-xs font-bold transition shadow-2xs cursor-pointer"
+                          >
+                            <Upload size={12} />
+                            {isVideoMode ? "Replace Video" : "Replace Draft"}
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveHeroVideo(index)}
+                            disabled={saving}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold transition cursor-pointer"
+                          >
+                            <Trash2 size={12} />
+                            Remove Video
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <label
+                      htmlFor={`file-hero-video-${index}`}
+                      className="flex min-h-20 flex-col items-center justify-center border border-dashed border-emerald-300 rounded-xl hover:border-emerald-500 hover:bg-emerald-100/30 transition cursor-pointer p-4 bg-white/60 text-center"
+                    >
+                      {videoUploadState?.uploading ? (
+                        <div className="flex flex-col items-center gap-2">
+                          <LoadingSpinner size={24} />
+                          <span className="text-xs font-bold text-gray-600">{videoUploadState.progress}</span>
+                        </div>
+                      ) : (
+                        <>
+                          <Upload size={16} className="text-gray-500 mb-1" />
+                          <span className="text-xs font-bold text-gray-800">Upload video</span>
+                        </>
+                      )}
+                    </label>
+                  )}
                 </div>
               </div>
             );
@@ -1531,9 +1529,9 @@ function Banners() {
           <div className="flex items-start gap-3 rounded-2xl border border-blue-200 bg-blue-50/70 p-4 text-xs text-blue-950 shadow-xs">
             <Info size={18} className="shrink-0 text-blue-600 mt-0.5" />
             <div>
-              <p className="font-black text-blue-950">Mobile-Only Thin Banner</p>
+              <p className="font-black text-blue-950">Mobile Top Banner · Stays at the Very Top (Max 1)</p>
               <p className="text-blue-800 mt-0.5 leading-relaxed">
-                This banner displays exclusively on mobile view on the Customer Web homepage. Use a <strong>3:1 ratio (1200 × 400 px)</strong> to give headlines and supporting text enough vertical room while keeping the banner compact.
+                Stays at the <strong>very top</strong> of the homepage on mobile (above categories). Not shown on desktop. Use a <strong>3:1 ratio (1200 × 400 px)</strong>.
               </p>
             </div>
           </div>
@@ -1695,7 +1693,7 @@ function Banners() {
                         />
                         {uploadingSlots["thin-video"]?.uploading && (
                           <div className="absolute inset-0 bg-black/75 backdrop-blur-xs flex flex-col items-center justify-center text-white gap-2 z-10">
-                            <Loader2 size={24} className="animate-spin text-emerald-400" />
+                            <LoadingSpinner size={24} />
                             <span className="text-xs font-bold">{uploadingSlots["thin-video"]?.progress}</span>
                           </div>
                         )}
@@ -1732,7 +1730,7 @@ function Banners() {
                     >
                       {uploadingSlots["thin-video"]?.uploading ? (
                         <div className="flex flex-col items-center gap-2">
-                          <Loader2 size={24} className="animate-spin text-emerald-600" />
+                          <LoadingSpinner size={24} />
                           <span className="text-xs font-bold text-gray-600">{uploadingSlots["thin-video"]?.progress}</span>
                         </div>
                       ) : (
@@ -1788,7 +1786,7 @@ function Banners() {
                       />
                       {uploadingSlots["thin-image"]?.uploading && (
                         <div className="absolute inset-0 bg-black/60 backdrop-blur-xs flex flex-col items-center justify-center text-white gap-2">
-                          <Loader2 size={24} className="animate-spin text-emerald-400" />
+                          <LoadingSpinner size={24} />
                           <span className="text-xs font-bold">{uploadingSlots["thin-image"]?.progress}</span>
                         </div>
                       )}
@@ -1819,7 +1817,7 @@ function Banners() {
                   >
                     {uploadingSlots["thin-image"]?.uploading ? (
                       <div className="flex flex-col items-center gap-2">
-                        <Loader2 size={24} className="animate-spin text-blue-600" />
+                        <LoadingSpinner size={24} />
                         <span className="text-xs font-bold text-gray-600">{uploadingSlots["thin-image"]?.progress}</span>
                       </div>
                     ) : (

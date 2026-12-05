@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { useState, useEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -510,7 +511,7 @@ function EmployeeLayout() {
                   onClick={() => handleLogout({ force: false })}
                   className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2.5 text-xs font-bold text-white transition disabled:opacity-60 cursor-pointer shadow-sm"
                 >
-                  <RotateCcw size={14} className={loggingOut ? "animate-spin" : ""} />
+                  {loggingOut ? <LoadingSpinner size={14} /> : <RotateCcw size={14} />}
                   {loggingOut ? "Retrying Revocation..." : "Retry Server Logout"}
                 </button>
 

@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 ﻿import { useState } from "react";
 import { useVisibleRevalidation } from "../hooks/useVisibleRevalidation.js";
 import {
@@ -9,7 +10,6 @@ import {
   CheckCircle2,
   XCircle,
   X,
-  Loader2,
   ShieldAlert,
   Calendar,
   Mail,
@@ -281,7 +281,7 @@ export default function CustomerSuspension() {
           >
             {lookupLoading ? (
               <>
-                <Loader2 size={16} className="animate-spin text-[#FF8A00]" />
+                <LoadingSpinner size={16} />
                 Checking Account...
               </>
             ) : (
@@ -560,7 +560,7 @@ export default function CustomerSuspension() {
               >
                 {actionLoading ? (
                   <>
-                    <Loader2 size={14} className="animate-spin" />
+                    <LoadingSpinner size={14} />
                     Suspending...
                   </>
                 ) : (
@@ -622,7 +622,7 @@ export default function CustomerSuspension() {
               >
                 {actionLoading ? (
                   <>
-                    <Loader2 size={14} className="animate-spin" />
+                    <LoadingSpinner size={14} />
                     Restoring...
                   </>
                 ) : (

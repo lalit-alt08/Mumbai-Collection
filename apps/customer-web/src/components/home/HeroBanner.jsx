@@ -11,9 +11,9 @@ import { useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { resolveMediaUrl } from "../../utils/imageUtils.js";
 import BannerVideo from "./BannerVideo.jsx";
 
-const heroSize = "aspect-[16/7] sm:aspect-[16/6] md:max-h-[300px] lg:max-h-[340px]";
+const heroSize = "aspect-video sm:aspect-[16/6] md:max-h-[300px] lg:max-h-[340px]";
 
-function HeroBanner({ data }) {
+function HeroBanner({ data, prioritizeImage = true }) {
   const loading = data === null;
   const banners = (data?.banners ?? [])
     .filter((banner) => banner && banner.is_active !== false &&
@@ -32,7 +32,7 @@ function HeroBanner({ data }) {
 
   if (loading) {
     return (
-      <div className="w-full aspect-[16/7] sm:aspect-[16/6] md:max-h-[300px] lg:max-h-[340px] rounded-[18px] sm:rounded-[22px] bg-[#FFFFFF] border border-[#E2E8F0]/60 animate-pulse" />
+      <div className={`${heroSize} -mx-2 sm:mx-0 rounded-[18px] sm:rounded-[22px] bg-[#FFFFFF] border border-[#E2E8F0]/60 animate-pulse`} />
     );
   }
 
@@ -44,7 +44,7 @@ function HeroBanner({ data }) {
   const isMultiSlide = banners.length > 1;
 
   return (
-    <div className="w-full">
+    <div className="-mx-2 sm:mx-0">
       <Swiper
         modules={isMultiSlide ? [Autoplay, Pagination] : []}
         autoplay={
@@ -78,7 +78,7 @@ function HeroBanner({ data }) {
           const imageKey = `${item.id}:${desktopSrc}:${mobileSrc}`;
           const videoSrc = item.media_type === "video" ? resolveMediaUrl(item.video_url) : "";
           const title = item.title || "Mumbai Collection Promotional Banner";
-          const primaryImage = index === 0 && !hasPrimaryThinBanner;
+          const primaryImage = prioritizeImage && index === 0 && !hasPrimaryThinBanner;
           const image = (
             <img
               src={desktopSrc || mobileSrc}

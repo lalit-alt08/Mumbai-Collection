@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
@@ -511,7 +512,7 @@ function Account() {
                   onClick={() => handleLogout({ force: false })}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#22499F] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#1B3B82] disabled:opacity-60 cursor-pointer"
                 >
-                  <RotateCcw size={14} className={loggingOut ? "animate-spin" : ""} aria-hidden="true" />
+                  {loggingOut ? <LoadingSpinner size={14} /> : <RotateCcw size={14} aria-hidden="true" />}
                   {loggingOut ? "Retrying Sign Out..." : "Retry Server Sign Out"}
                 </button>
                 <button

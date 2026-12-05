@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
@@ -10,7 +11,6 @@ import {
   MapPin,
   ArrowRight,
   AlertCircle,
-  Loader2,
   Moon,
 } from "lucide-react";
 import { getOrderById } from "../services/orderService.js";
@@ -264,7 +264,7 @@ function OrderSuccess() {
       <main className="order-success-page relative min-h-screen w-full overflow-hidden bg-[#F0F8E8] flex items-center justify-center px-4">
         <div className="order-success-card w-full max-w-[440px] rounded-[28px] border border-[#E2E8F0] bg-[#FFFFFF] p-7 sm:p-9 text-center shadow-[0_14px_40px_rgba(15,23,42,0.09)]">
           <div className="order-success-state-icon mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-[#F0F8E8] text-[#22499F] border border-[#E2E8F0]">
-            <Loader2 size={32} className="animate-spin" />
+            <LoadingSpinner size={32} />
           </div>
           <h1 className="order-success-title text-[20px] font-black tracking-[-0.02em] text-[#1E293B]">
             Confirming Your Payment...

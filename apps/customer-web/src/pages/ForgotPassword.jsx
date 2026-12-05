@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import {
   Mail,
   Lock,
@@ -536,7 +537,7 @@ function ForgotPassword() {
                     disabled={resendLoading}
                     className="flex items-center gap-1.5 font-bold text-[#22499F] hover:underline cursor-pointer disabled:opacity-60"
                   >
-                    <RefreshCw size={13} className={resendLoading ? "animate-spin" : ""} />
+                    {resendLoading ? <LoadingSpinner size={13} /> : <RefreshCw size={13} />}
                     {resendLoading ? "Resending..." : "Resend Code"}
                   </button>
                 )}

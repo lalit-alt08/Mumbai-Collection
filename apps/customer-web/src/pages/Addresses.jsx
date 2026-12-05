@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { useEffect, useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import API_URL from "../config/api.js";
@@ -478,7 +479,7 @@ function AddressBook({ user, handleSessionExpired }) {
   if (loading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center bg-[#F0F8E8]">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#E2E8F0] border-t-[#22499F]" />
+        <LoadingSpinner size={24} />
       </div>
     );
   }

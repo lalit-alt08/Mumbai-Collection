@@ -1,6 +1,7 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import { getFriendlyErrorMessage } from "../../utils/errorMessage.js";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { Star, CheckCircle2, Trash2, Loader2, ArrowRight, X } from "lucide-react";
+import { Star, CheckCircle2, Trash2, ArrowRight, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import {
@@ -348,7 +349,7 @@ function ProductReviews({ productId }) {
             >
               {submitting ? (
                 <>
-                  <Loader2 size={13} className="animate-spin" />
+                  <LoadingSpinner size={13} />
                   Submitting...
                 </>
               ) : (
@@ -363,7 +364,7 @@ function ProductReviews({ productId }) {
       <div className="space-y-2.5">
         {loading ? (
           <div className="py-4 text-center text-xs text-[#64748B] flex items-center justify-center gap-2">
-            <Loader2 size={14} className="animate-spin text-[#22499F]" />
+            <LoadingSpinner size={14} />
             Loading reviews...
           </div>
         ) : loadError ? (

@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
@@ -8,7 +9,6 @@ import {
   LockKeyhole,
   Store,
   UserCheck,
-  Fan,
 } from "lucide-react";
 
 import { useEmployeeAuth } from "../context/EmployeeAuthContext.jsx";
@@ -30,7 +30,7 @@ function Login() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0F172A]">
         <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
-          <Fan size={26} className="text-emerald-500 animate-spin" style={{ animationDuration: "1s" }} />
+          <LoadingSpinner size={26} />
         </div>
       </div>
     );
@@ -165,7 +165,7 @@ function Login() {
               className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 px-6 py-3.5 text-sm font-bold text-white shadow-[0_4px_20px_rgba(16,185,129,0.3)] hover:from-emerald-400 hover:to-teal-500 active:scale-[0.99] disabled:opacity-50 transition cursor-pointer"
             >
               {submitting ? (
-                <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                <LoadingSpinner size={20} />
               ) : (
                 <>
                   <LockKeyhole size={16} />

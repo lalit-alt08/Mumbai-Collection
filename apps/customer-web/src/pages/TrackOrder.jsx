@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Link, useParams, useSearchParams, useNavigate } from "react-router-dom";
@@ -9,7 +10,6 @@ import {
   ArrowLeft,
   Truck,
   AlertCircle,
-  Loader2,
   ShoppingBag,
   Phone,
   CreditCard,
@@ -409,7 +409,7 @@ function TrackOrder() {
                 disabled={loading}
                 className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#22499F] px-4 text-xs font-black text-[#FFFFFF] shadow-sm transition hover:bg-[#38bdf8] active:scale-95 disabled:opacity-50 cursor-pointer"
               >
-                {loading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} strokeWidth={2.4} />}
+                {loading ? <LoadingSpinner size={14} /> : <Search size={14} strokeWidth={2.4} />}
                 Track
               </button>
             </form>
@@ -419,7 +419,7 @@ function TrackOrder() {
         {/* Loading Spinner */}
         {(authLoading || loading) && (
           <div className="flex flex-col items-center justify-center py-16 text-[#64748B] gap-3">
-            <Loader2 size={32} className="animate-spin text-[#22499F]" />
+            <LoadingSpinner size={32} />
             <p className="text-xs font-bold text-[#1E293B]">Connecting to Mumbai Collection live dispatch...</p>
           </div>
         )}

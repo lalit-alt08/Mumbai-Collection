@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -9,7 +10,6 @@ import {
   X,
   AlertCircle,
   CheckCircle2,
-  Loader2,
   Boxes,
   Plus,
   Trash2,
@@ -1088,7 +1088,7 @@ function AddProduct() {
                       {/* Status Badge on thumbnail */}
                       {img.uploading ? (
                         <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center text-white gap-1 text-[10px] font-bold">
-                          <Loader2 size={16} className="animate-spin" />
+                          <LoadingSpinner size={16} />
                           <span>Uploading...</span>
                         </div>
                       ) : img.uploaded ? (
@@ -1159,12 +1159,12 @@ function AddProduct() {
             >
               {submitting ? (
                 <>
-                  <Loader2 size={16} className="animate-spin" />
+                  <LoadingSpinner size={16} />
                   Creating Product...
                 </>
               ) : processingImages || images.some((img) => img.uploading) ? (
                 <>
-                  <Loader2 size={16} className="animate-spin" />
+                  <LoadingSpinner size={16} />
                   Uploading Images...
                 </>
               ) : (

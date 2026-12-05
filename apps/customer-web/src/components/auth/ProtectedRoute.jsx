@@ -1,3 +1,4 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 
@@ -9,7 +10,7 @@ function ProtectedRoute() {
   if (loading || isReconnecting) {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center p-6 text-center">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#22499F]/20 border-t-[#22499F] mb-3" />
+        <LoadingSpinner size={24} className="mb-3" />
         {isReconnecting && (
           <>
             <p className="text-sm font-medium text-[#FFFFFF]/70">Reconnecting to store...</p>

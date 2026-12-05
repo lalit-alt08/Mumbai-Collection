@@ -82,13 +82,57 @@
 .home-hero-carousel .swiper-pagination {
   position: relative;
   bottom: auto;
-  padding-top: 8px;
+  padding-top: 10px;
   line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
-.home-hero-carousel .swiper-pagination-bullet { background: #64748B; opacity: 0.55; }
-.home-hero-carousel .swiper-pagination-bullet-active { background: #22499F; opacity: 1; }
-html[data-store-theme="dark"] .home-hero-carousel .swiper-pagination-bullet { background: #AAB8C8; }
-html[data-store-theme="dark"] .home-hero-carousel .swiper-pagination-bullet-active { background: #FFBF80; }
+@keyframes hero-dot-bounce {
+  0%, 100% { transform: translateY(0) scale(0.92); }
+  50% { transform: translateY(-2.5px) scale(1.12); }
+}
+.home-hero-carousel .swiper-pagination-bullet {
+  width: 8px;
+  height: 8px;
+  margin: 0 !important;
+  opacity: 0.7;
+  transition: width 220ms ease, opacity 220ms ease, box-shadow 220ms ease;
+  animation: hero-dot-bounce 1.6s ease-in-out infinite;
+}
+.home-hero-carousel .swiper-pagination-bullet:nth-child(3n + 1) {
+  background: #4285F4;
+  animation-delay: 0s;
+}
+.home-hero-carousel .swiper-pagination-bullet:nth-child(3n + 2) {
+  background: #34A853;
+  animation-delay: 0.22s;
+}
+.home-hero-carousel .swiper-pagination-bullet:nth-child(3n + 3) {
+  background: #FBBC05;
+  animation-delay: 0.44s;
+}
+.home-hero-carousel .swiper-pagination-bullet-active {
+  width: 18px;
+  border-radius: 9999px;
+  opacity: 1;
+  animation: none;
+  transform: scale(1.05);
+  box-shadow: 0 0 8px rgb(66 133 244 / 35%);
+}
+.home-hero-carousel .swiper-pagination-bullet-active:nth-child(3n + 2) {
+  box-shadow: 0 0 8px rgb(52 168 83 / 35%);
+}
+.home-hero-carousel .swiper-pagination-bullet-active:nth-child(3n + 3) {
+  box-shadow: 0 0 8px rgb(251 188 5 / 40%);
+}
+html[data-store-theme="dark"] .home-hero-carousel .swiper-pagination-bullet {
+  opacity: 0.85;
+}
+html[data-store-theme="dark"] .home-hero-carousel .swiper-pagination-bullet-active {
+  opacity: 1;
+}
 html[data-store-theme="dark"] .home-page-background {
   background-color: #1F272E;
   background-image:
@@ -100,6 +144,21 @@ html[data-store-theme="dark"] .home-page-background {
 html[data-store-theme="dark"] .home-page-header {
   background-color: transparent;
   background-image: linear-gradient(to bottom, rgb(31 39 46 / 42%) 0%, rgb(31 39 46 / 82%) 100%);
+}
+/* Dark checklist colors take precedence over the light Tailwind utilities. */
+html[data-store-theme="dark"] .return-eligible-card {
+  background-color: #253B32;
+  border-color: #548B6D;
+}
+html[data-store-theme="dark"] .return-ineligible-card {
+  background-color: #442F35;
+  border-color: #A05A66;
+}
+html[data-store-theme="dark"] :is(.return-eligible-card, .return-ineligible-card) li {
+  color: #F1F3F4;
+}
+html[data-store-theme="dark"] :is(.return-eligible-card, .return-ineligible-card) strong {
+  color: #FFFFFF;
 }
 .sold-out-remove { background: #FCE5E7; border-color: #D98A94; color: #852532; }
 .sold-out-remove:hover:not(:disabled) { background: #F9D4D8; }
@@ -284,7 +343,6 @@ html[data-store-theme="dark"] .home-page-header {
 .order-delivered-details-btn:hover { background: #F0F8E8; border-color: rgba(34, 73, 159, 0.7); }
 .order-invoice-toggle-expanded { background: #22499F; border-color: #22499F; color: #FFFFFF; }
 .store-payment-loading { background: #17243B; border: 1px solid #4766A7; color: #FFFFFF; box-shadow: 0 0 18px rgb(34 73 159 / 20%); }
-.store-payment-spinner { color: #FF942F; }
 .account-delete { background: #FFF6F5; border-color: #E7B8B7; }
 .account-delete-title { color: #A32E3D; }
 .account-delete-button { background: #FFFFFF; border-color: #C8737A; color: #A32E3D; }
@@ -409,7 +467,6 @@ html[data-store-theme="dark"] .order-delivered-details-btn:hover { background: #
 html[data-store-theme="dark"] .order-delivered-details-btn svg { color: #FFBF80 !important; }
 html[data-store-theme="dark"] .order-invoice-toggle-expanded { background: #FF942F; border-color: #FF942F; color: #1F272E; }
 html[data-store-theme="dark"] .store-payment-loading { background: #303A43; border-color: #C68042; color: #FAF8F4; box-shadow: 0 0 18px rgb(255 148 47 / 18%); }
-html[data-store-theme="dark"] .store-payment-spinner { color: #FFBF80; }
 html[data-store-theme="dark"] .account-delete { background: #3C2D32; border-color: #A05A66; }
 html[data-store-theme="dark"] .account-delete-title { color: #FFB2B7; }
 html[data-store-theme="dark"] .account-delete-button { background: #49353B; border-color: #D0808A; color: #FFD2D4; }
@@ -742,21 +799,15 @@ html[data-store-theme="dark"] .store-search-submit { color: #FFBF80; }
   .store-wishlist-heart { animation: store-heart-appear 400ms ease-out both; }
 }
 
-/* Respect user's device motion preferences (except essential progress/loading spinners & live badge cues) */
+/* Respect reduced motion while preserving live status cues. */
 @media (prefers-reduced-motion: reduce) {
-  *:not(.animate-spin):not([data-animate="spin"]):not([data-animate="live"]):not([data-animate="live"] *),
-  *:not(.animate-spin):not([data-animate="spin"]):not([data-animate="live"]):not([data-animate="live"] *)::before,
-  *:not(.animate-spin):not([data-animate="spin"]):not([data-animate="live"]):not([data-animate="live"] *)::after {
+  *:not([data-animate="live"]):not([data-animate="live"] *),
+  *:not([data-animate="live"]):not([data-animate="live"] *)::before,
+  *:not([data-animate="live"]):not([data-animate="live"] *)::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-  }
-  .animate-spin {
-    animation: spin 1s linear infinite !important;
-  }
-  .payment-status-spinner {
-    animation: none !important;
   }
 }
 
@@ -886,11 +937,6 @@ html, body {
   html[data-store-theme="dark"] .policy-reading h2,
   html[data-store-theme="dark"] .policy-reading strong,
   html[data-store-theme="dark"] .policy-intro strong { color: #FFFFFF; }
-  html[data-store-theme="dark"] .return-eligible-card { background: #253B32; border-color: #548B6D; }
-  html[data-store-theme="dark"] .return-ineligible-card { background: #442F35; border-color: #A05A66; }
-  html[data-store-theme="dark"] :is(.return-eligible-card, .return-ineligible-card) ul,
-  html[data-store-theme="dark"] :is(.return-eligible-card, .return-ineligible-card) ul li > span:last-child { color: #F1F3F4; }
-  html[data-store-theme="dark"] :is(.return-eligible-card, .return-ineligible-card) strong { color: #FFFFFF; }
 
   @media (min-width: 640px) {
     .policy-reading h2 {

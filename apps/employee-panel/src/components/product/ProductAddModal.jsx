@@ -1,4 +1,5 @@
-import { X, Camera, Image as ImageIcon, Loader2, Check } from "lucide-react";
+import LoadingSpinner from "../LoadingSpinner.jsx";
+import { X, Camera, Image as ImageIcon, Check } from "lucide-react";
 
 export function ProductAddModal({
   isOpen,
@@ -229,7 +230,7 @@ export function ProductAddModal({
               <div className="mt-2.5 space-y-1">
                 <div className="flex items-center justify-between text-[11px] text-gray-500 font-medium">
                   <span className="flex items-center gap-1">
-                    <Loader2 size={12} className="animate-spin text-emerald-600" />
+                    <LoadingSpinner size={12} />
                     Uploading to Media Library...
                   </span>
                   <span className="font-bold text-gray-700">{uploadProgress}%</span>
@@ -263,7 +264,7 @@ export function ProductAddModal({
               disabled={creating || uploadingImage}
               className="flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-2.5 text-xs font-bold text-white hover:bg-emerald-500 transition cursor-pointer disabled:opacity-50"
             >
-              {creating ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+              {creating ? <LoadingSpinner size={14} /> : <Check size={14} />}
               Create Product
             </button>
           </div>

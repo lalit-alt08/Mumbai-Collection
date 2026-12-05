@@ -1,3 +1,4 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import {
   X,
   MapPin,
@@ -196,7 +197,7 @@ export function OrderDetailsModal({
                           : "Send refund email"}
                       </span>
                       {isRefundEmailConfirmed && <Check size={14} className="ml-auto text-emerald-600" />}
-                      {isRefundEmailInFlight && <Loader2 size={14} className="ml-auto animate-spin text-rose-600" />}
+                      {isRefundEmailInFlight && <LoadingSpinner size={14} className="ml-auto" />}
                     </button>
                   </div>
                 )}

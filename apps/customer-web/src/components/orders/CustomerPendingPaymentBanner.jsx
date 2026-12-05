@@ -1,3 +1,4 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import { Clock } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -34,10 +35,7 @@ export function CustomerPendingPaymentBanner({
         <div className="flex items-start gap-3.5 flex-1 min-w-0">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFFFFF] text-[#22499F] border border-[#E2E8F0]">
             {checkingPending ? (
-              <div
-                className="payment-status-spinner h-5 w-5 rounded-full border-2 border-[#22499F] border-t-transparent animate-spin"
-                style={{ animationDuration: "900ms" }}
-              />
+              <LoadingSpinner size={20} />
             ) : (
               <Clock size={22} className="text-[#22499F]" />
             )}

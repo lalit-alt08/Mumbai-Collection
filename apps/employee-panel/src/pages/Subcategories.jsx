@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState, useRef, useEffect, useMemo } from "react";
 import {
@@ -620,7 +621,7 @@ function Subcategories() {
           className="flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-gray-200 bg-white text-gray-600 shadow-xs hover:border-purple-300 hover:text-purple-600 active:scale-95 transition cursor-pointer shrink-0"
           title="Refresh List"
         >
-          <RefreshCw size={15} className={loading ? "animate-spin text-purple-600" : ""} />
+          {loading ? <LoadingSpinner size={15} /> : <RefreshCw size={15} />}
         </button>
       </div>
 

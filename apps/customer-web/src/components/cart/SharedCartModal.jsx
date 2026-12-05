@@ -1,5 +1,6 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import { useState, useEffect } from "react";
-import { ShoppingBag, Loader2, X, AlertCircle, CheckCircle2 } from "lucide-react";
+import { ShoppingBag, X, AlertCircle, CheckCircle2 } from "lucide-react";
 import { getCatalogImageUrl, PRODUCT_PLACEHOLDER_URL } from "../../utils/imageUtils";
 
 function SharedCartModal({
@@ -124,7 +125,7 @@ function SharedCartModal({
         <div className="my-4 flex-1 overflow-y-auto space-y-2.5 pr-1">
           {loading ? (
             <div className="py-12 text-center text-xs text-[#64748B] flex flex-col items-center justify-center gap-2">
-              <Loader2 size={24} className="animate-spin text-[#22499F]" />
+              <LoadingSpinner size={24} />
               <span>Verifying product availability...</span>
             </div>
           ) : catalogProducts.length === 0 ? (
@@ -241,7 +242,7 @@ function SharedCartModal({
           >
             {submitting ? (
               <>
-                <Loader2 size={16} className="animate-spin" />
+                <LoadingSpinner size={16} />
                 <span>Adding to Cart...</span>
               </>
             ) : (

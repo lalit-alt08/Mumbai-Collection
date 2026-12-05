@@ -1,5 +1,6 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import { useEffect } from "react";
-import { Trash2, Loader2, X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 
 function ConfirmModal({
   isOpen,
@@ -105,7 +106,7 @@ function ConfirmModal({
                 : "bg-[#22499F] text-[#FFFFFF] font-black shadow-[0_6px_20px_rgba(66,214,232,0.3)] hover:bg-[#1B3B82]"
             }`}
           >
-            {isLoading && <Loader2 size={18} className="animate-spin" />}
+            {isLoading && <LoadingSpinner size={18} />}
             <span>{isLoading ? "Processing..." : confirmText}</span>
           </button>
 

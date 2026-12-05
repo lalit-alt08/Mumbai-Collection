@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { Suspense, lazy } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useParams, useSearchParams } from "react-router-dom";
 import MainLayout from "../layouts/MainLayout";
@@ -50,7 +51,7 @@ import { CartRouteManager } from "../context/CartContext";
 function RouteLoadingFallback() {
   return (
     <div className="flex min-h-[50vh] w-full items-center justify-center">
-      <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#22499F]/20 border-t-[#22499F]" />
+      <LoadingSpinner size={24} />
     </div>
   );
 }

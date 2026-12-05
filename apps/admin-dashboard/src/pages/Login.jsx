@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { useState } from "react";
 import { Navigate } from "react-router-dom";
 import {
@@ -23,7 +24,7 @@ function Login() {
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0D0F11]">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-[#FF8A00]" />
+        <LoadingSpinner size={32} />
       </div>
     );
   }
@@ -216,7 +217,7 @@ function Login() {
               >
                 {submitting ? (
                   <>
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                    <LoadingSpinner size={16} />
                     Signing in...
                   </>
                 ) : (

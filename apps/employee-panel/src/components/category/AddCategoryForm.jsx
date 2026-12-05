@@ -1,3 +1,4 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import { useState, useRef, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -7,7 +8,6 @@ import {
   X,
   AlertCircle,
   CheckCircle2,
-  Loader2,
   Plus,
   PackagePlus,
   RefreshCw,
@@ -397,7 +397,7 @@ function AddCategoryForm({
 
                     {image.uploading ? (
                       <div className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center text-white gap-2 text-xs font-bold">
-                        <Loader2 size={20} className="animate-spin text-emerald-400" />
+                        <LoadingSpinner size={20} />
                         <span>Uploading to WordPress Media...</span>
                       </div>
                     ) : image.uploaded ? (
@@ -446,7 +446,7 @@ function AddCategoryForm({
             >
               {submitting ? (
                 <>
-                  <Loader2 size={15} className="animate-spin" />
+                  <LoadingSpinner size={15} />
                   Creating Category...
                 </>
               ) : (

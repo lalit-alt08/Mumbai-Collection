@@ -1,3 +1,4 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import {
   Edit3,
   X,
@@ -6,7 +7,6 @@ import {
   Check,
   ChevronDown,
   Search,
-  Loader2,
 } from "lucide-react";
 import { getCategoryImageUrl } from "../../utils/categoryImage.js";
 
@@ -312,7 +312,7 @@ export function UpdateSubcategoryModal({
             >
               {updating ? (
                 <>
-                  <Loader2 size={14} className="animate-spin" />
+                  <LoadingSpinner size={14} />
                   <span>{updateStatusText || "Saving Changes..."}</span>
                 </>
               ) : (

@@ -1,10 +1,10 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useVisibleRevalidation } from "../hooks/useVisibleRevalidation.js";
 import {
   Save,
   CheckCircle2,
   AlertCircle,
-  RefreshCw,
   Power,
   Calendar,
   MessageSquare,
@@ -445,7 +445,7 @@ function StoreHours() {
     return (
       <div className="flex min-h-[400px] items-center justify-center">
         <div className="flex items-center gap-3 text-xs font-semibold text-gray-500">
-          <RefreshCw size={16} className="animate-spin text-emerald-600" />
+          <LoadingSpinner size={16} />
           Loading store operating hours...
         </div>
       </div>
@@ -473,7 +473,7 @@ function StoreHours() {
               disabled={saving}
               className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-500 transition active:scale-95 disabled:opacity-50 cursor-pointer"
             >
-              {saving ? <RefreshCw size={13} className="animate-spin" /> : <Save size={13} />}
+              {saving ? <LoadingSpinner size={13} /> : <Save size={13} />}
               <span>{saving ? "Saving..." : "Save"}</span>
             </button>
           )}
@@ -524,7 +524,7 @@ function StoreHours() {
           </div>
           {togglingOverride && (
             <span className="flex items-center gap-1 text-xs font-bold text-emerald-600">
-              <RefreshCw size={12} className="animate-spin" />
+              <LoadingSpinner size={12} />
               Syncing...
             </span>
           )}
@@ -665,7 +665,7 @@ function StoreHours() {
             }`}
           >
             {togglingPeak ? (
-              <RefreshCw size={13} className="animate-spin" />
+              <LoadingSpinner size={13} />
             ) : (
               <Zap size={13} className={isPeakHours ? "fill-current" : ""} />
             )}
@@ -937,7 +937,7 @@ function StoreHours() {
                 disabled={saving}
                 className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-500 transition active:scale-95 cursor-pointer disabled:opacity-50"
               >
-                {saving ? <RefreshCw size={12} className="animate-spin" /> : <Save size={12} />}
+                {saving ? <LoadingSpinner size={12} /> : <Save size={12} />}
                 <span>{saving ? "Saving..." : "Save"}</span>
               </button>
             </div>

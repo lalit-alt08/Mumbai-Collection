@@ -1,9 +1,10 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { getProductsByCategory, getCategories, getCachedCategories } from "../services/productService";
 import ProductCard from "../components/product/ProductCard";
 import CategoryFilterBar from "../components/category/CategoryFilterBar";
-import { ChevronLeft, ChevronDown, ChevronRight, Share, ShoppingBag, Loader2, MapPin, Home, Building2, Phone, X, SlidersHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronDown, ChevronRight, Share, ShoppingBag, MapPin, Home, Building2, Phone, X, SlidersHorizontal } from "lucide-react";
 import { getSessionProductOrderSeed, orderProductsForSession, formatSubcategoryName, getProductStock } from "../utils/productUtils";
 import { useLiveProductStock } from "../hooks/useLiveProductStock";
 import { getCategoryImageUrl } from "../utils/categoryImage";
@@ -597,7 +598,7 @@ function Category() {
           >
             {loadingMore ? (
               <>
-                <Loader2 size={16} className="animate-spin text-[#22499F]" />
+                <LoadingSpinner size={16} />
                 <span>Loading products...</span>
               </>
             ) : (

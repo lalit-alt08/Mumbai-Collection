@@ -1,3 +1,4 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import { Link } from "react-router-dom";
 import {
   CheckCircle2,
@@ -8,7 +9,6 @@ import {
   Check,
   ChevronDown,
   Image as ImageIcon,
-  Loader2,
 } from "lucide-react";
 import { getCategoryImageUrl } from "../../utils/categoryImage.js";
 
@@ -296,7 +296,7 @@ export function AddSubcategoryForm({
                 />
                 {image.uploading && (
                   <div className="absolute inset-0 bg-black/40 backdrop-blur-2xs flex flex-col items-center justify-center text-white gap-1.5">
-                    <Loader2 size={24} className="animate-spin text-purple-400" />
+                    <LoadingSpinner size={24} />
                     <span className="text-xs font-bold">Uploading to Media Library...</span>
                   </div>
                 )}
@@ -330,7 +330,7 @@ export function AddSubcategoryForm({
           >
             {submitting ? (
               <>
-                <Loader2 size={16} className="animate-spin" />
+                <LoadingSpinner size={16} />
                 <span>Creating Subcategory...</span>
               </>
             ) : (

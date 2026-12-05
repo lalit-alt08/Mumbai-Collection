@@ -1,5 +1,6 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import { useEffect } from "react";
-import { PackageX, Loader2, ArrowLeft, Trash2 } from "lucide-react";
+import { PackageX, ArrowLeft, Trash2 } from "lucide-react";
 import { getCatalogImageUrl, PRODUCT_PLACEHOLDER_URL } from "../../utils/imageUtils";
 import { cleanProductTitle } from "../../utils/productUtils";
 
@@ -148,7 +149,7 @@ function StockNotificationModal({
             >
               {removing ? (
                 <>
-                  <Loader2 size={16} className="animate-spin" />
+                  <LoadingSpinner size={16} />
                   Updating your cart...
                 </>
               ) : (

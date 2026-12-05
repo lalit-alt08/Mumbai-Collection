@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useSearchParams, useOutletContext } from "react-router-dom";
@@ -18,7 +19,6 @@ import {
   ChevronRight,
   ChevronDown,
   Check,
-  Loader2,
   Calendar,
   Lock,
   Filter,
@@ -28,7 +28,6 @@ import {
   BellRing,
   Volume2,
   VolumeX,
-  Fan,
 } from "lucide-react";
 import {
   getOrders,
@@ -1304,7 +1303,7 @@ function Orders() {
             isMobile ? "w-full py-2.5 text-xs" : "px-3 py-1.5 text-xs"
           }`}
         >
-          {isUpdating ? <Loader2 size={13} className="shrink-0 animate-spin" /> : <Truck size={13} className="shrink-0" />}
+          {isUpdating ? <LoadingSpinner size={13} /> : <Truck size={13} className="shrink-0" />}
           <span>{isUpdating ? "Updating..." : "Dispatch"}</span>
         </button>
       );
@@ -1322,7 +1321,7 @@ function Orders() {
             isMobile ? "w-full py-2.5 text-xs" : "px-3 py-1.5 text-xs"
           }`}
         >
-          {isUpdating ? <Loader2 size={13} className="shrink-0 animate-spin" /> : <CheckCircle2 size={13} className="shrink-0" />}
+          {isUpdating ? <LoadingSpinner size={13} /> : <CheckCircle2 size={13} className="shrink-0" />}
           <span>{isUpdating ? "Updating..." : "Mark Delivered"}</span>
         </button>
       );
@@ -1503,7 +1502,7 @@ function Orders() {
             className="flex h-9 w-9 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 hover:text-gray-900 shadow-2xs transition cursor-pointer disabled:opacity-50 shrink-0"
             title="Refresh Order Pipeline"
           >
-            <RotateCcw size={14} className={loading ? "animate-spin text-emerald-600" : ""} />
+            {loading ? <LoadingSpinner size={14} /> : <RotateCcw size={14} />}
           </button>
         </div>
 
@@ -1786,7 +1785,7 @@ function Orders() {
           <div className="flex h-64 items-center justify-center">
             <div className="flex flex-col items-center gap-2">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/20 shadow-xs">
-                <Fan size={26} className="text-emerald-500 animate-spin" style={{ animationDuration: "1s" }} />
+                <LoadingSpinner size={26} />
               </div>
               <p className="text-xs font-bold text-gray-400">Loading order pipeline...</p>
             </div>

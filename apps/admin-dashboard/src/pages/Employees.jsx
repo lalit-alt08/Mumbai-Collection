@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { useEffect, useState, useRef } from "react";
 import { useVisibleRevalidation } from "../hooks/useVisibleRevalidation.js";
 import {
@@ -16,7 +17,6 @@ import {
   X,
   UserCheck,
   Shield,
-  Loader2,
   Info,
 } from "lucide-react";
 import {
@@ -262,7 +262,7 @@ function Employees() {
             className="flex h-10 w-10 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-600 hover:bg-gray-50 shadow-2xs transition cursor-pointer disabled:opacity-50"
             title="Refresh Staff List"
           >
-            <RotateCcw size={16} className={loading ? "animate-spin text-[#FF8A00]" : ""} />
+            {loading ? <LoadingSpinner size={16} /> : <RotateCcw size={16} />}
           </button>
 
           <button
@@ -388,7 +388,7 @@ function Employees() {
       <div className="rounded-2xl border border-gray-200 bg-white shadow-2xs overflow-hidden">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 text-gray-400">
-            <Loader2 size={32} className="animate-spin text-[#FF8A00] mb-2" />
+            <LoadingSpinner size={32} className="mb-2" />
             <p className="text-xs font-bold">Loading staff directory...</p>
           </div>
         ) : employees.length === 0 ? (

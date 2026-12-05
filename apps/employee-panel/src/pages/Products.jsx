@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useEffect, useState, useRef, useMemo } from "react";
 import { useSearchParams, useOutletContext } from "react-router-dom";
@@ -889,7 +890,7 @@ function Products() {
           className="flex items-center gap-1.5 rounded-2xl border border-gray-200 bg-white px-3.5 py-2.5 text-xs font-bold text-gray-700 shadow-xs hover:bg-gray-50 transition cursor-pointer disabled:opacity-50 shrink-0"
           title="Refresh Inventory"
         >
-          <RotateCcw size={13} className={loading ? "animate-spin" : ""} />
+          {loading ? <LoadingSpinner size={13} /> : <RotateCcw size={13} />}
           <span className="hidden sm:inline">Refresh</span>
         </button>
       </div>

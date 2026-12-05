@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from "react";
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from "react";
 import { Link, useLocation } from "react-router-dom";
 import HeroBanner from "../components/home/HeroBanner";
 import MobileThinBanner from "../components/home/MobileThinBanner";
 import BackToTopButton from "../components/home/BackToTopButton";
 import CategoryGrid from "../components/category/CategoryGrid";
 import ProductCard from "../components/product/ProductCard";
-import VerificationSpinner from "../components/common/VerificationSpinner";
 import { getHomeShelves } from "../services/productService";
 import { AlertCircle, CheckCircle2, X, ChevronRight } from "lucide-react";
 import { getSessionProductOrderSeed, orderProductsForSession } from "../utils/productUtils";
@@ -424,48 +424,53 @@ function Home() {
           </div>
         ) : categorySections.length > 0 ? (
           <>
-            {categorySections.map((section) => (
-              <section key={section.id} className="space-y-3 sm:space-y-4">
-                {/* Category Header with Responsive View All Link */}
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 sm:gap-2.5">
-                    <span className="h-5 sm:h-6 w-1 sm:w-1.5 rounded-full bg-[#22499F] shrink-0" />
-                    <h2 className="text-lg sm:text-xl md:text-2xl font-bold tracking-normal text-[#1E293B]">
-                      {section.name}
-                    </h2>
+            {categorySections.map((section, index) => (
+              <Fragment key={section.id}>
+                {index === 1 && homepageBanners && (
+                  <HeroBanner data={homepageBanners} prioritizeImage={false} />
+                )}
+                <section className="space-y-3 sm:space-y-4">
+                  {/* Category Header with Responsive View All Link */}
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 sm:gap-2.5">
+                      <span className="h-5 sm:h-6 w-1 sm:w-1.5 rounded-full bg-[#22499F] shrink-0" />
+                      <h2 className="text-lg sm:text-xl md:text-2xl font-bold tracking-normal text-[#1E293B]">
+                        {section.name}
+                      </h2>
+                    </div>
+
+                    <Link
+                      to={`/category/${section.id || section.slug}`}
+                      className="group inline-flex h-[30px] sm:h-[34px] min-w-[84px] sm:min-w-[94px] items-center justify-center gap-1.5 rounded-full bg-[#FFFFFF] hover:bg-[#F0F8E8] border border-[#E2E8F0] hover:border-[#22499F]/70 px-3.5 sm:px-4 text-[11.5px] sm:text-xs font-bold text-[#22499F] shadow-xs transition-all duration-200 active:scale-95 shrink-0"
+                    >
+                      <span className="leading-none">View All</span>
+                      <ChevronRight
+                        size={13}
+                        strokeWidth={2.8}
+                        className="transition-transform duration-200 group-hover:translate-x-0.5 text-[#22499F] shrink-0"
+                      />
+                    </Link>
                   </div>
 
-                  <Link
-                    to={`/category/${section.id || section.slug}`}
-                    className="group inline-flex h-[30px] sm:h-[34px] min-w-[84px] sm:min-w-[94px] items-center justify-center gap-1.5 rounded-full bg-[#FFFFFF] hover:bg-[#F0F8E8] border border-[#E2E8F0] hover:border-[#22499F]/70 px-3.5 sm:px-4 text-[11.5px] sm:text-xs font-bold text-[#22499F] shadow-xs transition-all duration-200 active:scale-95 shrink-0"
-                  >
-                    <span className="leading-none">View All</span>
-                    <ChevronRight
-                      size={13}
-                      strokeWidth={2.8}
-                      className="transition-transform duration-200 group-hover:translate-x-0.5 text-[#22499F] shrink-0"
-                    />
-                  </Link>
-                </div>
-
-                {/* Single Row Product Display: Horizontal Carousel on Mobile (< md), Clean 6-col Grid on Desktop (>= md) */}
-                <div className="flex overflow-x-auto pb-2 pt-1 -mx-3.5 px-3.5 sm:-mx-5 sm:px-5 scroll-px-3.5 sm:scroll-px-5 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] snap-x snap-proximity gap-3 sm:gap-3.5 md:grid md:grid-cols-6 md:gap-3.5 lg:gap-4 md:overflow-visible md:pb-0 md:pt-0 md:mx-0 md:px-0">
-                  {section.products.slice(0, 6).map((product) => (
-                    <div
-                      key={product.id}
-                      className="w-[178px] sm:w-[195px] shrink-0 snap-start flex flex-col md:w-full md:shrink md:snap-align-none"
-                    >
-                      <ProductCard product={product} />
-                    </div>
-                  ))}
-                </div>
-              </section>
+                  {/* Single Row Product Display: Horizontal Carousel on Mobile (< md), Clean 6-col Grid on Desktop (>= md) */}
+                  <div className="flex overflow-x-auto pb-2 pt-1 -mx-3.5 px-3.5 sm:-mx-5 sm:px-5 scroll-px-3.5 sm:scroll-px-5 scrollbar-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] snap-x snap-proximity gap-3 sm:gap-3.5 md:grid md:grid-cols-6 md:gap-3.5 lg:gap-4 md:overflow-visible md:pb-0 md:pt-0 md:mx-0 md:px-0">
+                    {section.products.slice(0, 6).map((product) => (
+                      <div
+                        key={product.id}
+                        className="w-[178px] sm:w-[195px] shrink-0 snap-start flex flex-col md:w-full md:shrink md:snap-align-none"
+                      >
+                        <ProductCard product={product} />
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </Fragment>
             ))}
 
             {hasMoreShelves && (
               <div ref={sentinelRef} className="flex justify-center py-4" aria-live="polite">
                 {loadingMoreShelves ? (
-                  <span className="flex items-center gap-2 text-sm font-semibold text-[#22499F]"><VerificationSpinner /> Loading more categories...</span>
+                  <span className="flex items-center gap-2 text-sm font-semibold text-[#22499F]"><LoadingSpinner /> Loading more categories...</span>
                 ) : (
                   <button type="button" onClick={loadMoreShelves} className="rounded-full border border-[#22499F] px-5 py-2 text-sm font-semibold text-[#22499F]">
                     {loadMoreError ? "Could not load categories. Retry" : "Load more categories"}

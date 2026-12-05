@@ -1,3 +1,4 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import { getFriendlyErrorMessage } from "../../utils/errorMessage.js";
 import { useEffect, useState, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -711,7 +712,7 @@ function BillingForm({
   if (loadingAddresses && !standaloneBar) {
     return (
       <div className="flex min-h-[160px] items-center justify-center rounded-[22px] border border-[#E2E8F0] bg-[#FFFFFF] p-6 shadow-[0_4px_24px_rgba(0,0,0,0.3)]">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#22499F]/20 border-t-[#22499F]" />
+        <LoadingSpinner size={24} />
       </div>
     );
   }

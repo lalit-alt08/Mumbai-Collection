@@ -1,4 +1,5 @@
-import { X, Loader2, Check } from "lucide-react";
+import LoadingSpinner from "../LoadingSpinner.jsx";
+import { X, Check } from "lucide-react";
 import { calculateStockStep } from "../../utils/productAdjuster.js";
 
 export function ProductQuickAdjustModal({
@@ -158,7 +159,7 @@ export function ProductQuickAdjustModal({
             >
               {saving ? (
                 <>
-                  <Loader2 size={15} className="animate-spin" />
+                  <LoadingSpinner size={15} />
                   <span>Saving...</span>
                 </>
               ) : (

@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { useEffect, useState, useRef } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import API_URL from "../config/api.js";
@@ -11,7 +12,6 @@ import {
   Pencil,
   X,
   Check,
-  Loader2,
   ArrowLeft,
   ChevronLeft,
   Home,
@@ -606,7 +606,7 @@ function Profile() {
   if (loading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#E2E8F0] border-t-[#22499F]" />
+        <LoadingSpinner size={24} />
       </div>
     );
   }
@@ -840,7 +840,7 @@ function Profile() {
                   </p>
                 ) : phoneAvailability !== "idle" ? (
                   <p role="status" aria-live="polite" className={`mt-1 flex items-center gap-1 text-[11px] ${phoneAvailability === "taken" ? "auth-field-error" : "text-[#64748B]"}`}>
-                    {phoneAvailability === "checking" && <Loader2 size={12} className="animate-spin" />}
+                    {phoneAvailability === "checking" && <LoadingSpinner size={12} />}
                     {phoneAvailability === "checking" ? "Checking availability…" : phoneAvailability === "available" ? "Number available" : phoneAvailability === "taken" ? "This number is already registered to another account." : "Couldn’t check availability. We’ll check when you save."}
                   </p>
                 ) : null}
@@ -887,10 +887,7 @@ function Profile() {
                 >
                   {saving ? (
                     <>
-                      <Loader2
-                        size={15}
-                        className="animate-spin text-[#FFFFFF]"
-                      />
+                      <LoadingSpinner size={15} />
                       <span>Saving...</span>
                     </>
                   ) : (
@@ -1040,7 +1037,7 @@ function Profile() {
                 >
                   {deleteCodeSending ? (
                     <>
-                      <Loader2 size={13} className="animate-spin shrink-0" />
+                      <LoadingSpinner size={13} />
                       <span>Sending...</span>
                     </>
                   ) : deleteResendSeconds > 0 ? (

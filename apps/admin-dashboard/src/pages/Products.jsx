@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { useEffect, useState, useRef } from "react";
 import { useSearchParams, useOutletContext } from "react-router-dom";
 import { useVisibleRevalidation } from "../hooks/useVisibleRevalidation.js";
@@ -14,7 +15,6 @@ import {
   ChevronDown,
   CheckCircle2,
   AlertCircle,
-  Loader2,
   Copy,
 } from "lucide-react";
 import {
@@ -1049,7 +1049,7 @@ function Products() {
                 >
                   {adjustSaving ? (
                     <>
-                      <Loader2 size={15} className="animate-spin" />
+                      <LoadingSpinner size={15} />
                       <span>Saving...</span>
                     </>
                   ) : (
@@ -1106,7 +1106,7 @@ function Products() {
               >
                 {deletingId === deleteConfirmProduct.id ? (
                   <>
-                    <Loader2 size={14} className="animate-spin" /> Moving...
+                    <LoadingSpinner size={14} /> Moving...
                   </>
                 ) : (
                   <>

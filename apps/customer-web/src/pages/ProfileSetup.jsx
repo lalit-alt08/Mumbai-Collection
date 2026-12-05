@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -821,7 +822,7 @@ function ProfileSetup() {
   if (loading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center bg-[#F0F8E8]">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#E2E8F0] border-t-[#22499F]" />
+        <LoadingSpinner size={24} />
       </div>
     );
   }
@@ -1004,7 +1005,7 @@ function ProfileSetup() {
             >
               {saving ? (
                 <>
-                  <div className="h-4 w-4 animate-spin rounded-full border-2 border-[#FFFFFF]/30 border-t-[#FFFFFF]" />
+                  <LoadingSpinner size={16} />
                   <span>Saving Information...</span>
                 </>
               ) : (

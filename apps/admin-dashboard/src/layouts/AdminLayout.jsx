@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { useState, useEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -268,7 +269,7 @@ function AdminLayout() {
                 title="Refresh data"
                 className="flex h-9 sm:h-10 items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 px-2.5 sm:px-3 text-xs font-bold text-gray-700 hover:bg-gray-100 hover:text-gray-900 active:scale-95 transition cursor-pointer shadow-xs disabled:opacity-60"
               >
-                <RotateCcw size={15} className={refreshLoading ? "animate-spin text-[#FF8A00]" : "text-gray-500"} />
+                {refreshLoading ? <LoadingSpinner size={15} /> : <RotateCcw size={15} className="text-gray-500" />}
                 <span className="hidden sm:inline">Refresh</span>
               </button>
             )}
@@ -321,7 +322,7 @@ function AdminLayout() {
                   onClick={() => handleLogout({ force: false })}
                   className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#FF8A00] hover:bg-[#E67C00] px-4 py-2.5 text-xs font-bold text-white transition disabled:opacity-60 cursor-pointer shadow-sm"
                 >
-                  <RotateCcw size={14} className={loggingOut ? "animate-spin" : ""} aria-hidden="true" />
+                  {loggingOut ? <LoadingSpinner size={14} /> : <RotateCcw size={14} aria-hidden="true" />}
                   {loggingOut ? "Retrying Revocation..." : "Retry Server Logout"}
                 </button>
 

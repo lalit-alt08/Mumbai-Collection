@@ -1,3 +1,4 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import { ShieldCheck, RefreshCw, ArrowRight } from "lucide-react";
 import { AuthBackButton } from "./AuthBackButton.jsx";
 
@@ -106,7 +107,7 @@ export function RegisterOtpStep({
               onClick={handleResendOtp}
               className="inline-flex items-center gap-1.5 font-bold text-[#22499F] hover:text-[#22499F] disabled:opacity-60 cursor-pointer"
             >
-              <RefreshCw size={13} className={resending ? "animate-spin" : ""} />
+              {resending ? <LoadingSpinner size={13} /> : <RefreshCw size={13} />}
               {resending ? "Resending..." : "Resend Code"}
             </button>
           )}

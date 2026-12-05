@@ -55,7 +55,7 @@ export function BannerPreviewModal({
                 : "text-gray-600 hover:text-gray-900"
             }`}
           >
-            <Smartphone size={14} /> Mobile (16:7)
+            <Smartphone size={14} /> Mobile (16:9)
           </button>
         </div>
 
@@ -65,7 +65,7 @@ export function BannerPreviewModal({
             className={`w-full overflow-hidden rounded-[18px] border border-white/10 shadow-lg ${
               previewMode === "desktop"
                 ? "aspect-[16/6] max-w-full"
-                : "aspect-[16/7] max-w-xs mx-auto"
+                : "aspect-video max-w-[428px] mx-auto"
             }`}
           >
             {(() => {

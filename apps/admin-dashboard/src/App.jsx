@@ -1,3 +1,4 @@
+import LoadingSpinner from "./components/LoadingSpinner.jsx";
 import { Suspense, lazy } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 
@@ -20,7 +21,7 @@ function PageFallback() {
   return (
     <div className="flex min-h-[40vh] w-full items-center justify-center p-8">
       <div className="flex flex-col items-center gap-2">
-        <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#FF8A00]/20 border-t-[#FF8A00]" />
+        <LoadingSpinner size={28} />
         <span className="text-xs font-medium text-gray-400">Loading page...</span>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { getFriendlyErrorMessage } from "../utils/errorMessage.js";
 import { useState, useEffect, useRef } from "react";
 import { Link, useOutletContext } from "react-router-dom";
@@ -18,7 +19,6 @@ import {
   Radio,
   Check,
   Send,
-  Fan,
 } from "lucide-react";
 import { getOverview, updateOrderStatus, getPackingAlarms } from "../services/employeeApi.js";
 import { useEmployeeAuth } from "../context/EmployeeAuthContext.jsx";
@@ -242,7 +242,7 @@ function Dashboard() {
       <div className="flex h-96 items-center justify-center">
         <div className="flex flex-col items-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/10 border border-emerald-500/20 shadow-xs">
-            <Fan size={26} className="text-emerald-500 animate-spin" style={{ animationDuration: "1s" }} />
+            <LoadingSpinner size={26} />
           </div>
           <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">
             Loading Operations Console...

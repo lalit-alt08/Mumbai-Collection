@@ -26,7 +26,7 @@ export function OrderStatusBadge({ status, displayStatus }) {
     case "on-hold":
       return (
         <span className="order-status-pending inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold border whitespace-nowrap shadow-xs">
-          <Clock size={13} className="animate-spin" />
+          <Clock size={13} />
           {displayStatus || "Payment Pending"}
         </span>
       );

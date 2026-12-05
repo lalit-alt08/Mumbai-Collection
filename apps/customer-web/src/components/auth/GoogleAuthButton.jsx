@@ -1,7 +1,8 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import { useState, useRef, useEffect } from "react";
 import { GoogleOAuthProvider, useGoogleLogin, useGoogleOAuth } from "@react-oauth/google";
 import { useNavigate, useLocation } from "react-router-dom";
-import { Loader2, AlertCircle } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { googleLogin, confirmAuthenticatedUser } from "../../services/authService";
 import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
@@ -219,7 +220,7 @@ function GoogleAuthButtonInner({
         className="flex h-[46px] sm:h-[50px] md:h-[52px] w-full items-center justify-center gap-2.5 rounded-full border border-[#E2E8F0] bg-[#F0F8E8] px-4 text-[14px] sm:text-[15px] font-bold text-[#1E293B] shadow-sm transition-all hover:border-[#22499F]/60 hover:bg-[#FFFFFF] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
       >
         {isBusy ? (
-          <Loader2 size={16} className="shrink-0 text-[#22499F] motion-safe:animate-spin" aria-hidden="true" />
+          <LoadingSpinner size={16} />
         ) : (
           <GoogleIcon className="h-4.5 w-4.5 sm:h-5 sm:w-5 shrink-0" />
         )}

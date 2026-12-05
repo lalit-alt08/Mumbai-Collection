@@ -1,3 +1,4 @@
+import LoadingSpinner from "../LoadingSpinner.jsx";
 import {
   Lock,
   Eye,
@@ -5,7 +6,6 @@ import {
   AlertCircle,
   Check,
   User,
-  Loader2,
   CheckCircle2,
 } from "lucide-react";
 
@@ -271,10 +271,7 @@ export function ProfileSecurityCard({
                 }`}
               />
               {phoneChecking && (
-                <Loader2
-                  size={16}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 animate-spin text-[#22499F]"
-                />
+                <LoadingSpinner size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2" />
               )}
               {!phoneChecking && phoneAvailable === true && !errors.phone && (
                 <CheckCircle2
@@ -285,7 +282,7 @@ export function ProfileSecurityCard({
             </div>
             {phoneChecking && (
               <p className="mt-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-[#22499F]">
-                <Loader2 size={13} className="shrink-0 animate-spin text-[#22499F]" />
+                <LoadingSpinner size={13} />
                 <span>Checking number availability...</span>
               </p>
             )}

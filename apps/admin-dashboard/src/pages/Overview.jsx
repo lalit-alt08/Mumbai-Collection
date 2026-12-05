@@ -1,3 +1,4 @@
+import LoadingSpinner from "../components/LoadingSpinner.jsx";
 import { useEffect, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import {
@@ -13,7 +14,6 @@ import {
   Boxes,
   Users,
   Calendar,
-  Loader2,
   ChevronDown,
 } from "lucide-react";
 import { getOverview, reconcilePayment } from "../services/adminApi";
@@ -467,7 +467,7 @@ function Overview() {
                     className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-gray-200 px-2 py-1 text-[10px] font-semibold text-gray-600 transition hover:bg-gray-50 hover:text-gray-900 active:scale-95 disabled:opacity-50 cursor-pointer"
                   >
                     {reconcilingId === o.id ? (
-                      <Loader2 size={11} className="animate-spin text-amber-600" />
+                      <LoadingSpinner size={11} />
                     ) : (
                       <RotateCcw size={11} className="text-gray-400" />
                     )}
@@ -543,7 +543,7 @@ function Overview() {
                         className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-gray-700 shadow-2xs hover:bg-gray-50 hover:text-gray-900 active:scale-95 disabled:opacity-50 cursor-pointer"
                       >
                         {reconcilingId === o.id ? (
-                          <Loader2 size={12} className="animate-spin text-[#FF8A00]" />
+                          <LoadingSpinner size={12} />
                         ) : (
                           <RotateCcw size={12} className="text-gray-400" />
                         )}
