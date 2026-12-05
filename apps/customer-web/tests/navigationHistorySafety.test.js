@@ -259,10 +259,10 @@ test("Code Safety: Addresses.jsx back button pops history when idx > 0 and repla
   assert.ok(file.includes("navigate(getSafeInternalPath(location.state?.from, \"/account\"), { replace: true });"));
 });
 
-test("Code Safety: ProfileSetup.jsx handleExitSetup pops history when idx > 0 and replaces otherwise", () => {
+test("Code Safety: ProfileSetup returns to its safe destination and blocks exit while saving", () => {
   const file = fs.readFileSync(path.join(srcDir, "pages/ProfileSetup.jsx"), "utf8");
-  assert.ok(file.includes("if (window.history.state && window.history.state.idx > 0) {"));
-  assert.ok(file.includes("navigate(-1)"));
+  assert.ok(file.includes("if (saving || submittingRef.current) return;"));
+  assert.ok(!file.includes("navigate(-1)"));
   assert.ok(file.includes("navigate(getSafeInternalPath(location.state?.from, \"/\"), { replace: true });"));
 });
 

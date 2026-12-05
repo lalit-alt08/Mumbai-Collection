@@ -1377,7 +1377,7 @@ function mumbai_sso(WP_REST_Request $request)
                 if ($existing_google_sub === '') {
                     return new WP_Error(
                         'sso_email_uses_password',
-                        'An account with this email already exists using email and password. Please sign in with your email and password.',
+                        'Please sign in with your email and password.',
                         ['status' => 409]
                     );
                 }

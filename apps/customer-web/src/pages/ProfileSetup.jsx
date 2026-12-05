@@ -573,6 +573,7 @@ function ProfileSetup() {
       // Lock immediately before the asynchronous availability check so rapid
       // double-clicks cannot both pass preflight and submit the profile twice.
       submittingRef.current = true;
+      setSaving(true);
       let isAvailable = false;
       try {
         isAvailable = await verifyPhoneAvailability(cleanPhone);
@@ -582,6 +583,7 @@ function ProfileSetup() {
           text: "Could not verify your mobile number. Please try again.",
         });
         submittingRef.current = false;
+        setSaving(false);
         return;
       }
       if (!isAvailable) {
@@ -591,6 +593,7 @@ function ProfileSetup() {
           inputElem.scrollIntoView({ behavior: "smooth", block: "center" });
         }
         submittingRef.current = false;
+        setSaving(false);
         return;
       }
     }
@@ -741,14 +744,10 @@ function ProfileSetup() {
 
       // 5. Navigate immediately to safe destination or home
       const safeReturn = getSafeInternalPath(location.state?.from, "/");
-      if (safeReturn === "/cart" && window.history.state && window.history.state.idx > 0) {
-        navigate(-1);
-      } else {
-        navigate(safeReturn, {
-          replace: true,
-          state: { message: "Account setup completed successfully" },
-        });
-      }
+      navigate(safeReturn, {
+        replace: true,
+        state: { message: "Account setup completed successfully" },
+      });
     } catch (error) {
       if (error.response?.status === 401) {
         if (handleSessionExpired) {
@@ -831,12 +830,9 @@ function ProfileSetup() {
   const hasOffice = addresses.some((a) => a.type === "office");
 
   const handleExitSetup = () => {
+    if (saving || submittingRef.current) return;
     triggerHaptic("light");
-    if (window.history.state && window.history.state.idx > 0) {
-      navigate(-1);
-    } else {
-      navigate(getSafeInternalPath(location.state?.from, "/"), { replace: true });
-    }
+    navigate(getSafeInternalPath(location.state?.from, "/"), { replace: true });
   };
 
   return (
@@ -847,7 +843,8 @@ function ProfileSetup() {
           <button
             type="button"
             onClick={handleExitSetup}
-            aria-label="Back to Home"
+            disabled={saving}
+            aria-label="Back"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFFFFF] text-[#1E293B] border border-[#E2E8F0] transition-all hover:border-[#22499F]/60 hover:bg-[#FFFFFF] hover:text-[#22499F] active:scale-95 cursor-pointer shadow-sm"
           >
             <ArrowLeft size={19} strokeWidth={2.4} />
@@ -863,6 +860,7 @@ function ProfileSetup() {
           <button
             type="button"
             onClick={handleExitSetup}
+            disabled={saving}
             className="shrink-0 text-[13px] font-bold text-[#475569] hover:text-[#22499F] px-3 py-2 rounded-xl border border-[#E2E8F0] hover:border-[#22499F]/40 bg-[#FFFFFF] transition cursor-pointer"
           >
             Skip for now
@@ -967,7 +965,6 @@ function ProfileSetup() {
             handleAddressChange={handleAddressChange}
             DELIVERY_REGIONS={DELIVERY_REGIONS}
             setMessage={setMessage}
-            editingAddressId={editingAddressId}
             setIsEditingAddress={setIsEditingAddress}
             setEditingAddressId={setEditingAddressId}
           />

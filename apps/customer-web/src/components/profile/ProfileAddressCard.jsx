@@ -25,7 +25,6 @@ export function ProfileAddressCard({
   handleAddressChange,
   DELIVERY_REGIONS,
   setMessage,
-  editingAddressId,
   setIsEditingAddress,
   setEditingAddressId,
 }) {
@@ -288,8 +287,8 @@ export function ProfileAddressCard({
             </span>
           </div>
 
-          {/* Cancel editing button if editing an existing address */}
-          {addresses.length > 0 && editingAddressId && (
+          {/* Return to saved addresses without saving this form. */}
+          {addresses.length > 0 && (
             <div className="flex justify-end pt-1">
               <button
                 type="button"
@@ -299,7 +298,7 @@ export function ProfileAddressCard({
                 }}
                 className="text-[13px] font-bold text-[#475569] hover:text-[#22499F] cursor-pointer"
               >
-                Cancel Editing
+                Cancel
               </button>
             </div>
           )}
