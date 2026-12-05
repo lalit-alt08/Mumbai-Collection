@@ -7,6 +7,7 @@ import FloatingCartBar from "../components/layout/FloatingCartBar";
 import BottomNav from "../components/layout/BottomNav";
 import NetworkBanner from "../components/common/NetworkBanner";
 import InstallPrompt from "../components/common/InstallPrompt";
+import DarkParticlesBackground from "../components/home/DarkParticlesBackground";
 
 function MainLayout() {
   const location = useLocation();
@@ -98,6 +99,7 @@ function MainLayout() {
           : "bg-[#F0F8E8]"
       }`}
     >
+      {isHomePage && <DarkParticlesBackground />}
       <NetworkBanner />
       {!isHeaderHidden && (
         <Header
@@ -107,7 +109,7 @@ function MainLayout() {
       )}
 
       <main
-        className={`w-full flex-1 ${
+        className={`relative w-full flex-1 ${
           isFullWidth
             ? ""
             : path.startsWith("/product")

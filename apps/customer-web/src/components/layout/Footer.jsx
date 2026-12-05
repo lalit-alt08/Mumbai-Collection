@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 function Footer() {
   return (
-    <footer className="mt-8 sm:mt-10 md:mt-12 rounded-t-[24px] bg-[#FFFFFF] border border-[#E2E8F0] pt-8 sm:pt-10 pb-24 sm:pb-12 text-[#1E293B]">
+    <footer className="relative mt-8 sm:mt-10 md:mt-12 rounded-t-[24px] bg-[#FFFFFF] border border-[#E2E8F0] pt-8 sm:pt-10 pb-24 sm:pb-12 text-[#1E293B]">
       <div className="mx-auto max-w-7xl px-5 sm:px-6 md:px-8">
 
         <div className="grid grid-cols-2 gap-8 md:gap-12">
