@@ -90,6 +90,8 @@ function MainLayout() {
   const isAuthCardPage = authCardPages.some((p) => path.startsWith(p));
 
   const isHomePage = path === "/";
+  const showParticles = isHomePage || ["/cart", "/track-order", "/profile", "/account"]
+    .some((route) => path === route || path.startsWith(`${route}/`));
 
   return (
     <div
@@ -99,7 +101,7 @@ function MainLayout() {
           : "bg-[#F0F8E8]"
       }`}
     >
-      {isHomePage && <DarkParticlesBackground />}
+      {showParticles && <DarkParticlesBackground />}
       <NetworkBanner />
       {!isHeaderHidden && (
         <Header
