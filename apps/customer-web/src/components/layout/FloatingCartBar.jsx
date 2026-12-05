@@ -143,14 +143,14 @@ function FloatingCartBar({ hiddenForSearch }) {
     >
       <Link
         to="/cart"
-        className="group flex items-center gap-2 rounded-full bg-[#22499F] border border-[#22499F] py-1.5 pl-1.5 pr-2.5 shadow-[0_8px_24px_rgba(34,73,159,0.35)] transition-all hover:scale-[1.02] hover:border-[#E2E8F0]/60 active:scale-[0.98]"
+        className="group flex items-center gap-2.5 rounded-full bg-[#22499F] border border-[#22499F] py-[7px] pl-[7px] pr-3 shadow-[0_8px_24px_rgba(34,73,159,0.35)] transition-all hover:scale-[1.02] hover:border-[#E2E8F0]/60 active:scale-[0.98]"
       >
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white text-[#22499F] shadow-xs">
-          <ShoppingCart size={18} strokeWidth={2.2} aria-hidden="true" />
+        <div className="flex size-[38px] shrink-0 items-center justify-center rounded-full bg-white text-[#22499F] shadow-xs">
+          <ShoppingCart size={19} strokeWidth={2.2} aria-hidden="true" />
         </div>
 
         <div className="flex flex-col text-left min-w-0 flex-1">
-          <span className="text-[13px] font-bold text-white leading-tight truncate">
+          <span className="text-sm font-bold text-white leading-tight truncate">
             View cart
           </span>
           <span className="text-[11px] font-semibold text-[#F4B54B] leading-tight mt-0.5 font-bold">
