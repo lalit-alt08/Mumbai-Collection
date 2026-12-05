@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 
 import { Swiper, SwiperSlide } from "swiper/react";
@@ -10,13 +10,8 @@ import "swiper/css/pagination";
 import { useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { resolveMediaUrl } from "../../utils/imageUtils.js";
 import BannerVideo from "./BannerVideo.jsx";
-import { useStorefrontTheme } from "../../utils/storefrontTheme.js";
 
 const heroSize = "aspect-[16/7] sm:aspect-[16/6] md:max-h-[300px] lg:max-h-[340px]";
-const Antigravity = lazy(() => import("./Antigravity.jsx").catch(() => ({
-  default: () => null,
-})));
-const particleColors = ["#6D9BEF", "#FFBF80"];
 
 function HeroBanner({ data }) {
   const loading = data === null;
@@ -27,10 +22,6 @@ function HeroBanner({ data }) {
   const [failedImages, setFailedImages] = useState({});
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const desktopPointer = useMediaQuery("(min-width: 1024px) and (pointer: fine)");
-  const theme = useStorefrontTheme();
-  const showParticles = import.meta.env.VITE_HOME_ANTIGRAVITY !== "false" &&
-    theme === "dark" && desktopPointer && !reduceMotion;
   const isMobile = useMediaQuery("(max-width: 767px)");
   const thinBanner = data?.thin_banner;
   const hasPrimaryThinBanner = isMobile && thinBanner?.image && thinBanner.is_active !== false;
@@ -53,24 +44,7 @@ function HeroBanner({ data }) {
   const isMultiSlide = banners.length > 1;
 
   return (
-    <div className="relative isolate w-full">
-      {showParticles && (
-        <Suspense fallback={null}>
-          <div className="home-hero-particles pointer-events-none absolute -inset-y-5 -inset-x-5 z-10" aria-hidden="true">
-            <Antigravity
-              colors={particleColors}
-              colorMode="random"
-              count={140}
-              opacity={0.8}
-              ambient={0.75}
-              maxDevicePixelRatio={1}
-              interactive={false}
-              clickBurst={false}
-              intro={false}
-            />
-          </div>
-        </Suspense>
-      )}
+    <div className="w-full">
       <Swiper
         modules={isMultiSlide ? [Autoplay, Pagination] : []}
         autoplay={
