@@ -32,11 +32,9 @@ function Category() {
   const [productRetryCount, setProductRetryCount] = useState(0);
   const [categoryRetryCount, setCategoryRetryCount] = useState(0);
   const productsContainerRef = useRef(null);
+  const categoryControlsRef = useRef(null);
   const subcategoryRailRef = useRef(null);
-  const lastScrollTopRef = useRef(0);
-  const filterScrollTimeoutRef = useRef(null);
-  const [isSubcategoryBarVisible, setIsSubcategoryBarVisible] = useState(true);
-  const [isFilterBarVisible, setIsFilterBarVisible] = useState(true);
+  const [areCategoryControlsVisible, setAreCategoryControlsVisible] = useState(true);
   const categoryRequestIdRef = useRef(0);
   const loadMoreControllerRef = useRef(null);
   const [page, setPage] = useState(1);
@@ -213,70 +211,39 @@ function Category() {
     };
   }, []);
 
-  // When switching subcategory or department, or applying filter/sort, reset products scroll to top and show bar
+  // A different category or filter starts browsing at the top again.
   useEffect(() => {
     productsContainerRef.current?.scrollTo({ top: 0, behavior: "instant" });
-    lastScrollTopRef.current = 0;
-    setIsSubcategoryBarVisible(true);
+    setAreCategoryControlsVisible(true);
   }, [effectiveCategoryId, sortBy, priceFilter, in_stock]);
 
-  // Scroll listener on products container: hide subcategory bar when scrolling down, show when scrolling up
-  useEffect(() => {
-    const el = productsContainerRef.current;
-    if (!el) return;
+  const handleProductsScroll = ({ currentTarget }) => {
+    if (currentTarget.scrollTop <= 1) {
+      if (!areCategoryControlsVisible) setAreCategoryControlsVisible(true);
+      return;
+    }
 
-    let ticking = false;
-
-    const handleScroll = () => {
-      setIsFilterBarVisible(false);
-      if (filterScrollTimeoutRef.current) {
-        clearTimeout(filterScrollTimeoutRef.current);
+    if (areCategoryControlsVisible && currentTarget.scrollTop >= 12) {
+      // On short lists, collapsing the controls can clamp the scroll position back to zero.
+      const scrollRange = currentTarget.scrollHeight - currentTarget.clientHeight;
+      if (scrollRange > (categoryControlsRef.current?.offsetHeight ?? 0) + 1) {
+        setAreCategoryControlsVisible(false);
       }
-      filterScrollTimeoutRef.current = setTimeout(() => {
-        filterScrollTimeoutRef.current = null;
-        setIsFilterBarVisible(true);
-      }, 400);
-
-      if (!ticking) {
-        window.requestAnimationFrame(() => {
-          const currentScrollTop = el.scrollTop;
-          const delta = currentScrollTop - lastScrollTopRef.current;
-
-          if (currentScrollTop <= 30) {
-            // Near top: always keep the subcategory bar visible
-            setIsSubcategoryBarVisible(true);
-          } else if (delta > 8) {
-            // Scrolling down through products: collapse bar to give products full screen
-            setIsSubcategoryBarVisible(false);
-          } else if (delta < -8) {
-            // Scrolling up towards top: smoothly reveal subcategory bar for instant switching
-            setIsSubcategoryBarVisible(true);
-          }
-
-          lastScrollTopRef.current = Math.max(0, currentScrollTop);
-          ticking = false;
-        });
-        ticking = true;
-      }
-    };
-
-    el.addEventListener("scroll", handleScroll, { passive: true });
-    return () => {
-      el.removeEventListener("scroll", handleScroll);
-      if (filterScrollTimeoutRef.current) {
-        clearTimeout(filterScrollTimeoutRef.current);
-      }
-    };
-  }, []);
+    }
+  };
 
   // Auto-scroll the active subcategory into view within the rail if needed
   useEffect(() => {
-    if (!activeSubcategoryId || !subcategoryRailRef.current) return;
-    const activeEl = subcategoryRailRef.current.querySelector('[aria-current="page"]');
-    if (activeEl) {
-      activeEl.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
-    }
-  }, [activeSubcategoryId, currentCategoryInfo.children]);
+    const rail = subcategoryRailRef.current;
+    if (!areCategoryControlsVisible || !activeSubcategoryId || !rail) return;
+    const activeEl = rail.querySelector('[aria-current="page"]');
+    if (!activeEl) return;
+    const railBounds = rail.getBoundingClientRect();
+    const itemBounds = activeEl.getBoundingClientRect();
+    const left = itemBounds.left - railBounds.left;
+    const right = itemBounds.right - railBounds.right;
+    if (left < 0 || right > 0) rail.scrollBy({ left: left < 0 ? left : right, behavior: "smooth" });
+  }, [activeSubcategoryId, areCategoryControlsVisible, currentCategoryInfo.children]);
 
 
   useEffect(() => {
@@ -867,69 +834,63 @@ function Category() {
         </div>
       )}
 
-      {/* ────────────────────────────────────────────────────────── */}
-      {/* FILTER & SORT PILL BAR (ABOVE SUBCATEGORY)                 */}
-      {/* ────────────────────────────────────────────────────────── */}
-      <CategoryFilterBar
-        sortBy={sortBy}
-        setSortBy={setSortBy}
-        priceFilter={priceFilter}
-        setPriceFilter={setPriceFilter}
-        inStockOnly={inStockOnly}
-        setInStockOnly={setInStockOnly}
-        onReset={handleResetFilters}
-        totalProducts={totalCount}
-        isVisible={isFilterBarVisible}
-        onApply={(draft) => setFilters({ sort: draft.sortBy, price_range: draft.priceFilter, in_stock: draft.inStockOnly ? "1" : "0" })}
-      />
+      <div
+        ref={categoryControlsRef}
+        inert={!areCategoryControlsVisible}
+        className={`grid shrink-0 transition-[grid-template-rows,opacity,visibility] duration-250 ease-out motion-reduce:transition-none ${
+          areCategoryControlsVisible ? "grid-rows-[1fr] opacity-100" : "invisible grid-rows-[0fr] opacity-0"
+        }`}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <CategoryFilterBar
+            sortBy={sortBy}
+            setSortBy={setSortBy}
+            priceFilter={priceFilter}
+            setPriceFilter={setPriceFilter}
+            inStockOnly={inStockOnly}
+            setInStockOnly={setInStockOnly}
+            onReset={handleResetFilters}
+            totalProducts={totalCount}
+            onApply={(draft) => setFilters({ sort: draft.sortBy, price_range: draft.priceFilter, in_stock: draft.inStockOnly ? "1" : "0" })}
+          />
 
-      {/* ────────────────────────────────────────────────────────── */}
-      {/* HORIZONTAL TOP SUBCATEGORY RAIL & FULL-WIDTH PRODUCTS AREA */}
-      {/* ────────────────────────────────────────────────────────── */}
-      {currentCategoryInfo.children.length > 0 ? (
-        <div className="flex-1 min-h-0 flex flex-col mx-auto max-w-7xl w-full overflow-hidden">
-          {/* TOP: Horizontally Scrollable Subcategories with Curved End Edges (Collapses on Scroll Down, Reveals on Scroll Up) */}
-          <div
-            ref={subcategoryRailRef}
-            aria-label={`${departmentName} subcategories`}
-            className={`shrink-0 w-full overflow-x-auto overscroll-contain border border-[#E2E8F0] bg-[#F0F8E8] rounded-2xl sm:rounded-3xl px-3 sm:px-4 shadow-md [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] touch-pan-x select-none transition-all duration-300 ease-in-out ${
-              isSubcategoryBarVisible
-                ? "max-h-28 opacity-100 pt-2 pb-2.5 translate-y-0"
-                : "max-h-0 opacity-0 py-0 -translate-y-2 pointer-events-none border-transparent"
-            }`}
-          >
-            <nav className="flex items-start gap-2.5 sm:gap-3.5 w-max" aria-label="Subcategories">
-              {/* "All" button */}
-              <button
-                type="button"
-                aria-current={activeSubcategoryId === null ? "page" : undefined}
-                onClick={() => navigate(`/category/${currentCategoryInfo.department?.id || categoryId}`)}
-                className="group shrink-0 flex flex-col items-center justify-start w-[62px] sm:w-[70px] text-center transition-all duration-150 active:scale-95 cursor-pointer"
-              >
-                <span className={`flex h-12 w-12 sm:h-13 sm:w-13 items-center justify-center overflow-hidden rounded-full border p-1 transition-all ${
-                  activeSubcategoryId === null
-                    ? "border-2 border-[#22499F] bg-[#FFFFFF] shadow-[0_0_12px_rgba(66,214,232,0.25)] scale-105"
-                    : "border border-[#E2E8F0] bg-[#FFFFFF] group-hover:border-[#22499F]/50"
-                }`}>
-                  <img
-                    src={getCategoryImageUrl(currentCategoryInfo.department)}
-                    alt=""
-                    width="48"
-                    height="48"
-                    className="h-full w-full object-contain"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </span>
+          {currentCategoryInfo.children.length > 0 && (
+            <div
+              ref={subcategoryRailRef}
+              className="mx-auto w-full max-w-7xl overflow-x-auto overscroll-contain bg-[#F0F8E8] px-3 pt-2 pb-2.5 sm:px-4 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] touch-pan-x select-none"
+            >
+              <nav className="flex items-start gap-2.5 sm:gap-3.5 w-max" aria-label="Subcategories">
+                {/* "All" button */}
+                <button
+                  type="button"
+                  aria-current={activeSubcategoryId === null ? "page" : undefined}
+                  onClick={() => navigate(`/category/${currentCategoryInfo.department?.id || categoryId}`)}
+                  className="group shrink-0 flex flex-col items-center justify-start w-[62px] sm:w-[70px] text-center transition-all duration-150 active:scale-95 cursor-pointer"
+                >
+                  <span className={`flex h-12 w-12 sm:h-13 sm:w-13 items-center justify-center overflow-hidden rounded-full border p-1 transition-all ${
+                    activeSubcategoryId === null
+                      ? "border-2 border-[#22499F] bg-[#FFFFFF] shadow-[0_0_12px_rgba(66,214,232,0.25)] scale-105"
+                      : "border border-[#E2E8F0] bg-[#FFFFFF] group-hover:border-[#22499F]/50"
+                  }`}>
+                    <img
+                      src={getCategoryImageUrl(currentCategoryInfo.department)}
+                      alt=""
+                      width="48"
+                      height="48"
+                      className="h-full w-full object-contain"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </span>
 
-                <span className={`w-full line-clamp-2 text-[11px] sm:text-[11.5px] leading-tight mt-1.5 ${
-                  activeSubcategoryId === null ? "font-black text-[#22499F]" : "font-semibold text-[#64748B] group-hover:text-white"
-                }`}>
-                  All
-                </span>
+                  <span className={`w-full line-clamp-2 text-[11px] sm:text-[11.5px] leading-tight mt-1.5 ${
+                    activeSubcategoryId === null ? "font-black text-[#22499F]" : "font-semibold text-[#64748B] group-hover:text-white"
+                  }`}>
+                    All
+                  </span>
 
-                {activeSubcategoryId === null && (
-                  <span className="w-5 h-[2px] rounded-full bg-[#22499F] mt-1 shadow-[0_0_6px_rgba(66,214,232,0.6)]" />
+                  {activeSubcategoryId === null && (
+                    <span className="w-5 h-[2px] rounded-full bg-[#22499F] mt-1 shadow-[0_0_6px_rgba(66,214,232,0.6)]" />
                 )}
               </button>
 
@@ -985,25 +946,19 @@ function Category() {
               })}
             </nav>
           </div>
-
-          {/* FULL-WIDTH Products Scroll View */}
-          <section
-            ref={productsContainerRef}
-            aria-label={`${activeSubcategoryTitle} products`}
-            className="flex-1 min-w-0 h-full overflow-y-auto overscroll-contain px-3 pt-3 pb-44 sm:px-6 sm:pt-4 sm:pb-48 lg:pb-16 touch-pan-y"
-          >
-            {productContent}
-          </section>
+          )}
         </div>
-      ) : (
-        <section
-          ref={productsContainerRef}
-          aria-label={`${categoryName} products`}
-          className="flex-1 min-w-0 h-full overflow-y-auto overscroll-contain mx-auto max-w-7xl w-full px-4 pt-4 pb-44 sm:px-6 sm:pb-48 lg:pb-16 touch-pan-y"
-        >
-          {productContent}
-        </section>
-      )}
+      </div>
+      <section
+        ref={productsContainerRef}
+        onScroll={handleProductsScroll}
+        aria-label={`${categoryName} products`}
+        className={`mx-auto w-full max-w-7xl min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain pb-44 sm:px-6 sm:pt-4 sm:pb-48 lg:pb-16 touch-pan-y ${
+          currentCategoryInfo.children.length > 0 ? "px-3 pt-3" : "px-4 pt-4"
+        }`}
+      >
+        {productContent}
+      </section>
     </div>
   );
 }

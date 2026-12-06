@@ -38,7 +38,6 @@ export default function CategoryFilterBar({
   onReset,
   onApply,
   totalProducts = 0,
-  isVisible = true,
 }) {
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [targetSection, setTargetSection] = useState("all"); // 'all' | 'sort' | 'price' | 'stock'
@@ -187,13 +186,7 @@ export default function CategoryFilterBar({
   };
 
   return (
-    <div
-      className={`relative shrink-0 z-30 bg-[#F0F8E8] px-3 sm:px-4 select-none transition-all duration-250 ease-out ${
-        isVisible
-          ? "max-h-32 py-1.5 opacity-100 translate-y-0"
-          : "max-h-0 py-0 opacity-0 -translate-y-2 overflow-hidden pointer-events-none"
-      }`}
-    >
+    <div className="relative shrink-0 z-30 bg-[#F0F8E8] px-3 py-1.5 sm:px-4 select-none">
       <div className="mx-auto max-w-7xl flex items-center justify-between gap-2">
         <div className="grid w-full min-w-0 grid-cols-4 items-center gap-1.5 py-0.5 min-[400px]:gap-2 sm:flex sm:w-auto sm:flex-wrap">
           {/* 1. All Filters Pill (Stretched & Prominent) */}
