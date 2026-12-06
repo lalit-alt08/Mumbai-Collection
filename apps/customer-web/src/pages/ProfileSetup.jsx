@@ -5,6 +5,7 @@ import axios from "axios";
 import API_URL from "../config/api.js";
 import {
   ArrowRight,
+  Check,
   CheckCircle2,
   AlertCircle,
   ArrowLeft,
@@ -837,46 +838,44 @@ function ProfileSetup() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F0F8E8] text-[#1E293B] px-4 pt-3 pb-28 sm:px-6 sm:pt-6 md:pb-16 font-sans">
+    <div className="account-setup min-h-screen bg-[#F0F8E8] text-[#1E293B] px-4 pt-3 pb-28 sm:px-6 sm:pt-6 md:pb-16 font-sans">
       <div className="mx-auto max-w-xl space-y-4 sm:space-y-5">
         {/* Top Header */}
-        <div className="flex items-center gap-3">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
           <button
             type="button"
             onClick={handleExitSetup}
             disabled={saving}
             aria-label="Back"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFFFFF] text-[#1E293B] border border-[#E2E8F0] transition-all hover:border-[#22499F]/60 hover:bg-[#FFFFFF] hover:text-[#22499F] active:scale-95 cursor-pointer shadow-sm"
+            className="appearance-pill-surface grid size-11 place-items-center rounded-full bg-[#FFFFFF] text-[#22499F] transition active:scale-95 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
           >
             <ArrowLeft size={19} strokeWidth={2.4} />
           </button>
-          <div className="flex-1 min-w-0">
-            <h1 className="text-[22px] font-extrabold tracking-tight text-[#1E293B] sm:text-2xl truncate">
-              Account Setup
-            </h1>
-            <p className="text-[13px] font-medium text-[#475569] truncate">
-              Complete your contact &amp; delivery details
-            </p>
-          </div>
+          <h1 className="appearance-pill-surface grid min-h-11 place-items-center rounded-full bg-[#FFFFFF] px-2 py-2 text-center text-base font-extrabold leading-tight tracking-tight text-[#1E293B] min-[375px]:text-lg sm:text-xl">
+            Account Setup
+          </h1>
           <button
             type="button"
             onClick={handleExitSetup}
             disabled={saving}
-            className="shrink-0 text-[13px] font-bold text-[#475569] hover:text-[#22499F] px-3 py-2 rounded-xl border border-[#E2E8F0] hover:border-[#22499F]/40 bg-[#FFFFFF] transition cursor-pointer"
+            className="appearance-pill-surface min-h-11 whitespace-nowrap rounded-full bg-[#FFFFFF] px-3 text-xs font-bold text-[#22499F] transition active:scale-95 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 sm:px-4 sm:text-[13px]"
           >
             Skip for now
           </button>
+          <p className="col-span-3 text-center text-[13px] font-medium text-[#475569]">
+            Complete your contact &amp; delivery details
+          </p>
         </div>
 
         {/* Step Progress Pill */}
-        <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2.5 text-[12.5px] sm:text-[13px] font-bold shadow-xs">
+        <div className="appearance-pill-surface flex items-center justify-between gap-2 rounded-full bg-[#FFFFFF] px-3.5 py-2.5 text-[12.5px] font-bold sm:text-[13px]">
           <span className="flex items-center gap-1.5 text-[#22499F]">
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#22499F] text-[11px] font-black text-[#FFFFFF]">
               ✓
             </span>
             Email Verified
           </span>
-          <div className="h-0.5 flex-1 mx-3 bg-[#E2E8F0] rounded-full overflow-hidden">
+          <div className="h-0.5 flex-1 bg-[#E2E8F0] rounded-full overflow-hidden">
             <div className="h-full w-full bg-[#22499F]" />
           </div>
           <span className="flex items-center gap-1.5 text-[#1E293B]">
@@ -891,7 +890,7 @@ function ProfileSetup() {
         {message.text && (
           <div
             role="alert"
-            className={`flex items-center gap-2.5 rounded-xl px-4 py-3 text-[13px] font-semibold shadow-xs border animate-in fade-in duration-200 ${
+            className={`flex items-center gap-2.5 rounded-[24px] px-4 py-3 text-[13px] font-semibold shadow-xs border animate-in fade-in duration-200 ${
               message.type === "error"
                 ? "auth-error-banner"
                 : "track-order-delivered"
@@ -933,7 +932,7 @@ function ProfileSetup() {
           {addressLoadError && (
             <div
               role="alert"
-              className="minimum-order-notice flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3 text-[13px] font-semibold"
+              className="minimum-order-notice flex items-center justify-between gap-3 rounded-[24px] border px-4 py-3 text-[13px] font-semibold"
             >
               <div className="flex items-center gap-2">
                 <AlertCircle size={16} className="shrink-0" />
@@ -943,7 +942,7 @@ function ProfileSetup() {
                 type="button"
                 onClick={handleRetryAddresses}
                 disabled={retryingAddresses}
-                className="minimum-order-badge shrink-0 rounded-lg border px-3 py-1.5 text-[12px] font-bold hover:opacity-90 disabled:opacity-50 transition cursor-pointer"
+                className="minimum-order-badge min-h-10 shrink-0 rounded-full border px-3 py-1.5 text-[12px] font-bold hover:opacity-90 disabled:opacity-50 transition cursor-pointer"
               >
                 {retryingAddresses ? "Retrying..." : "Retry"}
               </button>
@@ -971,12 +970,20 @@ function ProfileSetup() {
           />
 
           {termsStatus === "required" && (
-            <div className="rounded-xl border border-[#E2E8F0] bg-white p-4 shadow-xs">
+            <div className="appearance-pill-surface rounded-[28px] bg-[#FFFFFF] p-4">
               <div className="flex items-start gap-2.5">
-                <input id="checkout-terms" name="terms" type="checkbox" checked={acceptedTerms}
-                  onChange={(event) => setAcceptedTerms(event.target.checked)}
-                  className="mt-1 size-4 shrink-0 accent-[#22499F]" />
-                <div className="text-sm">
+                <div className="relative grid size-6 shrink-0 place-items-center">
+                  <input
+                    id="checkout-terms"
+                    name="terms"
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(event) => setAcceptedTerms(event.target.checked)}
+                    className="setup-consent-check peer size-6 appearance-none rounded-full border border-[#E2E8F0] bg-[#F0F8E8] cursor-pointer"
+                  />
+                  <Check size={15} strokeWidth={2.8} aria-hidden="true" className="pointer-events-none absolute opacity-0 peer-checked:opacity-100" />
+                </div>
+                <div className="text-sm text-[#1E293B]">
                   <label htmlFor="checkout-terms" className="cursor-pointer font-semibold">I agree to the Terms &amp; Conditions.</label>
                   <div className="flex flex-wrap gap-x-3">
                     <Link to="/terms" target="_blank" rel="noopener" className="font-medium text-[#22499F] no-underline">Read the Terms</Link>
@@ -987,8 +994,9 @@ function ProfileSetup() {
             </div>
           )}
           {termsStatus === "error" && (
-            <div role="alert" className="rounded-xl border border-[#E2E8F0] bg-white p-4 text-sm">
-              Could not check account setup. <button type="button" onClick={loadTermsStatus} className="font-bold text-[#22499F]">Try again</button>
+            <div role="alert" className="appearance-pill-surface flex flex-wrap items-center justify-between gap-2 rounded-[24px] bg-[#FFFFFF] p-3 pl-4 text-sm">
+              <span>Could not check account setup.</span>
+              <button type="button" onClick={loadTermsStatus} className="appearance-pill-surface min-h-10 rounded-full bg-[#F0F8E8] px-3 text-xs font-bold text-[#22499F] cursor-pointer">Try again</button>
             </div>
           )}
 
@@ -999,7 +1007,7 @@ function ProfileSetup() {
             <button
               type="submit"
               disabled={saving || phoneChecking || termsStatus === "loading" || termsStatus === "error"}
-              className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#22499F] px-6 text-[15px] sm:text-[16px] font-black text-[#FFFFFF] shadow-lg transition-all hover:bg-[#1B3B82] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+              className="appearance-pill-primary flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[#22499F] px-4 py-2 text-[15px] sm:text-[16px] font-black text-[#FFFFFF] transition-all hover:bg-[#1B3B82] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
             >
               {saving ? (
                 <>

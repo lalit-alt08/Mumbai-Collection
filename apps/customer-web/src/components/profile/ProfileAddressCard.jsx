@@ -29,10 +29,10 @@ export function ProfileAddressCard({
   setEditingAddressId,
 }) {
   return (
-    <div className="rounded-[20px] border border-[#E2E8F0]/80 bg-[#FFFFFF] p-4 sm:p-5 shadow-sm space-y-4">
+    <div className="appearance-pill-surface space-y-4 rounded-[28px] bg-[#FFFFFF] p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0]/60 pb-3.5">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#22499F]/10 text-[#22499F] border border-[#22499F]/20">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#22499F]/10 text-[#22499F] border border-[#22499F]/20">
             <MapPin size={17} strokeWidth={2.2} />
           </div>
           <div>
@@ -45,7 +45,7 @@ export function ProfileAddressCard({
           </div>
         </div>
 
-        <span className="rounded-full bg-[#FFFFFF] text-[#22499F] border border-[#E2E8F0] px-3 py-1 text-[11.5px] font-bold">
+        <span className="appearance-pill-surface rounded-full bg-[#F0F8E8] px-3 py-1 text-[11.5px] font-bold text-[#22499F]">
           Step 2 of 2 {requiresAddress ? "• Required" : ""}
         </span>
       </div>
@@ -58,19 +58,19 @@ export function ProfileAddressCard({
             return (
               <div
                 key={address.id}
-                className="rounded-xl border border-[#E2E8F0] bg-[#F0F8E8] p-3.5 transition hover:border-[#22499F]/50"
+                className="appearance-pill-surface rounded-[24px] bg-[#F0F8E8] p-3.5"
               >
-                <div className="flex items-start justify-between gap-2.5">
+                <div className="flex flex-wrap items-start justify-between gap-2.5">
                   <div className="flex items-start gap-2.5 min-w-0">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#FFFFFF] text-[#22499F] shadow-xs border border-[#E2E8F0]">
+                    <div className="appearance-pill-surface flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FFFFFF] text-[#22499F]">
                       {isHome ? <Home size={16} /> : <Building2 size={16} />}
                     </div>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <h4 className="text-[14px] font-extrabold text-[#1E293B] capitalize">
                           {address.type} Address
                         </h4>
-                        <span className="rounded bg-[#FFFFFF] border border-[#E2E8F0] px-2 py-0.5 text-[11px] font-bold uppercase text-[#22499F]">
+                        <span className="appearance-pill-surface rounded-full bg-[#FFFFFF] px-2 py-0.5 text-[11px] font-bold uppercase text-[#22499F]">
                           Saved
                         </span>
                       </div>
@@ -86,7 +86,7 @@ export function ProfileAddressCard({
                     <button
                       type="button"
                       onClick={() => startEditAddress(address)}
-                      className="flex h-8 px-3 items-center gap-1.5 rounded-lg bg-[#FFFFFF] border border-[#E2E8F0] text-[12.5px] font-bold text-[#475569] hover:text-[#22499F] hover:border-[#22499F]/40 transition cursor-pointer"
+                      className="appearance-pill-surface flex min-h-10 items-center gap-1.5 rounded-full bg-[#FFFFFF] px-3 text-[12.5px] font-bold text-[#22499F] transition active:scale-95 cursor-pointer"
                     >
                       <Pencil size={13} />
                       <span>Edit</span>
@@ -94,7 +94,7 @@ export function ProfileAddressCard({
                     <button
                       type="button"
                       onClick={() => handleDeleteAddress(address.id)}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFFFFF] border border-[#E2E8F0] auth-field-error hover:text-white hover:bg-rose-600 hover:border-rose-600 transition cursor-pointer"
+                      className="address-action-delete flex size-10 items-center justify-center rounded-full border transition active:scale-95 cursor-pointer"
                       title="Delete address"
                     >
                       <Trash2 size={14} />
@@ -106,12 +106,12 @@ export function ProfileAddressCard({
           })}
 
           {/* Add second address toggle if only 1 saved */}
-          <div className="flex gap-3 pt-1">
+          <div className="flex flex-wrap gap-2 pt-1">
             {!hasHome && (
               <button
                 type="button"
                 onClick={() => startNewAddress("home")}
-                className="flex items-center gap-1.5 text-[13px] font-bold text-[#22499F] hover:underline cursor-pointer"
+                className="appearance-pill-surface flex min-h-10 items-center gap-1.5 rounded-full bg-[#FFFFFF] px-3 text-[13px] font-bold text-[#22499F] transition active:scale-95 cursor-pointer"
               >
                 <Plus size={14} />
                 <span>Add Home Address</span>
@@ -121,7 +121,7 @@ export function ProfileAddressCard({
               <button
                 type="button"
                 onClick={() => startNewAddress("office")}
-                className="flex items-center gap-1.5 text-[13px] font-bold text-[#22499F] hover:underline cursor-pointer"
+                className="appearance-pill-surface flex min-h-10 items-center gap-1.5 rounded-full bg-[#FFFFFF] px-3 text-[13px] font-bold text-[#22499F] transition active:scale-95 cursor-pointer"
               >
                 <Plus size={14} />
                 <span>Add Office Address</span>
@@ -134,19 +134,15 @@ export function ProfileAddressCard({
         <div className="space-y-3.5">
           {/* Address Type Toggle (Home / Office) */}
           <div>
-            <label className="mb-1.5 block text-[13px] font-bold text-[#334155]">
+            <p id="setup-address-type" className="mb-1.5 text-[13px] font-bold text-[#334155]">
               Address Type
-            </label>
-            <div className="grid grid-cols-2 gap-2.5">
+            </p>
+            <div className="store-theme-options w-full" role="group" aria-labelledby="setup-address-type">
               <button
                 type="button"
                 aria-pressed={addressForm.type === "home"}
                 onClick={() => setAddressForm((prev) => ({ ...prev, type: "home" }))}
-                className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-[13.5px] font-bold transition-all cursor-pointer ${
-                  addressForm.type === "home"
-                    ? "address-type-btn-active border-[#22499F] bg-[#FFFFFF] text-[#22499F] ring-2 ring-[#22499F]/20 font-extrabold"
-                    : "address-type-btn-inactive border-[#E2E8F0] bg-[#F0F8E8] text-[#475569] hover:bg-[#FFFFFF]"
-                }`}
+                className="flex h-11 flex-1 items-center justify-center gap-2"
               >
                 <Home size={16} />
                 <span>Home</span>
@@ -156,11 +152,7 @@ export function ProfileAddressCard({
                 type="button"
                 aria-pressed={addressForm.type === "office"}
                 onClick={() => setAddressForm((prev) => ({ ...prev, type: "office" }))}
-                className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-[13.5px] font-bold transition-all cursor-pointer ${
-                  addressForm.type === "office"
-                    ? "address-type-btn-active border-[#22499F] bg-[#FFFFFF] text-[#22499F] ring-2 ring-[#22499F]/20 font-extrabold"
-                    : "address-type-btn-inactive border-[#E2E8F0] bg-[#F0F8E8] text-[#475569] hover:bg-[#FFFFFF]"
-                }`}
+                className="flex h-11 flex-1 items-center justify-center gap-2"
               >
                 <Building2 size={16} />
                 <span>Office</span>
@@ -170,21 +162,22 @@ export function ProfileAddressCard({
 
           {/* Street Address */}
           <div>
-            <label className={`mb-1.5 block text-[13px] font-bold ${errors.address_line1 ? "auth-field-error" : "text-[#334155]"}`}>
+            <label htmlFor="setup-address-line1" className={`mb-1.5 block text-[13px] font-bold ${errors.address_line1 ? "auth-field-error" : "text-[#334155]"}`}>
               Flat, Building, Street Address <span className="text-[#22499F]">*</span>
             </label>
             <input
+              id="setup-address-line1"
               type="text"
               name="address_line1"
               autoComplete="address-line1"
-              placeholder="e.g. Flat 302, Building 4, Station Road"
+              placeholder="e.g. Flat 302, Station Road"
               value={addressForm.address_line1}
               onChange={handleAddressChange}
               required
-              className={`h-12 w-full rounded-xl border px-3.5 text-[15px] font-medium text-[#1E293B] placeholder-[#64748B] outline-none transition ${
+              className={`h-12 w-full rounded-full border bg-[#F0F8E8] px-4 text-base font-medium text-[#1E293B] placeholder-[#64748B] transition ${
                 errors.address_line1
-                  ? "border-rose-500 bg-[#F0F8E8] ring-1 ring-rose-500/40 focus:border-rose-500"
-                  : "border-[#E2E8F0] bg-[#F0F8E8] focus:border-[#22499F] focus:ring-2 focus:ring-[#22499F]/20"
+                  ? "address-input-error"
+                  : "appearance-pill-surface"
               }`}
             />
             {errors.address_line1 && (
@@ -197,32 +190,33 @@ export function ProfileAddressCard({
 
           {/* Landmark / Area */}
           <div>
-            <label className="mb-1.5 block text-[13px] font-bold text-[#334155]">
+            <label htmlFor="setup-address-line2" className="mb-1.5 block text-[13px] font-bold text-[#334155]">
               Landmark / Area <span className="text-[#64748B] font-medium">(Optional)</span>
             </label>
             <input
+              id="setup-address-line2"
               type="text"
               name="address_line2"
               autoComplete="address-line2"
-              placeholder="e.g. Near Ganpati Mandir, Opposite Bank"
+              placeholder="e.g. Near Ganpati Mandir"
               value={addressForm.address_line2}
               onChange={handleAddressChange}
-              className="h-12 w-full rounded-xl border border-[#E2E8F0] bg-[#F0F8E8] px-3.5 text-[15px] font-medium text-[#1E293B] placeholder-[#64748B] outline-none transition focus:border-[#22499F] focus:ring-2 focus:ring-[#22499F]/20"
+              className="appearance-pill-surface h-12 w-full rounded-full bg-[#F0F8E8] px-4 text-base font-medium text-[#1E293B] placeholder-[#64748B] transition"
             />
           </div>
 
           {/* Delivery Region Selection (4 Zones) */}
           <div>
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <label className={`block text-[13px] font-bold ${errors.city ? "auth-field-error" : "text-[#334155]"}`}>
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <p id="setup-delivery-region" className={`text-[13px] font-bold ${errors.city ? "auth-field-error" : "text-[#334155]"}`}>
                 Delivery Region <span className="text-[#22499F]">*</span>
-              </label>
+              </p>
               <span className="text-[11.5px] font-semibold text-[#64748B]">
                 Local delivery zones
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-2 gap-2 sm:gap-2.5" role="group" aria-labelledby="setup-delivery-region">
               {DELIVERY_REGIONS.map((region) => {
                 const isSelected = addressForm.city?.toLowerCase() === region.toLowerCase();
 
@@ -242,16 +236,16 @@ export function ProfileAddressCard({
                       }
                       setMessage({ type: "", text: "" });
                     }}
-                    className={`flex h-12 items-center justify-center gap-1.5 rounded-xl border px-3 text-[13.5px] font-bold transition-all cursor-pointer active:scale-98 ${
+                    className={`flex min-h-12 min-w-0 items-center justify-center gap-1.5 rounded-full border px-2 py-1.5 text-center text-[12.5px] font-bold leading-tight transition cursor-pointer active:scale-95 sm:px-3 sm:text-[13.5px] ${
                       isSelected
-                        ? "address-region-btn-active border-[#22499F] bg-[#FFFFFF] text-[#22499F] shadow-xs ring-2 ring-[#22499F]/20 font-extrabold"
+                        ? "appearance-pill-primary bg-[#22499F] text-[#FFFFFF]"
                         : errors.city
-                        ? "border-rose-500 bg-[#F0F8E8] text-[#475569]"
-                        : "address-region-btn-inactive border-[#E2E8F0] bg-[#F0F8E8] text-[#475569] hover:border-[#22499F]/40 hover:bg-[#FFFFFF]"
+                        ? "address-region-btn-error"
+                        : "appearance-pill-surface bg-[#F0F8E8] text-[#475569] hover:bg-[#FFFFFF]"
                     }`}
                   >
-                    <MapPin size={15} className={isSelected ? "text-[#22499F] shrink-0" : errors.city ? "auth-field-error shrink-0" : "text-[#64748B] shrink-0"} />
-                    <span className="truncate">{region}</span>
+                    <MapPin size={14} aria-hidden="true" className="shrink-0" />
+                    <span>{region}</span>
                   </button>
                 );
               })}
@@ -277,12 +271,12 @@ export function ProfileAddressCard({
           </div>
 
           {/* State / Store Zone Badge */}
-          <div className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F0F8E8] px-3.5 py-3 text-[13px] font-bold text-[#475569]">
+          <div className="appearance-pill-surface flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-full bg-[#F0F8E8] px-3.5 py-3 text-[13px] font-bold text-[#475569]">
             <div className="flex items-center gap-1.5">
               <span className="text-[#1E293B]">Maharashtra</span>
               <span className="text-[12px] font-semibold text-[#64748B]">(MH)</span>
             </div>
-            <span className="rounded-md bg-[#FFFFFF] border border-[#E2E8F0] px-2.5 py-0.5 text-[11px] font-extrabold text-[#22499F]">
+            <span className="appearance-pill-surface rounded-full bg-[#FFFFFF] px-2.5 py-0.5 text-[11px] font-extrabold text-[#22499F]">
               Store Delivery Zone
             </span>
           </div>
@@ -296,7 +290,7 @@ export function ProfileAddressCard({
                   setIsEditingAddress(false);
                   setEditingAddressId(null);
                 }}
-                className="text-[13px] font-bold text-[#475569] hover:text-[#22499F] cursor-pointer"
+                className="appearance-pill-surface min-h-10 rounded-full bg-[#F0F8E8] px-4 text-[13px] font-bold text-[#22499F] transition active:scale-95 cursor-pointer"
               >
                 Cancel
               </button>
