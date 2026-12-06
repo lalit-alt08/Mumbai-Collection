@@ -191,6 +191,8 @@ function Orders() {
   const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search") || "");
   const [debouncedSearch, setDebouncedSearch] = useState(() => searchParams.get("search") || "");
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const dispatchedDetailsRef = useRef(null);
+  const isOrdersPageActiveRef = useRef(false);
   const [cancelConfirmPending, setCancelConfirmPending] = useState(false);
   const requestIdRef = useRef(0);
   const pollTimerRef = useRef(null);
@@ -247,7 +249,7 @@ function Orders() {
           setIsStatusDropdownOpen(false);
         } else if (selectedOrder) {
           setCancelConfirmPending(false);
-
+          dispatchedDetailsRef.current = null;
           setSelectedOrder(null);
         }
         setIsDateDropdownOpen(false);
@@ -367,7 +369,13 @@ function Orders() {
       setOrders(newOrders);
       setSelectedOrder((current) => {
         if (!current || updatingIdsRef.current.has(current.id)) return current;
-        return newOrders.find((order) => order.id === current.id) ?? null;
+        const refreshed = newOrders.find((order) => order.id === current.id);
+        if (refreshed) return refreshed;
+
+        // A confirmed dispatch can move the order off this page of the combined queue.
+        const dispatched = dispatchedDetailsRef.current;
+        const isStillDispatched = ["out-for-delivery", "dispatched"].includes(current.status);
+        return isStillDispatched && dispatched?.id === current.id && dispatched.queryKey === queryKey ? current : null;
       });
       setLastOrderRefresh(Date.now());
       setOrdersQueryKey(queryKey);
@@ -488,6 +496,7 @@ function Orders() {
 
   // 2. Persistent SSE connection with 45s heartbeat watchdog & direct event notifications
   useEffect(() => {
+    isOrdersPageActiveRef.current = true;
     let eventSource = null;
     let isReconnecting = false;
     let watchdogTimer = null;
@@ -589,6 +598,9 @@ function Orders() {
               coordinatorRef.current?.markAlarmHandled(data.orderId);
             } else if (data?.event === "ORDER_STATUS_UPDATED") {
               const status = (data?.status || "").toLowerCase();
+              if (dispatchedDetailsRef.current?.id === Number(data.orderId) && !["out-for-delivery", "dispatched"].includes(status)) {
+                dispatchedDetailsRef.current = null;
+              }
               if (["packed", "ready_for_dispatch", "out-for-delivery", "dispatched", "completed", "cancelled", "refunded", "failed"].includes(status)) {
                 coordinatorRef.current?.markAlarmHandled(data.orderId);
               }
@@ -654,6 +666,7 @@ function Orders() {
     }, 8000);
 
     return () => {
+      isOrdersPageActiveRef.current = false;
       isDisposed = true;
       cleanupCurrentStream();
       if (reconnectTimer) clearTimeout(reconnectTimer);
@@ -741,6 +754,7 @@ function Orders() {
     // second rapid click in the same render.
     updatingIdsRef.current.add(orderId);
 
+    const dispatchFromQuery = buildOrdersQueryKey(activeFiltersRef.current);
     // Snapshot previous state for precise rollback on failure
     const previousOrder = orders.find((o) => o.id === orderId);
     const previousSelectedOrder =
@@ -845,6 +859,24 @@ function Orders() {
               is_status_locked: false,
             };
           });
+        }
+
+        const liveFilters = activeFiltersRef.current;
+        if (
+          isOrdersPageActiveRef.current &&
+          res.success === true &&
+          normalizedStatus === "out-for-delivery" &&
+          ["out-for-delivery", "dispatched"].includes(effectiveStatus) &&
+          ["processing", "packed"].includes(liveFilters.activeTab) &&
+          buildOrdersQueryKey(liveFilters) === dispatchFromQuery
+        ) {
+          if (previousSelectedOrder) {
+            dispatchedDetailsRef.current = {
+              id: orderId,
+              queryKey: buildOrdersQueryKey({ ...liveFilters, activeTab: "active", dateBasis: "created", page: 1 }),
+            };
+          }
+          handleTabChange("active");
         }
       }
     } catch (err) {
@@ -2117,6 +2149,7 @@ function Orders() {
         order={selectedOrder}
         onClose={() => {
           setCancelConfirmPending(false);
+          dispatchedDetailsRef.current = null;
           setSelectedOrder(null);
         }}
         onStatusUpdate={handleStatusUpdate}
