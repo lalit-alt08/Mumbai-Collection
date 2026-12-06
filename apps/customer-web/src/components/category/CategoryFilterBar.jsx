@@ -186,7 +186,7 @@ export default function CategoryFilterBar({
   };
 
   return (
-    <div className="relative shrink-0 z-30 bg-[#F0F8E8] px-3 py-1.5 sm:px-4 select-none">
+    <div className="relative shrink-0 z-30 px-3 py-1.5 sm:px-4 select-none">
       <div className="mx-auto max-w-7xl flex items-center justify-between gap-2">
         <div className="grid w-full min-w-0 grid-cols-4 items-center gap-1.5 py-0.5 min-[400px]:gap-2 sm:flex sm:w-auto sm:flex-wrap">
           {/* 1. All Filters Pill (Stretched & Prominent) */}

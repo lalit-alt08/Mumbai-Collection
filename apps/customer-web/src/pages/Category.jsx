@@ -598,7 +598,7 @@ function Category() {
 
   if (isConfirmedNotFound) {
     return (
-      <div className="flex min-h-[70vh] flex-col items-center justify-center bg-[#F0F8E8] px-4 text-center">
+      <div className="flex min-h-[70vh] flex-col items-center justify-center px-4 text-center">
         <div className="mx-auto mb-6 flex h-24 w-24 items-center justify-center rounded-3xl bg-[#FFFFFF] text-[#22499F] border border-[#E2E8F0] shadow-lg">
           <span className="text-4xl">📁</span>
         </div>
@@ -627,11 +627,11 @@ function Category() {
   }
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-var(--safe-area-top,env(safe-area-inset-top,0px)))] max-h-[calc(100dvh-var(--safe-area-top,env(safe-area-inset-top,0px)))] bg-[#F0F8E8] text-[#1E293B] overflow-hidden">
+    <div className="flex flex-col h-[calc(100dvh-var(--safe-area-top,env(safe-area-inset-top,0px)))] max-h-[calc(100dvh-var(--safe-area-top,env(safe-area-inset-top,0px)))] text-[#1E293B] overflow-hidden">
       {/* ────────────────────────────────────────────────────────── */}
       {/* FIXED TOP BAR / NAVIGATION (Exact Blinkit-style)            */}
       {/* ────────────────────────────────────────────────────────── */}
-      <header className="shrink-0 z-30 bg-[#F0F8E8] px-2.5 sm:px-4 py-2 sm:py-2.5">
+      <header className="shrink-0 z-30 px-2.5 sm:px-4 py-2 sm:py-2.5">
         <div className="mx-auto max-w-7xl flex items-center justify-between gap-2 sm:gap-2.5">
           {/* Left: Circular Back Button */}
           <button
@@ -857,7 +857,7 @@ function Category() {
           {currentCategoryInfo.children.length > 0 && (
             <div
               ref={subcategoryRailRef}
-              className="mx-auto w-full max-w-7xl overflow-x-auto overscroll-contain bg-[#F0F8E8] px-3 pt-2 pb-2.5 sm:px-4 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] touch-pan-x select-none"
+              className="mx-auto w-full max-w-7xl overflow-x-auto overscroll-contain px-3 pt-2 pb-2.5 sm:px-4 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] touch-pan-x select-none"
             >
               <nav className="flex items-start gap-2.5 sm:gap-3.5 w-max" aria-label="Subcategories">
                 {/* "All" button */}
