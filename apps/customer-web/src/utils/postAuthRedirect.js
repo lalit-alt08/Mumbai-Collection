@@ -230,6 +230,7 @@ export async function resolvePostAuthDestination({
  */
 export async function executePostAuthNavigation({
   from,
+  cartReturnIndex,
   hasCartItems = false,
   user = null,
   firstName = "",
@@ -261,6 +262,10 @@ export async function executePostAuthNavigation({
     return { status: "cancelled" };
   }
 
+  const state = destination.state?.from === "/cart" && from === "/cart" && Number.isInteger(cartReturnIndex)
+    ? { ...destination.state, cartReturnIndex }
+    : destination.state;
+
   if (destination.status === "unauthorized") {
     if (typeof handleSessionExpired === "function") {
       handleSessionExpired();
@@ -272,13 +277,13 @@ export async function executePostAuthNavigation({
       );
     }
     if (typeof navigate === "function") {
-      navigate(destination.pathname, { replace: true, state: destination.state });
+      navigate(destination.pathname, { replace: true, state });
     }
     return destination;
   }
 
   if (typeof navigate === "function") {
-    navigate(destination.pathname, { replace: true, state: destination.state });
+    navigate(destination.pathname, { replace: true, state });
   }
   return destination;
 }
@@ -290,6 +295,7 @@ export async function executePostAuthNavigation({
  */
 export async function executeCartProfileRetry({
   user = null,
+  cartReturnIndex,
   checkProfileComplete = fetchProfileCompletion,
   isRetryActive = () => true,
   onComplete = null,
@@ -309,6 +315,7 @@ export async function executeCartProfileRetry({
         navigate("/profile-setup", {
           state: {
             from: "/cart",
+            ...(Number.isInteger(cartReturnIndex) ? { cartReturnIndex } : {}),
             first_name: user?.first_name || "",
             last_name: user?.last_name || "",
           },
@@ -337,6 +344,7 @@ export async function executeCartProfileRetry({
           replace: true,
           state: {
             from: "/cart",
+            ...(Number.isInteger(cartReturnIndex) ? { cartReturnIndex } : {}),
             message: "Your session expired. Please sign in again to continue.",
           },
         });

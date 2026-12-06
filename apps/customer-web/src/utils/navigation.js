@@ -48,3 +48,23 @@ export function getSafeInternalPath(target, fallback = "/") {
 
   return clean;
 }
+
+export function getCartReturnState(cartReturnIndex = globalThis.history?.state?.idx) {
+  return { from: "/cart", cartReturnIndex };
+}
+
+export function getAuthReturnState(state) {
+  return { from: state?.from, cartReturnIndex: state?.cartReturnIndex };
+}
+
+export function exitProfileSetup(navigate, state, currentIndex) {
+  const destination = getSafeInternalPath(state?.from, "/");
+  const cartIndex = state?.cartReturnIndex;
+  // A Cart destination can also be inferred after signing in from Home.
+  // Only go back if Cart explicitly recorded the preceding history entry.
+  if (destination === "/cart" && Number.isInteger(cartIndex) && cartIndex >= 0 && currentIndex === cartIndex + 1) {
+    navigate(-1);
+    return;
+  }
+  navigate(destination, { replace: true });
+}

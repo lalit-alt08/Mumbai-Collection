@@ -10,6 +10,7 @@ import { RegisterDetailsStep } from "../components/auth/RegisterDetailsStep.jsx"
 import { RegisterOtpStep } from "../components/auth/RegisterOtpStep.jsx";
 import { RegisterPasswordStep } from "../components/auth/RegisterPasswordStep.jsx";
 import { ACCOUNT_TERMS_VERSION } from "../config/accountTerms.js";
+import { getAuthReturnState } from "../utils/navigation.js";
 
 function Register() {
   const navigate = useNavigate();
@@ -264,7 +265,7 @@ function Register() {
           replace: true,
           state: {
             email: cleanEmail,
-            from: location.state?.from,
+            ...getAuthReturnState(location.state),
             message: "Account created successfully! Please sign in with your password to continue.",
           },
         });
@@ -292,7 +293,7 @@ function Register() {
           replace: true,
           state: {
             email: cleanEmail,
-            from: location.state?.from,
+            ...getAuthReturnState(location.state),
             message: "Account created successfully! Please sign in with your password to continue.",
           },
         });
@@ -308,7 +309,7 @@ function Register() {
       setRegistrationToken("");
 
       await executePostAuthNavigation({
-        from: location.state?.from,
+        ...getAuthReturnState(location.state),
         hasCartItems,
         user: confirmedUser,
         firstName: cleanFirst,

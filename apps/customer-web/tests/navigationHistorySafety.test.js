@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { exitProfileSetup, getAuthReturnState, getCartReturnState } from "../src/utils/navigation.js";
+import { executeCartProfileRetry, executePostAuthNavigation } from "../src/utils/postAuthRedirect.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const srcDir = path.resolve(__dirname, "../src");
@@ -108,7 +110,7 @@ test("Journey 1: Cart -> Addresses -> Back -> Cart -> Back lands on Home without
 // JOURNEY 2A: Cart -> Sign In -> ProfileSetup -> Skip -> Cart -> Back -> Home
 // (Entry Path A: Sign In replaced by ProfileSetup)
 // --------------------------------------------------------------------------
-test("Journey 2A: Cart -> Sign In -> ProfileSetup -> Skip -> Cart -> Back lands on Home with 1 back click", () => {
+test("Journey 2A: Cart -> Sign In -> ProfileSetup -> Skip -> Cart -> Back lands on Home with 1 back click", async () => {
   const sim = new HistorySimulator("/");
 
   // Shopper navigates Home -> Cart
@@ -116,28 +118,19 @@ test("Journey 2A: Cart -> Sign In -> ProfileSetup -> Skip -> Cart -> Back lands 
   assert.equal(sim.location.pathname, "/cart");
   assert.equal(sim.index, 1);
 
-  // Shopper clicks "Sign in to continue" on Cart (Cart.jsx:732)
-  sim.navigate("/login", { state: { from: "/cart" } });
+  sim.navigate("/login", { state: getCartReturnState(sim.index) });
   assert.equal(sim.location.pathname, "/login");
   assert.equal(sim.index, 2);
 
-  // Post-auth redirect detects incomplete profile, replaces /login with /profile-setup (postAuthRedirect.js:280)
-  sim.navigate("/profile-setup", {
-    replace: true,
-    state: { from: "/cart", first_name: "Asha", last_name: "Patel" },
+  await executePostAuthNavigation({
+    ...getAuthReturnState(sim.location.state),
+    checkProfileComplete: async () => ({ complete: false }),
+    navigate: sim.navigate.bind(sim),
   });
   assert.equal(sim.location.pathname, "/profile-setup");
   assert.equal(sim.index, 2); // Replaced /login, so /cart remains at index 1
 
-  // Shopper clicks "Skip for now" on ProfileSetup (ProfileSetup.jsx handleExitSetup)
-  const profileSetupExitHandler = () => {
-    if (sim.state && sim.state.idx > 0) {
-      sim.navigate(-1);
-    } else {
-      sim.navigate(sim.location.state?.from || "/", { replace: true });
-    }
-  };
-  profileSetupExitHandler();
+  exitProfileSetup(sim.navigate.bind(sim), sim.location.state, sim.index);
 
   // Shopper returns cleanly to index 1 (/cart)
   assert.equal(sim.location.pathname, "/cart");
@@ -162,7 +155,7 @@ test("Journey 2A: Cart -> Sign In -> ProfileSetup -> Skip -> Cart -> Back lands 
 // JOURNEY 2B: Cart -> Retry Profile Check -> ProfileSetup -> Skip -> Cart -> Back -> Home
 // (Entry Path B: Cart pushes ProfileSetup directly)
 // --------------------------------------------------------------------------
-test("Journey 2B: Cart -> Retry Profile Check -> ProfileSetup -> Skip -> Cart -> Back lands on Home with 1 back click", () => {
+test("Journey 2B: Cart -> Retry Profile Check -> ProfileSetup -> Skip -> Cart -> Back lands on Home with 1 back click", async () => {
   const sim = new HistorySimulator("/");
 
   // Shopper navigates Home -> Cart
@@ -170,22 +163,15 @@ test("Journey 2B: Cart -> Retry Profile Check -> ProfileSetup -> Skip -> Cart ->
   assert.equal(sim.location.pathname, "/cart");
   assert.equal(sim.index, 1);
 
-  // Profile check retry pushes /profile-setup without replacing /cart (postAuthRedirect.js:308)
-  sim.navigate("/profile-setup", {
-    state: { from: "/cart", first_name: "Asha", last_name: "Patel" },
+  await executeCartProfileRetry({
+    cartReturnIndex: sim.index,
+    checkProfileComplete: async () => ({ complete: false }),
+    navigate: sim.navigate.bind(sim),
   });
   assert.equal(sim.location.pathname, "/profile-setup");
   assert.equal(sim.index, 2); // Pushed on top of /cart
 
-  // Shopper clicks "Skip for now" on ProfileSetup (ProfileSetup.jsx handleExitSetup)
-  const profileSetupExitHandler = () => {
-    if (sim.state && sim.state.idx > 0) {
-      sim.navigate(-1);
-    } else {
-      sim.navigate(sim.location.state?.from || "/", { replace: true });
-    }
-  };
-  profileSetupExitHandler();
+  exitProfileSetup(sim.navigate.bind(sim), sim.location.state, sim.index);
 
   // Shopper pops back cleanly to index 1 (/cart)
   assert.equal(sim.location.pathname, "/cart");
@@ -204,6 +190,35 @@ test("Journey 2B: Cart -> Retry Profile Check -> ProfileSetup -> Skip -> Cart ->
   // EXACTLY 1 back click reaches Home! Zero duplicate Cart pages.
   assert.equal(sim.location.pathname, "/");
   assert.equal(sim.index, 0);
+});
+
+test("Signing in from Home with a saved cart replaces Account Setup with Cart", async () => {
+  const sim = new HistorySimulator();
+  sim.navigate("/login");
+  await executePostAuthNavigation({
+    hasCartItems: true,
+    checkProfileComplete: async () => ({ complete: false }),
+    navigate: sim.navigate.bind(sim),
+  });
+
+  assert.equal(sim.location.pathname, "/profile-setup");
+  exitProfileSetup(sim.navigate.bind(sim), sim.location.state, sim.index);
+  assert.deepEqual(sim.stack.map(entry => entry.pathname), ["/", "/cart"]);
+});
+
+test("Account Setup uses its safe fallback when opened directly or with a stale Cart index", () => {
+  const direct = new HistorySimulator("/profile-setup");
+  exitProfileSetup(direct.navigate.bind(direct), direct.location.state, direct.index);
+  assert.equal(direct.location.pathname, "/");
+  assert.equal(direct.index, 0);
+
+  const stale = new HistorySimulator();
+  stale.navigate("/cart");
+  stale.navigate("/account");
+  stale.navigate("/profile-setup", { state: getCartReturnState(1) });
+  exitProfileSetup(stale.navigate.bind(stale), stale.location.state, stale.index);
+  assert.equal(stale.location.pathname, "/cart");
+  assert.equal(stale.index, 3);
 });
 
 // --------------------------------------------------------------------------
@@ -262,8 +277,9 @@ test("Code Safety: Addresses.jsx back button pops history when idx > 0 and repla
 test("Code Safety: ProfileSetup returns to its safe destination and blocks exit while saving", () => {
   const file = fs.readFileSync(path.join(srcDir, "pages/ProfileSetup.jsx"), "utf8");
   assert.ok(file.includes("if (saving || submittingRef.current) return;"));
-  assert.ok(!file.includes("navigate(-1)"));
-  assert.ok(file.includes("navigate(getSafeInternalPath(location.state?.from, \"/\"), { replace: true });"));
+  assert.match(file, /exitProfileSetup\(navigate, location\.state, window\.history\.state\?\.idx\)/);
+  assert.match(file, /onClick=\{handleExitSetup\}[\s\S]*?aria-label="Back"/);
+  assert.match(file, /onClick=\{handleExitSetup\}[^>]*>\s*Skip for now/);
 });
 
 test("Code Safety: postAuthRedirect.js executeCartProfileRetry pushes profile-setup without replace", () => {

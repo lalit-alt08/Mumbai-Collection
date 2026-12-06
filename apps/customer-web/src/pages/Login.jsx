@@ -8,6 +8,7 @@ import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import GoogleAuthButton from "../components/auth/GoogleAuthButton.jsx";
 import { executePostAuthNavigation } from "../utils/postAuthRedirect.js";
+import { getAuthReturnState } from "../utils/navigation.js";
 
 
 function Login() {
@@ -108,7 +109,7 @@ function Login() {
       const expectedEpoch = typeof getAuthEpoch === "function" ? getAuthEpoch() : null;
 
       await executePostAuthNavigation({
-        from: location.state?.from,
+        ...getAuthReturnState(location.state),
         hasCartItems,
         user: confirmedUser,
         waitForAuthenticatedCart,
@@ -242,7 +243,7 @@ function Login() {
                   onClick={() =>
                     navigate("/forgot-password", {
                       replace: true,
-                      state: { from: location.state?.from, email: email.trim() },
+                      state: { ...getAuthReturnState(location.state), email: email.trim() },
                     })
                   }
                   className="text-[13px] font-semibold text-[#22499F] hover:underline cursor-pointer"
@@ -296,7 +297,7 @@ function Login() {
               onClick={() =>
                 navigate("/register", {
                   replace: true,
-                  state: { from: location.state?.from },
+                  state: { ...getAuthReturnState(location.state) },
                 })
               }
               className="ml-1.5 font-bold text-[#22499F] transition-colors hover:text-[#22499F] cursor-pointer"

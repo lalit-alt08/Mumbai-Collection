@@ -36,6 +36,7 @@ import {
   setPendingPayment,
   clearPendingPayment,
 } from "../../utils/checkoutIdempotency.js";
+import { getCartReturnState } from "../../utils/navigation.js";
 
 export {
   CHECKOUT_IDEMP_STORAGE_KEY,
@@ -60,6 +61,7 @@ function BillingForm({
 }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const cartReturnState = getCartReturnState();
   const {
     user,
     isAuthenticated,
@@ -288,7 +290,7 @@ function BillingForm({
     if (isSubmittingRef.current) return;
 
     if (!isAuthenticated || addressSignInRequired) {
-      navigate("/login", { state: { from: "/cart" } });
+      navigate("/login", { state: cartReturnState });
       return;
     }
 
@@ -309,7 +311,7 @@ function BillingForm({
         if (String(activeUserRef.current) !== String(requestUserId)) return;
         if (typeof profile?.terms_required !== "boolean") throw new Error("Terms status unavailable");
         if (profile.terms_required) {
-          navigate("/profile-setup", { state: { from: "/cart" } });
+          navigate("/profile-setup", { state: cartReturnState });
           return;
         }
       } catch (error) {
@@ -475,7 +477,7 @@ function BillingForm({
         setAddressSignInRequired(true);
         setError("");
       } else if (errData?.code === "TERMS_ACCEPTANCE_REQUIRED") {
-        navigate("/profile-setup", { state: { from: "/cart" } });
+        navigate("/profile-setup", { state: cartReturnState });
       } else if (errData?.code === "CUSTOMER_SUSPENDED") {
         setError(
           errMessage ||
@@ -677,7 +679,7 @@ function BillingForm({
 
   const handlePrimaryAction = () => {
     if (checkoutAction === "payment_signin" || checkoutAction === "signin") {
-      navigate("/login", { state: { from: "/cart" } });
+      navigate("/login", { state: cartReturnState });
     } else if (checkoutAction === "confirm_quote") {
       setUnconfirmedQuote(null);
       setError("");

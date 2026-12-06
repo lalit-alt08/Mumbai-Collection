@@ -1,4 +1,5 @@
 import { Clock } from "lucide-react";
+import { getCartReturnState } from "../../utils/navigation.js";
 
 export function CheckoutPendingBanner({
   pendingPayment,
@@ -66,7 +67,7 @@ export function CheckoutPendingBanner({
         </span>
         <button
           type="button"
-          onClick={() => navigate("/login", { state: { from: "/cart" } })}
+          onClick={() => navigate("/login", { state: getCartReturnState() })}
           className="rounded-lg bg-[#22499F] px-3 py-1 font-bold text-[#FFFFFF] hover:bg-[#1B3B82] hover:text-[#FFFFFF] cursor-pointer"
         >
           Sign In

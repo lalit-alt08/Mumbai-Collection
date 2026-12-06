@@ -1,5 +1,6 @@
 import LoadingSpinner from "../LoadingSpinner.jsx";
 import { Home, Building2, ChevronRight, Clock } from "lucide-react";
+import { getCartReturnState } from "../../utils/navigation.js";
 
 export function CheckoutBottomBar({
   recoveryOnly = false,
@@ -43,7 +44,7 @@ export function CheckoutBottomBar({
 
   const handleAddressCapsuleClick = () => {
     if (requiresSignIn) {
-      navigate("/login", { state: { from: "/cart" } });
+      navigate("/login", { state: getCartReturnState() });
     } else if (addressLoadFailed) {
       onRetryAddresses();
     } else if (addresses.length === 0) {

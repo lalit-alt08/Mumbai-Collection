@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { resetPassword } from "../services/authService";
 import { validatePassword, getPasswordRuleChecks } from "../utils/passwordValidator.js";
+import { getAuthReturnState } from "../utils/navigation.js";
 
 function ResetPassword() {
   const navigate = useNavigate();
@@ -86,7 +87,7 @@ function ResetPassword() {
         navigate("/login", {
           replace: true,
           state: {
-            from: location.state?.from,
+            ...getAuthReturnState(location.state),
             message: "Password reset successful! Please sign in with your new password.",
           },
         });
@@ -114,7 +115,7 @@ function ResetPassword() {
           onClick={() =>
             navigate("/login", {
               replace: true,
-              state: { from: location.state?.from },
+              state: { ...getAuthReturnState(location.state) },
             })
           }
           className="mb-8 flex w-fit items-center gap-2 text-sm font-semibold text-[#64748B] transition hover:text-[#22499F] cursor-pointer"
@@ -147,7 +148,7 @@ function ResetPassword() {
               onClick={() =>
                 navigate("/forgot-password", {
                   replace: true,
-                  state: { from: location.state?.from },
+                  state: { ...getAuthReturnState(location.state) },
                 })
               }
               className="flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#22499F] text-[15px] font-bold text-[#FFFFFF] shadow-md transition-all hover:bg-[#1B3B82] active:scale-[0.98] cursor-pointer"

@@ -21,7 +21,7 @@ import { normalizePersonName, isValidPersonName } from "../utils/nameValidator.j
 import { validatePassword, getPasswordRuleChecks } from "../utils/passwordValidator.js";
 import { useAuth } from "../context/AuthContext";
 import { trackSavedAddressWrite } from "../services/savedAddresses.js";
-import { getSafeInternalPath } from "../utils/navigation.js";
+import { exitProfileSetup, getSafeInternalPath } from "../utils/navigation.js";
 import { ACCOUNT_TERMS_VERSION } from "../config/accountTerms.js";
 
 function ProfileSetup() {
@@ -832,7 +832,7 @@ function ProfileSetup() {
   const handleExitSetup = () => {
     if (saving || submittingRef.current) return;
     triggerHaptic("light");
-    navigate(getSafeInternalPath(location.state?.from, "/"), { replace: true });
+    exitProfileSetup(navigate, location.state, window.history.state?.idx);
   };
 
   return (

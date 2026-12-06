@@ -21,6 +21,7 @@ import { buildCartShareUrl, parseSharedCartItems, isCartShareTruncated, MAX_SHAR
 import { useNoIndex } from "../hooks/useNoIndex";
 import { triggerHaptic } from "../utils/haptics";
 import { executeCartProfileRetry } from "../utils/postAuthRedirect";
+import { getCartReturnState } from "../utils/navigation.js";
 
 const CART_RESUME_COOLDOWN_MS = 15_000;
 
@@ -80,11 +81,13 @@ function Cart() {
       profileRetryAttemptRef.current === attemptId &&
       (expectedEpoch === null || getAuthEpoch() === expectedEpoch);
 
+    const { cartReturnIndex } = getCartReturnState();
     setRetryingProfileCheck(true);
     try {
       await executeCartProfileRetry({
         user,
         isRetryActive,
+        cartReturnIndex,
         onIncomplete: () => setProfileCheckUnavailable(false),
         onComplete: () => setProfileCheckUnavailable(false),
         handleSessionExpired,
@@ -753,7 +756,7 @@ function Cart() {
     if (hasOutOfStockItems) return;
     if (itemsTotal < MIN_ORDER_VALUE) return;
     if (!isAuthenticated) {
-      navigate("/login", { state: { from: "/cart" } });
+      navigate("/login", { state: getCartReturnState() });
       return;
     }
   };
@@ -790,7 +793,7 @@ function Cart() {
           Your checkout session expired. Please sign in to recover your cart and payment status.
         </p>
         <button
-          onClick={() => navigate("/login", { state: { from: "/cart" } })}
+          onClick={() => navigate("/login", { state: getCartReturnState() })}
           className="appearance-pill-primary rounded-full bg-[#22499F] px-8 py-3.5 font-black text-[#FFFFFF] transition-all hover:bg-[#1B3B82] hover:text-[#FFFFFF] active:scale-95 shadow-[0_4px_20px_rgba(66, 214, 232,0.3)] cursor-pointer"
         >
           Sign in to recover your checkout

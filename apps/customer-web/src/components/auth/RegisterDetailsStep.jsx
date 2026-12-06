@@ -2,6 +2,7 @@ import { User, Mail, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import GoogleAuthButton from "./GoogleAuthButton.jsx";
 import { ACCOUNT_TERMS_VERSION } from "../../config/accountTerms.js";
+import { getAuthReturnState } from "../../utils/navigation.js";
 
 export function RegisterDetailsStep({
   firstName,
@@ -148,7 +149,7 @@ export function RegisterDetailsStep({
                 onClick={() =>
                   navigate("/login", {
                     replace: true,
-                    state: { from: location.state?.from, email: email.trim() },
+                    state: { ...getAuthReturnState(location.state), email: email.trim() },
                   })
                 }
                 className="text-xs font-bold text-[#22499F] hover:underline cursor-pointer"
@@ -225,7 +226,7 @@ export function RegisterDetailsStep({
           onClick={() =>
             navigate("/login", {
               replace: true,
-              state: { from: location.state?.from, email: email.trim() },
+              state: { ...getAuthReturnState(location.state), email: email.trim() },
             })
           }
           className="ml-1.5 font-bold text-[#22499F] transition-colors hover:text-[#22499F] cursor-pointer"

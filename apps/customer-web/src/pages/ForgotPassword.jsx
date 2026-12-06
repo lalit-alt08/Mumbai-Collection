@@ -23,6 +23,7 @@ import {
   validatePassword,
   getPasswordRuleChecks,
 } from "../utils/passwordValidator.js";
+import { getAuthReturnState } from "../utils/navigation.js";
 
 function ForgotPassword() {
   const navigate = useNavigate();
@@ -294,7 +295,7 @@ function ForgotPassword() {
         navigate("/login", {
           replace: true,
           state: {
-            from: location.state?.from,
+            ...getAuthReturnState(location.state),
             message: "Password reset successful! Please sign in with your new password.",
           },
         });
@@ -329,7 +330,7 @@ function ForgotPassword() {
             } else {
               navigate("/login", {
                 replace: true,
-                state: { from: location.state?.from },
+                state: { ...getAuthReturnState(location.state) },
               });
             }
           }}
@@ -448,7 +449,7 @@ function ForgotPassword() {
                     onClick={() =>
                       navigate("/login", {
                         replace: true,
-                        state: { from: location.state?.from },
+                        state: { ...getAuthReturnState(location.state) },
                       })
                     }
                     className="font-bold text-[#22499F] hover:underline cursor-pointer"

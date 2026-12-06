@@ -8,6 +8,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useCart } from "../../context/CartContext";
 import { getFriendlyErrorMessage } from "../../utils/errorMessage.js";
 import { executePostAuthNavigation } from "../../utils/postAuthRedirect.js";
+import { getAuthReturnState } from "../../utils/navigation.js";
 
 const GOOGLE_CLIENT_ID =
   import.meta.env.VITE_GOOGLE_CLIENT_ID ||
@@ -130,7 +131,7 @@ function GoogleAuthButtonInner({
       const expectedEpoch = typeof getAuthEpoch === "function" ? getAuthEpoch() : null;
 
       await executePostAuthNavigation({
-        from: location.state?.from,
+        ...getAuthReturnState(location.state),
         hasCartItems,
         user: confirmedUser,
         isNewUser: Boolean(res?.is_new_user),
@@ -146,7 +147,7 @@ function GoogleAuthButtonInner({
     } catch (err) {
       if (!isPreAuthActive()) return;
       if (mode === "signin" && err.response?.data?.code === "terms_acceptance_required") {
-        navigate("/register", { state: { from: location.state?.from, googleSignupRequired: true } });
+        navigate("/register", { replace: true, state: { ...getAuthReturnState(location.state), googleSignupRequired: true } });
         return;
       }
       const status = err.response?.status;
