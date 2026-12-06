@@ -122,17 +122,24 @@ function Home() {
   }, []);
 
   useEffect(() => {
-    if (location.state?.cartCheckUnavailable) {
-      setCartCheckUnavailable(true);
-      window.history.replaceState({}, document.title);
+    const { cartCheckUnavailable: showCartNotice, message, ...remainingState } = location.state || {};
+    if (!showCartNotice && !message) return;
+
+    // Consume the notice while keeping React Router's history index and entry key.
+    const historyState = window.history.state;
+    if (historyState?.key === location.key) {
+      window.history.replaceState({ ...historyState, usr: remainingState }, "");
     }
-    if (location.state?.message) {
-      setFlashMessage(location.state.message);
-      window.history.replaceState({}, document.title);
+
+    if (showCartNotice) {
+      setCartCheckUnavailable(true);
+    }
+    if (message) {
+      setFlashMessage(message);
       const timer = setTimeout(() => setFlashMessage(null), 5000);
       return () => clearTimeout(timer);
     }
-  }, [location.state]);
+  }, [location.key, location.state]);
 
   useEffect(() => {
     let isMounted = true;

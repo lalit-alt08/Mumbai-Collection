@@ -276,6 +276,7 @@ test("Code Safety: Addresses.jsx back button pops history when idx > 0 and repla
 
 test("Code Safety: ProfileSetup returns to its safe destination and blocks exit while saving", () => {
   const file = fs.readFileSync(path.join(srcDir, "pages/ProfileSetup.jsx"), "utf8");
+  assert.match(file, /import \{ triggerHaptic \} from "\.\.\/utils\/haptics\.js";/);
   assert.ok(file.includes("if (saving || submittingRef.current) return;"));
   assert.match(file, /exitProfileSetup\(navigate, location\.state, window\.history\.state\?\.idx\)/);
   assert.match(file, /onClick=\{handleExitSetup\}[\s\S]*?aria-label="Back"/);

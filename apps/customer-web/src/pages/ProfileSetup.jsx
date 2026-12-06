@@ -22,6 +22,7 @@ import { validatePassword, getPasswordRuleChecks } from "../utils/passwordValida
 import { useAuth } from "../context/AuthContext";
 import { trackSavedAddressWrite } from "../services/savedAddresses.js";
 import { exitProfileSetup, getSafeInternalPath } from "../utils/navigation.js";
+import { triggerHaptic } from "../utils/haptics.js";
 import { ACCOUNT_TERMS_VERSION } from "../config/accountTerms.js";
 
 function ProfileSetup() {
