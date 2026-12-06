@@ -1,12 +1,9 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
-import path from "path";
 
 describe("Inventory: Low Stock REST Query & Schema Validation Suite", () => {
-  const pluginPath = fs.existsSync(path.resolve(process.cwd(), "mumbai-auth.php"))
-    ? path.resolve(process.cwd(), "mumbai-auth.php")
-    : path.resolve(process.cwd(), "../../mumbai-auth.php");
+  const pluginPath = new URL("../../wordpress-plugin/mumbai-auth.php", import.meta.url);
 
   test("lowstock is not registered as a persisted WooCommerce stock status", () => {
     const content = fs.readFileSync(pluginPath, "utf8");

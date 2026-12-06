@@ -1,7 +1,15 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { serverCache } from "../src/utils/memoryCache.js";
+import { MemoryCache } from "../src/utils/memoryCache.js";
 import { getRedisClient, isRedisActive } from "../src/config/redis.js";
+
+const serverCache = new MemoryCache({
+  persistencePath: null,
+  redisProvider: () => null,
+  subscriberProvider: () => null,
+  redisConfiguredCheck: () => false,
+  redisActiveCheck: () => false,
+});
 
 describe("Redis & In-Memory Hybrid Cache Architecture Test Suite", () => {
   test("1. Fallback Driver: Cache operations work seamlessly without an active Redis server", async () => {

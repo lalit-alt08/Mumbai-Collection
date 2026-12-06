@@ -29,7 +29,6 @@ test("Phase 4: Forgot Password via Email OTP Test Suite", async (suite) => {
   process.env.OTP_HMAC_SECRET = "test-otp-hmac-secret-32-chars-long";
   process.env.MOCK_EMAIL = "true";
   process.env.NODE_ENV = "test";
-  process.env.GOOGLE_CLIENT_ID = "test-client-id";
 
   const mockAxiosPost = async (url, data, config) => {
     if (url && url.includes("brevo")) {
@@ -451,6 +450,7 @@ test("Phase 4: Forgot Password via Email OTP Test Suite", async (suite) => {
 
   // 15. Existing Google login remains functional after password reset
   await suite.test("15. Google Login Continuity: Google SSO continues to work after password reset", async () => {
+    process.env.GOOGLE_CLIENT_ID = "test-client-id";
     OAuth2Client.prototype.verifyIdToken = async () => ({
       getPayload: () => ({
         sub: "google-sub-user-123",
@@ -465,7 +465,7 @@ test("Phase 4: Forgot Password via Email OTP Test Suite", async (suite) => {
         return makeWpSuccess({
           session: "mock_sso_session",
           cookie_name: "wordpress_logged_in_abc",
-          user: { id: 102, email: "googleuser@gmail.com", name: "Google User" },
+          user: { id: 102, email: "googleuser@gmail.com", name: "Google User", roles: ["customer"] },
         });
       }
       return { data: {} };

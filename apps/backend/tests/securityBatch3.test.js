@@ -372,6 +372,7 @@ test("Security Batch 3 Regression Test Suite", async (suite) => {
 
         const req = {
           wpUserId: userId,
+          body: { delete_token: "A".repeat(64) },
           cookies: {
             [COOKIE_NAMES.customer.auth]: "wordpress_auth_cookie_token",
             ...cookies,
@@ -421,6 +422,7 @@ test("Security Batch 3 Regression Test Suite", async (suite) => {
       capturedWpCall.config?.headers?.["X-Mumbai-User-ID"],
       "45"
     );
+    assert.equal(capturedWpCall.config.data.delete_token, "A".repeat(64));
     assert.equal(
       capturedWpCall.config?.headers?.["X-Mumbai-Internal-Key"],
       "test-internal-key-12345"
@@ -751,23 +753,23 @@ test("Security Batch 3 Regression Test Suite", async (suite) => {
     };
     assert.equal(getClientIp(reqWithInvalidIp), "198.51.100.99");
 
-    // 10F. In production mode, rejects forged CF-Connecting-IP without CF-Ray header
+    // 10F. Production uses the forwarded header only when the trusted proxy is configured.
     const oldEnv = process.env.NODE_ENV;
+    const oldTrust = process.env.TRUST_CLOUDFLARE_PROXY;
     try {
       process.env.NODE_ENV = "production";
-      const reqForged = {
-        headers: { "cf-connecting-ip": "203.0.113.1" },
-        ip: "198.51.100.50",
-      };
-      assert.equal(getClientIp(reqForged), "198.51.100.50", "Forged header without CF-Ray must be ignored in production");
-
-      const reqVerifiedCf = {
+      delete process.env.TRUST_CLOUDFLARE_PROXY;
+      const reqForwarded = {
         headers: { "cf-connecting-ip": "203.0.113.1", "cf-ray": "8234abcd1234-BOM" },
         ip: "198.51.100.50",
       };
-      assert.equal(getClientIp(reqVerifiedCf), "203.0.113.1", "Verified Cloudflare request with CF-Ray must be accepted");
+      assert.equal(getClientIp(reqForwarded), reqForwarded.ip);
+      process.env.TRUST_CLOUDFLARE_PROXY = "true";
+      assert.equal(getClientIp(reqForwarded), "203.0.113.1");
     } finally {
       process.env.NODE_ENV = oldEnv;
+      if (oldTrust === undefined) delete process.env.TRUST_CLOUDFLARE_PROXY;
+      else process.env.TRUST_CLOUDFLARE_PROXY = oldTrust;
     }
   });
 

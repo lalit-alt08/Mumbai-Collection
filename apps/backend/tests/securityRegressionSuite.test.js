@@ -462,6 +462,7 @@ test("Security Regression Suite — Comprehensive Vulnerability Defenses", async
           return res.end(
             JSON.stringify({
               logged_in: true,
+              expires_at: Math.floor(Date.now() / 1000) + 3600,
               current_user_id: 101,
               email: "alice@example.com",
               roles: ["customer"],
@@ -475,6 +476,7 @@ test("Security Regression Suite — Comprehensive Vulnerability Defenses", async
           return res.end(
             JSON.stringify({
               logged_in: true,
+              expires_at: Math.floor(Date.now() / 1000) + 3600,
               current_user_id: 202,
               email: "bob@example.com",
               roles: ["customer"],

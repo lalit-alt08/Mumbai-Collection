@@ -14,11 +14,14 @@ test("Authentication Refactor Parity & Invariant Verification Suite", async (sui
   const originalWpPost = wp.post;
   const originalAxiosPost = axios.post;
   const originalOAuthVerify = OAuth2Client.prototype.verifyIdToken;
+  const originalGoogleClientId = process.env.GOOGLE_CLIENT_ID;
 
   suite.after(async () => {
     wp.post = originalWpPost;
     axios.post = originalAxiosPost;
     OAuth2Client.prototype.verifyIdToken = originalOAuthVerify;
+    if (originalGoogleClientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+    else process.env.GOOGLE_CLIENT_ID = originalGoogleClientId;
     const { closeRedis } = await import("../src/config/redis.js");
     await closeRedis();
   });
@@ -151,6 +154,7 @@ test("Authentication Refactor Parity & Invariant Verification Suite", async (sui
 
   // 4. Google Nonce fallback: returns nonce cookie even if session was not established
   await suite.test("4. Google sign-in sets nonce cookie independently if returned without session", async () => {
+    process.env.GOOGLE_CLIENT_ID = "test-client-id";
     OAuth2Client.prototype.verifyIdToken = async () => ({
       getPayload: () => ({
         email: "googleuser@example.com",

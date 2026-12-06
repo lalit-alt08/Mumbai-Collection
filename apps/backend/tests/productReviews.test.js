@@ -69,6 +69,11 @@ describe("Product Reviews & Ratings Suite", () => {
   let originalDelete;
   let originalWpGet;
 
+  // This suite tests review behavior without a shared Redis cache. Do not load
+  // another test process's persisted invalidation queue into these fixtures.
+  serverCache.persistencePath = null;
+  serverCache.failedInvalidations.clear();
+
   beforeEach(() => {
     serverCache.clear();
     originalGet = api.get;
@@ -224,7 +229,11 @@ describe("Product Reviews & Ratings Suite", () => {
     assert.deepEqual(data.reviews, []);
   });
 
-  test("9. Rating Calculation: 1-review 5-star distribution produces avg 5.0 and exact count 1", async () => {
+  test("9. Rating summary returns the exact 5-star count and average", async (t) => {
+    t.mock.method(wp, "get", async (url) => {
+      assert.equal(url, "/wp-json/mumbai-auth/v1/catalog/products/123/review-summary");
+      return { data: { totalReviews: 1, averageRating: 5, ratingDistribution: { 5: 1, 4: 0, 3: 0, 2: 0, 1: 0 } } };
+    });
     api.get = async () => ({
       data: [
         {
@@ -252,8 +261,11 @@ describe("Product Reviews & Ratings Suite", () => {
     assert.equal(data.reviews[0].verified, true);
   });
 
-  test("10. Rating Calculation: Mixed-rating distribution correctly calculates mathematical average", async () => {
-    // 3 reviews: 5?, 4?, 4? => (5 + 4 + 4) / 3 = 13 / 3 = 4.3333... => 4.3
+  test("10. Rating summary returns the exact mixed-rating distribution", async (t) => {
+    t.mock.method(wp, "get", async (url) => {
+      assert.equal(url, "/wp-json/mumbai-auth/v1/catalog/products/123/review-summary");
+      return { data: { totalReviews: 3, averageRating: 4.3, ratingDistribution: { 5: 1, 4: 2, 3: 0, 2: 0, 1: 0 } } };
+    });
     api.get = async () => ({
       data: [
         { id: 1, product_id: 123, rating: 5, review: "Great", date_created: "2026-09-01" },
@@ -735,8 +747,8 @@ describe("Product Reviews & Ratings Suite", () => {
     assert.equal(res.getStatus(), 200);
 
     const data = res.getData();
-    assert.equal(data.reviews[0].reviewer, "Rahul Sharma");
-    assert.equal(data.reviews[1].reviewer, "Pooja Patel");
+    assert.equal(data.reviews[0].reviewer, "Rahul S.");
+    assert.equal(data.reviews[1].reviewer, "Pooja P.");
   });
 
   test("23. Reviewer Name: Falls back to 'Customer' if reviewer name is blank, email address, phone, or generic placeholder", async () => {
@@ -847,8 +859,8 @@ describe("Product Reviews & Ratings Suite", () => {
 
     await createOrUpdateReview(req, res);
     assert.equal(res.getStatus(), 200);
-    assert.equal(capturedReviewer, "Lalit Choudhary", "Must resolve real name from customer profile");
-    assert.equal(res.getData()?.review?.reviewer, "Lalit Choudhary");
+    assert.equal(capturedReviewer, "Lalit C.", "Must resolve and mask the customer name");
+    assert.equal(res.getData()?.review?.reviewer, "Lalit C.");
   });
 
   test("25. Reviewer Name Resolution: Heals legacy reviews stored as 'Customer' when owner views the product", async () => {
@@ -991,7 +1003,11 @@ describe("Product Reviews & Ratings Suite", () => {
     assert.equal(res.getHeader("cache-control"), "private, no-cache");
   });
 
-  test("29. Correct Numbers: 120 reviews across 2 pages calculate exact average, distribution, and totalReviews", async () => {
+  test("29. Exact summary covers 120 reviews while the response includes the latest 50", async (t) => {
+    t.mock.method(wp, "get", async (url) => {
+      assert.equal(url, "/wp-json/mumbai-auth/v1/catalog/products/888/review-summary");
+      return { data: { totalReviews: 120, averageRating: 4.5, ratingDistribution: { 5: 60, 4: 60, 3: 0, 2: 0, 1: 0 } } };
+    });
     // Generate 120 reviews: 60 5-star and 60 4-star (exact average: 4.5)
     const page1Reviews = Array.from({ length: 100 }, (_, i) => ({
       id: i + 1,
@@ -1021,7 +1037,7 @@ describe("Product Reviews & Ratings Suite", () => {
       if (url === "products/reviews") {
         if (params?.page === 1) {
           return {
-            data: page1Reviews,
+            data: page1Reviews.slice(0, params.per_page),
             headers: { "x-wp-total": "120", "x-wp-totalpages": "2" },
           };
         }
@@ -1164,6 +1180,7 @@ describe("Product Reviews & Ratings Suite", () => {
           data: {
             logged_in: true,
             current_user_id: 888,
+            expires_at: Math.floor(Date.now() / 1000) + 3600,
             roles: ["customer"],
             email: "rate_customer@example.com",
             name: "Rate Customer",

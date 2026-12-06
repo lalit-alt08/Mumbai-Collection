@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import express from "express";
 import cookieParser from "cookie-parser";
 import http from "http";
+import wp from "../src/services/wordpress.js";
 
 process.env.RAZORPAY_KEY_ID = "rzp_test_mock123";
 process.env.RAZORPAY_KEY_SECRET = "mock_secret_key_456";
@@ -48,6 +49,7 @@ test("Stock Validation & Idempotency Loop Regression Test Suite", async (t) => {
   const originalApiGet = api.get;
   const originalAxiosGet = axios.get; const originalAxiosPost = axios.post;
   const originalGetStoreStatus = storeHoursService.getStoreStatus;
+  const originalWpGet = wp.get;
 
   const app = express();
   app.use(express.json());
@@ -80,6 +82,10 @@ test("Stock Validation & Idempotency Loop Regression Test Suite", async (t) => {
     } });
     _clearIdempotencyStoreForTesting();
     serverCache.clear();
+    wp.get = async (endpoint) => {
+      assert.equal(endpoint, "/wp-json/mumbai-auth/v1/internal/customer-suspension/10");
+      return { data: { is_suspended: false, terms_required: false } };
+    };
     storeHoursService.getStoreStatus = async () => ({ is_open: true }); axios.post = async (url) => { if (url.includes("/cart/update-customer") && typeof axios.get === "function") { return axios.get(url); } return { data: {} }; };
   });
 
@@ -88,6 +94,7 @@ test("Stock Validation & Idempotency Loop Regression Test Suite", async (t) => {
     api.get = originalApiGet;
     axios.get = originalAxiosGet; axios.post = originalAxiosPost;
     storeHoursService.getStoreStatus = originalGetStoreStatus;
+    wp.get = originalWpGet;
     _clearIdempotencyStoreForTesting();
     serverCache.clear();
   });

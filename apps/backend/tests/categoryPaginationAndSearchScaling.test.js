@@ -71,6 +71,9 @@ test("Fix 3 - Category Products: fetchProductsByCategory queries WooCommerce wit
 
   api.get = async (endpoint, params) => {
     capturedParams.push({ endpoint, params });
+    if (endpoint === "products/categories/123") {
+      return { data: { id: 123 } };
+    }
     return {
       data: [
         { id: 10, name: "Product 10" },
@@ -85,10 +88,11 @@ test("Fix 3 - Category Products: fetchProductsByCategory queries WooCommerce wit
 
   try {
     const res = await fetchProductsByCategory("123", { page: 2, per_page: 20 });
-    assert.equal(capturedParams[0].endpoint, "products");
-    assert.equal(capturedParams[0].params.category, "123");
-    assert.equal(capturedParams[0].params.page, 2);
-    assert.equal(capturedParams[0].params.per_page, 20);
+    assert.equal(capturedParams[0].endpoint, "products/categories/123");
+    assert.equal(capturedParams[1].endpoint, "products");
+    assert.equal(capturedParams[1].params.category, "123");
+    assert.equal(capturedParams[1].params.page, 2);
+    assert.equal(capturedParams[1].params.per_page, 20);
 
     assert.equal(res.total, 45);
     assert.equal(res.totalPages, 3);
@@ -104,10 +108,16 @@ test("Fix 3 - Category Products: getProductsByCategory controller returns pagina
   const originalApiGet = api.get;
   serverCache.clear();
 
-  api.get = async (_endpoint, params) => {
+  api.get = async (endpoint, params) => {
+    if (endpoint === "products/categories") {
+      assert.equal(params.slug, "sarees");
+      return { data: [{ id: 4, slug: "sarees" }] };
+    }
+    assert.equal(endpoint, "products");
+    assert.equal(params.category, 4);
     return {
       data: [
-        { id: 20, name: "Category Product A", images: [{ src: "http://example.com/wp-content/uploads/a.jpg" }] },
+        { id: 20, name: "Category Product A", images: [{ src: "https://mumbai-collection.local/wp-content/uploads/a.jpg" }] },
       ],
       headers: {
         "x-wp-total": "55",
@@ -150,7 +160,7 @@ test("Fix 3 - Category Products: getProductsByCategory controller returns pagina
   }
 });
 
-test("Product stock refresh bypasses stale product-detail cache and refreshes it", async () => {
+test("Product detail requests cannot bypass the shared cache using a refresh parameter", async () => {
   const originalApiGet = api.get;
   serverCache.clear();
   serverCache.set("catalog:product:321", {
@@ -192,10 +202,10 @@ test("Product stock refresh bypasses stale product-detail cache and refreshes it
     };
 
     await getProductById(req, res);
-    assert.equal(upstreamCalls, 1, "refresh request must fetch live WooCommerce product data");
-    assert.equal(body.stock_quantity, 0);
-    assert.equal(body.stock_status, "outofstock");
-    assert.equal(serverCache.get("catalog:product:321").stock_quantity, 0);
+    assert.equal(upstreamCalls, 0);
+    assert.equal(body.stock_quantity, 2);
+    assert.equal(body.stock_status, "instock");
+    assert.equal(serverCache.get("catalog:product:321").stock_quantity, 2);
   } finally {
     api.get = originalApiGet;
     serverCache.clear();

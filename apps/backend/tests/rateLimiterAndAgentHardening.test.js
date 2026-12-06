@@ -351,6 +351,7 @@ test("Rate limiter and HTTP agent hardening invariants", async (t) => {
 
   await t.test("9. Cart enrichment bounds concurrency and invalidates immediately after stock mutations", async () => {
     const originalApiGet = wooClient.get;
+    const originalWpGet = wpClient.get;
     const originalStoreGuard = storeHoursService.checkCheckoutStoreGuard;
     let inFlight = 0;
     let maxInFlight = 0;
@@ -392,6 +393,10 @@ test("Rate limiter and HTTP agent hardening invariants", async (t) => {
       timestamp: Date.now(),
     });
     storeHoursService.checkCheckoutStoreGuard = async () => ({ allowed: true });
+    wpClient.get = async (url) => {
+      assert.match(String(url), /\/internal\/customer-suspension\/99$/);
+      return { data: { is_suspended: false, terms_required: false } };
+    };
 
     const mockUpstream = async (config) => {
       if (config.method === "POST") {
@@ -515,6 +520,7 @@ test("Rate limiter and HTTP agent hardening invariants", async (t) => {
     } finally {
       _setCartEnrichmentBudgetForTesting(null);
       wooClient.get = originalApiGet;
+      wpClient.get = originalWpGet;
       storeHoursService.checkCheckoutStoreGuard = originalStoreGuard;
       _setStoreUpstreamAxiosForTesting(null);
       serverCache.clear();

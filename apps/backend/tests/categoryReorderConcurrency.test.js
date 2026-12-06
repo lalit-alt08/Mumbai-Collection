@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import api from "../src/config/woocommerce.js";
 import { serverCache } from "../src/utils/memoryCache.js";
-import { closeRedis } from "../src/config/redis.js";
+import { closeRedis, _setRedisConfiguredForTesting } from "../src/config/redis.js";
 import {
   reorderCategories,
   invalidateAllCategoryCaches,
@@ -541,6 +541,7 @@ test("9. Distributed Cache Invalidation: flushPendingInvalidations rejects if ea
   };
 
   _setRedisClientForTesting(mockBatchRedis);
+  _setRedisConfiguredForTesting(true);
 
   try {
     // Perform multiple sequential invalidations as done in invalidateAllCategoryCaches
@@ -569,6 +570,7 @@ test("9. Distributed Cache Invalidation: flushPendingInvalidations rejects if ea
     await serverCache.flushPendingInvalidations(); // Cleanly resolves!
   } finally {
     _setRedisClientForTesting(undefined);
+    _setRedisConfiguredForTesting(null);
   }
 });
 

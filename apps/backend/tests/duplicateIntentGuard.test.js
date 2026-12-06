@@ -16,6 +16,8 @@ const { serverCache } = await import("../src/utils/memoryCache.js");
 const { _setAnomalyHandlerForTesting } = await import("../src/services/alertService.js");
 const { _setSessionCacheForTesting } = await import("../src/middlewares/authMiddleware.js");
 const { default: axios } = await import("axios");
+const { default: wp } = await import("../src/services/wordpress.js");
+const { _setWpClientForTesting } = await import("../src/services/paymentIntentService.js");
 
 test("Server-Side Duplicate Intent Guard & Concurrent Double-Click Prevention", async (t) => {
   let server;
@@ -25,11 +27,17 @@ test("Server-Side Duplicate Intent Guard & Concurrent Double-Click Prevention", 
 
   const originalApiGet = api.get;
   const originalAxiosGet = axios.get;
+  const originalAxiosPost = axios.post;
   const originalGetStoreStatus = storeHoursService.getStoreStatus;
+  const originalWpGet = wp.get;
 
   t.before(async () => {
     _setAnomalyHandlerForTesting(() => {});
     storeHoursService.getStoreStatus = async () => ({ is_open: true });
+    wp.get = async (endpoint) => {
+      assert.equal(endpoint, "/wp-json/mumbai-auth/v1/internal/customer-suspension/88");
+      return { data: { is_suspended: false, terms_required: false } };
+    };
 
     server = http.createServer(app);
     await new Promise((resolve) => server.listen(0, resolve));
@@ -40,13 +48,45 @@ test("Server-Side Duplicate Intent Guard & Concurrent Double-Click Prevention", 
   t.after(async () => {
     api.get = originalApiGet;
     axios.get = originalAxiosGet;
+    axios.post = originalAxiosPost;
     storeHoursService.getStoreStatus = originalGetStoreStatus;
+    wp.get = originalWpGet;
     _setRazorpayInstanceForTesting(null);
+    _setWpClientForTesting(null);
     _setAnomalyHandlerForTesting(null);
     await new Promise((resolve) => server.close(resolve));
   });
 
   t.beforeEach(() => {
+    const locks = new Map();
+    const intents = new Map();
+    _setWpClientForTesting({
+      post: async (path, body) => {
+        if (path.endsWith("/payment-intent/lock")) {
+          if (locks.has(body.rzp_order_id)) return { data: { acquired: false } };
+          locks.set(body.rzp_order_id, body.worker_id);
+          return { data: { acquired: true } };
+        }
+        if (path.endsWith("/payment-intent/unlock")) {
+          if (locks.get(body.rzp_order_id) === body.worker_id) locks.delete(body.rzp_order_id);
+          return { data: { success: true } };
+        }
+        if (path.endsWith("/payment-intent/store")) {
+          intents.set(body.rzp_order_id, body.payload);
+          return { data: { success: true } };
+        }
+        if (path.endsWith("/payment-intent/get")) {
+          const active = [...intents.entries()].find(([, value]) =>
+            value.customer_id === body.active_user_id && value.cart_fingerprint === body.cart_fingerprint && value.status === "created"
+          );
+          return { data: { intent: intents.get(body.rzp_order_id) || null, active_order_id: active?.[0] || null } };
+        }
+        if (path.endsWith("/stock/reserve") || path.endsWith("/stock/release")) {
+          return { data: { success: true } };
+        }
+        throw new Error(`Unexpected WordPress endpoint: ${path}`);
+      },
+    });
     serverCache.clear();
     razorpayOrdersCreated = 0;
     createdRzpOrderIds = [];
@@ -93,6 +133,10 @@ test("Server-Side Duplicate Intent Guard & Concurrent Double-Click Prevention", 
       }
       return { data: {} };
     };
+    axios.post = async (url) => {
+      assert.match(url, /\/wp-json\/wc\/store\/v1\/cart\/update-customer$/);
+      return axios.get(url.replace("/cart/update-customer", "/cart"));
+    };
   };
 
   const customerSessionCookie = "test_customer_guard_cookie_1";
@@ -102,6 +146,7 @@ test("Server-Side Duplicate Intent Guard & Concurrent Double-Click Prevention", 
     email: "customer88@example.com",
     isPhoneVerified: true,
     timestamp: Date.now(),
+    expiresAt: Date.now() + 3600_000,
   });
 
   const payload = {

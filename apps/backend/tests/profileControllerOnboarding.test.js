@@ -267,6 +267,7 @@ test("Backend: saveProfile Onboarding Security & Normalization", async (suite) =
           success: true,
           session: "new-replacement-session-token",
           cookie_name: "wordpress_logged_in_hash",
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
           rest_nonce: "test-nonce",
           profile: {
             first_name: payload.first_name,

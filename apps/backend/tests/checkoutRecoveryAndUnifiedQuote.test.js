@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import wp from "../src/services/wordpress.js";
 
 process.env.RAZORPAY_KEY_ID = "rzp_test_mock123";
 process.env.RAZORPAY_KEY_SECRET = "mock_secret_key_456";
@@ -19,12 +20,17 @@ test("Checkout Recovery and Unified Quote Verification Suite", async (t) => {
   const originalAxiosGet = axios.get;
   const originalAxiosPost = axios.post;
   const originalGetStoreStatus = storeHoursService.getStoreStatus;
+  const originalWpGet = wp.get;
 
   t.beforeEach(() => {
     serverCache.clear();
     _clearIdempotencyStoreForTesting();
     locks = new Map();
     storeHoursService.getStoreStatus = async () => ({ is_open: true });
+    wp.get = async (endpoint) => {
+      assert.equal(endpoint, "/wp-json/mumbai-auth/v1/internal/customer-suspension/42");
+      return { data: { is_suspended: false, terms_required: false } };
+    };
 
     intent = {
       rzp_order_id: "order_test_recovery",
@@ -87,6 +93,7 @@ test("Checkout Recovery and Unified Quote Verification Suite", async (t) => {
     axios.get = originalAxiosGet;
     axios.post = originalAxiosPost;
     storeHoursService.getStoreStatus = originalGetStoreStatus;
+    wp.get = originalWpGet;
     _setWpClientForTesting(null);
     _setRazorpayInstanceForTesting(null);
     serverCache.clear();

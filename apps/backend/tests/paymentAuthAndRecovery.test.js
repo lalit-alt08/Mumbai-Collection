@@ -32,6 +32,7 @@ const createValidCustomerSession = (arg1 = 101, arg2 = "customer@example.com") =
     email,
     isPhoneVerified: true,
     timestamp: Date.now(),
+    expiresAt: Date.now() + 3600_000,
   });
   return `mumbai_customer_auth=${token}`;
 };
@@ -59,7 +60,10 @@ test("Payment Auth, Verify, and Recovery Security Suite (Through Real Express Ro
         success: true, updated: true,
         ...(path.endsWith('/payment-intent/get') ? { intent: serverCache.get(`payment_intent:${body.rzp_order_id}`) || null } : {}),
       } }),
-      get: async () => ({ data: { success: true } }),
+      get: async (path) => {
+        assert.equal(path, "/wp-json/mumbai-auth/v1/orders/by-razorpay-order-id");
+        return { data: { success: true, order: null } };
+      },
     });
     paymentIntentService.acquireLock = async () => true;
     paymentIntentService.releaseLock = async () => true;
@@ -149,6 +153,7 @@ test("Payment Auth, Verify, and Recovery Security Suite (Through Real Express Ro
       email: "testuser@example.com",
       isPhoneVerified: true,
       timestamp: Date.now(),
+      expiresAt: Date.now() + 3600_000,
     });
 
     _setRazorpayInstanceForTesting({
@@ -182,7 +187,7 @@ test("Payment Auth, Verify, and Recovery Security Suite (Through Real Express Ro
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.paid, false);
-    assert.equal(body.message, "Payment not completed or still processing.");
+    assert.equal(body.message, "No payment received. You can try paying again.");
   });
 
   // 2. /verify with wrong signature rejects with 400
@@ -271,6 +276,7 @@ test("Payment Auth, Verify, and Recovery Security Suite (Through Real Express Ro
       email: "user202@example.com",
       isPhoneVerified: true,
       timestamp: Date.now(),
+      expiresAt: Date.now() + 3600_000,
     });
 
     const res = await fetch(`${baseUrl}/api/payments/verify`, {

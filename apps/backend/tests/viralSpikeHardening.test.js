@@ -58,6 +58,7 @@ test("Viral-Spike Hardening Suite", async (t) => {
         data: {
           logged_in: true,
           current_user_id: 101,
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
           roles: ["customer"],
           email: "customer101@example.com",
           is_phone_verified: true,
@@ -99,6 +100,7 @@ test("Viral-Spike Hardening Suite", async (t) => {
         data: {
           logged_in: true,
           current_user_id: 202,
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
           roles: ["customer"],
           email: "burst@example.com",
           is_phone_verified: true,
@@ -148,6 +150,7 @@ test("Viral-Spike Hardening Suite", async (t) => {
           data: {
             logged_in: true,
             current_user_id: 301,
+            expires_at: Math.floor(Date.now() / 1000) + 3600,
             is_phone_verified: true,
             is_suspended: true,
           },
@@ -157,6 +160,7 @@ test("Viral-Spike Hardening Suite", async (t) => {
         data: {
           logged_in: true,
           current_user_id: 302,
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
           is_phone_verified: false,
           is_suspended: false,
         },

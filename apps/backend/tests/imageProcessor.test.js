@@ -222,6 +222,8 @@ test("ImageProcessor: Multi-frame animated GIF extracts only first frame into si
 
 test("WordPressMediaService: uploadMedia processes image through Sharp before posting to WordPress", async () => {
   const originalPost = axios.post;
+  const originalInternalKey = process.env.MUMBAI_INTERNAL_API_KEY;
+  const originalApplicationPassword = process.env.WP_APPLICATION_PASSWORD;
   let interceptedPayload = null;
   let interceptedHeaders = null;
 
@@ -241,6 +243,7 @@ test("WordPressMediaService: uploadMedia processes image through Sharp before po
   };
 
   try {
+    delete process.env.MUMBAI_INTERNAL_API_KEY;
     process.env.WP_APPLICATION_PASSWORD = "test-mock-password";
 
     // Unprocessed 2000x1000 JPEG input
@@ -286,5 +289,9 @@ test("WordPressMediaService: uploadMedia processes image through Sharp before po
     assert.equal(sentMeta.height, 800);
   } finally {
     axios.post = originalPost;
+    if (originalInternalKey === undefined) delete process.env.MUMBAI_INTERNAL_API_KEY;
+    else process.env.MUMBAI_INTERNAL_API_KEY = originalInternalKey;
+    if (originalApplicationPassword === undefined) delete process.env.WP_APPLICATION_PASSWORD;
+    else process.env.WP_APPLICATION_PASSWORD = originalApplicationPassword;
   }
 });

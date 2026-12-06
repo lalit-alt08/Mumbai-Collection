@@ -5,6 +5,7 @@ import app from "../src/app.js";
 import { storeLimiter, checkoutLimiter, statusCheckLimiter } from "../src/middlewares/rateLimiter.js";
 import { getProductReviews } from "../src/controllers/reviewController.js";
 import api from "../src/config/woocommerce.js";
+import { searchIndexService } from "../src/services/searchIndexService.js";
 
 test("Pre-Production Hardening Test Suite", async (t) => {
   await t.test("1. POST /api/store/checkout rejects unauthenticated requests with HTTP 401 AUTH_REQUIRED", async () => {
@@ -105,7 +106,7 @@ test("Pre-Production Hardening Test Suite", async (t) => {
       const reviewItem = jsonResponse.reviews[0];
 
       assert.equal(reviewItem.id, 1);
-      assert.equal(reviewItem.reviewer, "Test Customer");
+      assert.equal(reviewItem.reviewer, "Test C.");
       assert.equal(reviewItem.review, "Loved the product!");
       assert.equal(
         reviewItem.reviewerEmail,
@@ -122,7 +123,9 @@ test("Pre-Production Hardening Test Suite", async (t) => {
     }
   });
 
-  await t.test("5. Query validation middleware handles Express 5 getter-only req.query safely without 500 error", async () => {
+  await t.test("5. Query validation middleware handles Express 5 getter-only req.query safely without 500 error", async (subtest) => {
+    subtest.mock.method(api, "get", async () => ({ data: [], headers: { "x-wp-total": "0", "x-wp-totalpages": "0" } }));
+    subtest.mock.method(searchIndexService, "search", async () => ({ products: [], total: 0, totalPages: 0 }));
     const server = http.createServer(app);
     await new Promise((resolve) => server.listen(0, resolve));
     const port = server.address().port;
@@ -147,7 +150,8 @@ test("Pre-Production Hardening Test Suite", async (t) => {
     }
   });
 
-  await t.test("6. validateRequest rejects invalid query parameters with 400 VALIDATION_ERROR and coerces valid types", async () => {
+  await t.test("6. validateRequest rejects invalid query parameters with 400 VALIDATION_ERROR and coerces valid types", async (subtest) => {
+    subtest.mock.method(api, "get", async () => ({ data: [], headers: { "x-wp-total": "0", "x-wp-totalpages": "0" } }));
     const server = http.createServer(app);
     await new Promise((resolve) => server.listen(0, resolve));
     const port = server.address().port;

@@ -58,15 +58,16 @@ test("Origin & CORS Guard: Restricts localhost in production and prevents arbitr
     process.env.NODE_ENV = "production";
     assert.equal(isOriginAllowed("http://localhost:5173", []), false);
 
-    // 3. Production allows localhost when ALLOW_LOCAL_ORIGINS is enabled
+    // 3. Production does not accept an unlisted local origin.
     process.env.ALLOW_LOCAL_ORIGINS = "true";
-    assert.equal(isOriginAllowed("http://localhost:5173", []), true);
+    assert.equal(isOriginAllowed("http://localhost:5173", []), false);
 
-    // 4. Subdomain restriction: Designated store panels are allowed
-    assert.equal(isOriginAllowed("https://mumbaicollection.in", []), true);
-    assert.equal(isOriginAllowed("https://www.mumbaicollection.in", []), true);
-    assert.equal(isOriginAllowed("https://admin.mumbaicollection.in", []), true);
-    assert.equal(isOriginAllowed("https://employee.mumbaicollection.in", []), true);
+    // 4. Explicitly configured store panels are allowed.
+    const allowed = ["https://mumbaicollection.in", "https://admin.mumbaicollection.in", "https://employee.mumbaicollection.in"];
+    assert.equal(isOriginAllowed("https://mumbaicollection.in", allowed), true);
+    assert.equal(isOriginAllowed("https://www.mumbaicollection.in", allowed), true);
+    assert.equal(isOriginAllowed("https://admin.mumbaicollection.in", allowed), true);
+    assert.equal(isOriginAllowed("https://employee.mumbaicollection.in", allowed), true);
 
     // 5. Arbitrary untrusted subdomain is rejected in production
     assert.equal(isOriginAllowed("https://untrusted-subdomain.mumbaicollection.in", []), false);
@@ -183,7 +184,7 @@ test("Category Reordering: Rejects duplicates, invalid IDs, and inspects WooComm
       return { data: { id: 10 } };
     };
 
-    const reqPartial = { body: { category_ids: [10, 20] } };
+    const reqPartial = { body: { category_ids: [10, 20], expected_order: [10, 20] } };
     const resPartial = createMockRes();
     await reorderCategories(reqPartial, resPartial);
     assert.equal(resPartial.statusCode, 400);
@@ -205,7 +206,7 @@ test("Category Reordering: Rejects duplicates, invalid IDs, and inspects WooComm
       return { data: {} };
     };
 
-    const reqSuccess = { body: { category_ids: [10, 20] } };
+    const reqSuccess = { body: { category_ids: [10, 20], expected_order: [10, 20] } };
     const resSuccess = createMockRes();
     await reorderCategories(reqSuccess, resSuccess);
     assert.equal(resSuccess.statusCode, 200);
@@ -357,6 +358,7 @@ test("Order Status Mutation Guard: Rejects 'refunded' and 'on-hold' through gene
     id: 101,
     status: "processing",
     date_created: new Date().toISOString(),
+    date_paid: new Date().toISOString(),
     meta_data: [{ key: "_delivery_status", value: "processing" }],
   };
 
@@ -374,7 +376,10 @@ test("Order Status Mutation Guard: Rejects 'refunded' and 'on-hold' through gene
   const resPacked = validateOrderStatusTransition(mockOrder, "packed");
   assert.equal(resPacked.valid, true);
 
-  const resDelivered = validateOrderStatusTransition(mockOrder, "completed");
+  const resDelivered = validateOrderStatusTransition({
+    ...mockOrder,
+    meta_data: [{ key: "_delivery_status", value: "out-for-delivery" }],
+  }, "completed");
   assert.equal(resDelivered.valid, true);
 });
 
@@ -444,6 +449,7 @@ test("Store Hours Bounded Fallback: Detects staleness and fails closed once fall
     // 1. Successful live WordPress read
     axios.get = async () => ({
       data: {
+        version: 1,
         store_hours: {
           manual_override: "auto",
           schedule: {
@@ -617,6 +623,7 @@ test("Account Deletion Guard: Propagates active_orders_exist error from WordPres
 
     const req = {
       wpUserId: 123,
+      body: { delete_token: "A".repeat(64) },
       headers: {},
       cookies: {},
     };
@@ -758,16 +765,15 @@ test("Favorites Data Integrity: Fails closed on WooCommerce read failure and pre
 
     assert.equal(putPayload, null, "Must NOT call api.put to overwrite favorites when read fails");
 
-    // 3. getFavoriteProductIds with throwOnError=false (normal browse read) catches and safely returns []
-    const fallbackIds = await getFavoriteProductIds(99999, false, false);
-    assert.deepEqual(fallbackIds, []);
+    // 3. A read without cached data reports an outage instead of presenting an empty wishlist.
+    await assert.rejects(getFavoriteProductIds(99999, false, false), { code: "FAVORITES_UNAVAILABLE" });
   } finally {
     api.get = originalGet;
     api.put = originalPut;
   }
 });
 
-test("Public Catalog Security: Enforces status: 'publish' across catalog queries and blocks draft/hidden products with 404", async () => {
+test("Public Catalog Security: Enforces status: 'publish' across catalog queries and blocks draft/hidden products with 404", async (t) => {
   const {
     fetchProducts,
     fetchProductsByCategory,
@@ -781,12 +787,21 @@ test("Public Catalog Security: Enforces status: 'publish' across catalog queries
   } = await import("../src/controllers/productController.js");
   const { serverCache } = await import("../src/utils/memoryCache.js");
   const api = (await import("../src/config/woocommerce.js")).default;
+  const { searchIndexService, createMiniSearchInstance } = await import("../src/services/searchIndexService.js");
+  const originalIndex = searchIndexService.index;
+  const originalMetadata = searchIndexService.metadata;
+  searchIndexService.metadata = new Map();
+  searchIndexService.index = createMiniSearchInstance();
+  searchIndexService.upsertProduct({ id: 1, name: "saree", status: "publish", catalog_visibility: "visible" });
+  t.after(() => { searchIndexService.index = originalIndex; searchIndexService.metadata = originalMetadata; });
   const originalGet = api.get;
 
   try {
     const recordedCalls = [];
     api.get = async (endpoint, params) => {
       recordedCalls.push({ endpoint, params });
+      if (endpoint === "products/categories/12") return { data: { id: 12 } };
+      if (params?.include === "1") return { data: [{ id: 1, name: "saree", status: "publish", catalog_visibility: "visible" }] };
       return { data: [], headers: { "x-wp-total": "0", "x-wp-totalpages": "0" } };
     };
 
@@ -797,18 +812,15 @@ test("Public Catalog Security: Enforces status: 'publish' across catalog queries
 
     // 2. searchProducts explicitly passes status: "publish"
     await searchProducts("saree");
-    assert.equal(recordedCalls[1].endpoint, "products");
-    assert.equal(recordedCalls[1].params.status, "publish");
+    assert.ok(recordedCalls.some((call) => call.endpoint === "products" && call.params?.include === "1" && call.params.status === "publish"));
 
     // 3. fetchRelatedProducts explicitly passes status: "publish"
     await fetchRelatedProducts("12", 99);
-    assert.equal(recordedCalls[2].endpoint, "products");
-    assert.equal(recordedCalls[2].params.status, "publish");
+    assert.ok(recordedCalls.some((call) => call.endpoint === "products" && call.params?.exclude === 99 && call.params.status === "publish"));
 
     // 4. fetchProductsByCategory explicitly passes status: "publish"
     await fetchProductsByCategory("12", { page: 1, per_page: 10 });
-    assert.equal(recordedCalls[3].endpoint, "products");
-    assert.equal(recordedCalls[3].params.status, "publish");
+    assert.ok(recordedCalls.some((call) => call.endpoint === "products" && String(call.params?.category) === "12" && call.params.status === "publish"));
 
     // 5. fetchProductById allows published & visible product
     api.get = async (endpoint) => {
@@ -1111,6 +1123,7 @@ test("Security Hardening Audit: Cross-boundary cookie isolation, OTP reset anti-
           data: {
             logged_in: true,
             current_user_id: 77,
+            expires_at: Math.floor(Date.now() / 1000) + 3600,
             roles: ["customer"],
             email: "shopper@example.com",
             is_phone_verified: true,
@@ -1274,6 +1287,10 @@ test("Security Hardening Audit: Reconciler amount/currency verification & Webhoo
   const originalUpdateStatus = paymentIntentService.updatePaymentIntentStatus;
   const originalAcquireLock = paymentIntentService.acquireLock;
   const originalReleaseLock = paymentIntentService.releaseLock;
+  const originalGetIntent = paymentIntentService.getPaymentIntent;
+  const originalFindOrder = paymentIntentService.findWcOrderByRazorpayOrderId;
+  const originalReleaseStock = paymentIntentService.releaseCheckoutStock;
+  const originalRefundOperation = paymentIntentService.getOrCreateRefundOperation;
   const originalApiPost = api.post;
 
   try {
@@ -1301,12 +1318,22 @@ test("Security Hardening Audit: Reconciler amount/currency verification & Webhoo
           return { count: 0, items: [] };
         },
       },
+      payments: {
+        fetch: async () => ({
+          id: testRzpPay, order_id: testRzpOrder, status: "captured",
+          amount: 5000, amount_refunded: 0, currency: "INR",
+        }),
+        fetchMultipleRefund: async () => ({ items: [] }),
+        refund: async (_id, payload) => ({ id: "refund_mismatch_test", amount: payload.amount, status: "processed" }),
+      },
     });
 
     const mockIntent = {
       rzp_order_id: testRzpOrder,
       user_id: 1,
+      customer_id: 1,
       amount_paise: 15000, // Expected ₹150 vs captured ₹50
+      amount_in_paise: 15000,
       status: "created",
       checkout_payload: JSON.stringify({
         customer_id: 1,
@@ -1321,9 +1348,19 @@ test("Security Hardening Audit: Reconciler amount/currency verification & Webhoo
       hasMore: false,
     });
 
-    let quarantinedParams = null;
+    paymentIntentService.findWcOrderByRazorpayOrderId = async () => null;
+    paymentIntentService.getPaymentIntent = async () => ({
+      ...mockIntent,
+      checkout_payload: JSON.parse(mockIntent.checkout_payload),
+    });
+    paymentIntentService.releaseCheckoutStock = async () => true;
+    paymentIntentService.getOrCreateRefundOperation = async ({ paymentId, orderId, amount }) => ({
+      key: `refund_${paymentId}`,
+      body: { amount, notes: { rzp_order_id: orderId } },
+    });
+    const statusUpdates = [];
     paymentIntentService.updatePaymentIntentStatus = async (params) => {
-      quarantinedParams = params;
+      statusUpdates.push(params);
       return true;
     };
 
@@ -1331,8 +1368,10 @@ test("Security Hardening Audit: Reconciler amount/currency verification & Webhoo
 
     assert.strictEqual(reconRes.healedOrders, 0, "Must NOT heal or create order on amount mismatch");
     assert.strictEqual(wcOrdersCreated, 0, "WooCommerce order must never be created on amount mismatch");
-    assert.ok(quarantinedParams?.toStatus === "failed" || quarantinedParams?.toStatus === "refund_failed", "Intent must be transitioned to failed or refund_failed");
-    assert.match(quarantinedParams?.errorReason, /AMOUNT_MISMATCH/i);
+    const pendingRefund = statusUpdates.find((params) => params.toStatus === "refund_pending");
+    assert.ok(pendingRefund, "Amount mismatch must enter refund recovery");
+    assert.match(pendingRefund.errorReason, /AMOUNT_MISMATCH/i);
+    assert.ok(statusUpdates.some((params) => params.toStatus === "refunded"), "Confirmed refund must be recorded");
 
     // 2. Webhook handler: Returns HTTP 500 when durable event persistence fails
     const { handleWebhook } = await import("../src/controllers/paymentController.js");
@@ -1382,12 +1421,17 @@ test("Security Hardening Audit: Reconciler amount/currency verification & Webhoo
 
     assert.strictEqual(statusCode, 500, "Webhook handler must return HTTP 500 on event persistence failure");
     assert.strictEqual(responseBody?.success, false);
-    assert.match(responseBody?.message, /failed to persist webhook event durably/i);
+    assert.equal(typeof responseBody?.message, "string");
+    assert.doesNotMatch(responseBody.message, /Database connection lost/);
   } finally {
     paymentIntentService.fetchReconciliationList = originalFetchList;
     paymentIntentService.updatePaymentIntentStatus = originalUpdateStatus;
     paymentIntentService.acquireLock = originalAcquireLock;
     paymentIntentService.releaseLock = originalReleaseLock;
+    paymentIntentService.getPaymentIntent = originalGetIntent;
+    paymentIntentService.findWcOrderByRazorpayOrderId = originalFindOrder;
+    paymentIntentService.releaseCheckoutStock = originalReleaseStock;
+    paymentIntentService.getOrCreateRefundOperation = originalRefundOperation;
     api.post = originalApiPost;
     _setWpClientForTesting(null);
   }
