@@ -397,6 +397,9 @@ html[data-store-theme="dark"] .store-out-of-stock {
   box-shadow: none;
 }
 html[data-store-theme="dark"] .cart-stock-alert { background: #3C2D32; border-color: #A05A66; color: #FFD2D4; }
+html[data-store-theme="dark"] .storefront-layout .cart-service-pill { background: #35414A; border-color: #82919D; color: #F1F3F4; }
+html[data-store-theme="dark"] .storefront-layout .cart-service-pill svg { color: #FFBF80; }
+html[data-store-theme="dark"] .storefront-layout .cart-demand-notice { background: #3A3528; border-color: #AA8643; color: #F8EBCB; }
 html[data-store-theme="dark"] .cart-stock-alert-icon { background: #49353B; border-color: #A05A66; color: #FFD2D4; }
 html[data-store-theme="dark"] .cart-stock-alert-title { color: #FFE4E6; }
 html[data-store-theme="dark"] .cart-stock-alert-copy { color: #F3C7CC; }

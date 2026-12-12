@@ -1,4 +1,5 @@
-import { Gift, Truck } from "lucide-react";
+import { Gift, PackageX, Truck } from "lucide-react";
+import { Link } from "react-router-dom";
 
 function CartSummary({
   cart,
@@ -15,11 +16,6 @@ function CartSummary({
   const hasScheduledOpening = Boolean(
     storeHours?.next_opening?.day && storeHours?.next_opening?.time && storeHours?.next_opening?.date
   );
-  const isAfterHours = Boolean(
-    storeHours &&
-    (storeHours.is_after_hours || (storeHours.is_open === false && !isManualClosed)) && hasScheduledOpening
-  );
-
   return (
     <div className="space-y-5">
       {/* Savings Card */}
@@ -66,53 +62,26 @@ function CartSummary({
         </div>
       )}
 
-      {/* Delivery Card (Daytime standard / peak ETA) */}
-      {!isAfterHours && (
-        <div
-          className={`rounded-[18px] bg-[#FFFFFF] border p-4 shadow-[0_6px_22px_rgba(0,0,0,0.2)] transition-all ${
-            storeHours?.is_peak_hours
-              ? "border-amber-800/60 bg-amber-950/20"
-              : "border-[#E2E8F0]/80"
-          }`}
+      <div className="grid grid-cols-2 gap-3">
+        <Link
+          to="/return-policy"
+          className="cart-service-pill flex min-h-16 items-center justify-center gap-2 rounded-full border border-[#C9D2DF] bg-[#FFFFFF] px-3 py-3 text-center text-[#1E293B] shadow-sm transition-colors hover:border-[#22499F]"
         >
-          <div className="flex items-center gap-3">
-            <div
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors ${
-                storeHours?.is_peak_hours
-                  ? "bg-amber-950/50 text-amber-400 border border-amber-800/60"
-                  : "bg-[#FFFFFF] text-[#22499F] border border-[#E2E8F0]"
-              }`}
-            >
-              <Truck size={20} />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-[14px] font-bold text-[#1E293B] leading-tight">
-                  {storeHours?.is_peak_hours
-                    ? (!storeHours?.peak_delivery_text || /2[–-]3\s*hours|60[–-]90/i.test(storeHours.peak_delivery_text)
-                        ? "Same Day Delivery (High Demand)"
-                        : storeHours.peak_delivery_text)
-                    : (!storeHours?.delivery_eta_text || /60[–-]90|2[–-]3\s*hours/i.test(storeHours.delivery_eta_text)
-                        ? "Same Day Local Delivery"
-                        : storeHours.delivery_eta_text)}
-                </h3>
-                {storeHours?.is_peak_hours && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-950/50 px-2.5 py-0.5 text-[11px] font-black text-amber-300 border border-amber-800/60">
-                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
-                    ⚡ High Demand
-                  </span>
-                )}
-              </div>
-              {storeHours?.is_peak_hours && (
-                <p className="mt-1 text-xs font-semibold text-amber-300 leading-snug">
-                  {(!storeHours?.peak_notice && !storeHours?.peak_notice_message) || /2[–-]3\s*hours/i.test(storeHours?.peak_notice || storeHours?.peak_notice_message || "")
-                    ? "High order volume in progress. Deliveries may arrive by late evening today."
-                    : (storeHours?.peak_notice || storeHours?.peak_notice_message)}
-                </p>
-              )}
-            </div>
-          </div>
+          <PackageX size={20} className="shrink-0 text-[#22499F]" strokeWidth={1.9} />
+          <span className="text-xs font-bold leading-snug sm:text-sm">No Return or Exchange</span>
+        </Link>
+        <div className="cart-service-pill flex min-h-16 items-center justify-center gap-2 rounded-full border border-[#C9D2DF] bg-[#FFFFFF] px-3 py-3 text-center text-[#1E293B] shadow-sm">
+          <Truck size={20} className="shrink-0 text-[#22499F]" strokeWidth={1.9} />
+          <span className="text-xs font-bold leading-snug sm:text-sm">Local Delivery</span>
         </div>
+      </div>
+
+      {storeHours?.is_peak_hours && (
+        <p className="cart-demand-notice rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs font-semibold leading-snug text-amber-950">
+          {(!storeHours?.peak_notice && !storeHours?.peak_notice_message) || /2[–-]3\s*hours/i.test(storeHours?.peak_notice || storeHours?.peak_notice_message || "")
+            ? "High order volume in progress. Deliveries may arrive by late evening today."
+            : (storeHours?.peak_notice || storeHours?.peak_notice_message)}
+        </p>
       )}
 
       {storeHours?.is_open === false && !isManualClosed && !hasScheduledOpening && (
