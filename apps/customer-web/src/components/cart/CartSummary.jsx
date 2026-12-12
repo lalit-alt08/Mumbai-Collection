@@ -134,7 +134,7 @@ function CartSummary({
       </div>
 
       {/* Policy Card */}
-      <div className="rounded-[3rem] bg-[#FFFFFF] border border-[#E2E8F0]/80 px-7 py-6 shadow-[0_8px_30px_rgba(0,0,0,0.2)] sm:rounded-[4rem] sm:px-10">
+      <div className="rounded-[22px] bg-[#FFFFFF] border border-[#E2E8F0]/80 p-5 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
         <h3 className="mb-2 text-[16px] font-bold text-[#1E293B]">
           Cancellation Policy
         </h3>
