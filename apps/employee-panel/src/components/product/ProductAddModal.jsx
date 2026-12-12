@@ -36,6 +36,7 @@ export function ProductAddModal({
           <button
             type="button"
             onClick={onClose}
+            disabled={creating}
             className="rounded-lg p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
           >
             <X size={18} />
@@ -191,7 +192,7 @@ export function ProductAddModal({
               <button
                 type="button"
                 onClick={() => cameraInputRef.current?.click()}
-                disabled={uploadingImage}
+                disabled={creating || uploadingImage}
                 className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-500 transition cursor-pointer disabled:opacity-50 shadow-2xs active:scale-95"
               >
                 <Camera size={14} />
@@ -200,7 +201,7 @@ export function ProductAddModal({
               <button
                 type="button"
                 onClick={() => galleryInputRef.current?.click()}
-                disabled={uploadingImage}
+                disabled={creating || uploadingImage}
                 className="flex items-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100 transition cursor-pointer disabled:opacity-50 active:scale-95"
               >
                 <ImageIcon size={14} />
@@ -217,6 +218,7 @@ export function ProductAddModal({
                   <button
                     type="button"
                     onClick={() => clearImagePreview(true)}
+                    disabled={creating}
                     className="absolute -top-1.5 -right-1.5 bg-black/70 hover:bg-rose-600 text-white rounded-full p-0.5 transition cursor-pointer shadow-xs"
                     title={uploadingImage ? "Cancel upload" : "Remove image"}
                   >
@@ -255,6 +257,7 @@ export function ProductAddModal({
             <button
               type="button"
               onClick={onClose}
+              disabled={creating}
               className="rounded-xl border border-gray-200 bg-white px-5 py-2.5 text-xs font-bold text-gray-600 hover:bg-gray-50 transition cursor-pointer"
             >
               Cancel

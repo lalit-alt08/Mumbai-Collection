@@ -168,6 +168,8 @@ function StoreHours() {
   const [hasUnsavedText, setHasUnsavedText] = useState(false);
   const editRevisionRef = useRef(0);
   const editorRef = useRef(null);
+  const writeInFlightRef = useRef(false);
+  const editorBusy = saving || togglingPeak || togglingOverride;
 
   // Check if weekly schedule has unsaved changes
   const isScheduleDirty = useMemo(() => {
@@ -175,6 +177,7 @@ function StoreHours() {
   }, [schedule, savedSchedule]);
 
   const loadData = async (preserveError = false, background = false) => {
+    if (background && writeInFlightRef.current) return;
     const editRevision = editRevisionRef.current;
     try {
       if (!background) setLoading(true);
@@ -182,7 +185,7 @@ function StoreHours() {
         setError("");
       }
       const data = await getStoreHours();
-      if (background && editRevision !== editRevisionRef.current) return;
+      if (background && (writeInFlightRef.current || editRevision !== editRevisionRef.current)) return;
       if (data) {
         if (!background) setHasUnsavedText(false);
         setHoursVersion(data.version || data.config?.version || 1);
@@ -238,7 +241,9 @@ function StoreHours() {
 
   // 1-Click Operational Switchboard (Instant Server Sync)
   const handleSelectOverride = async (targetMode) => {
-    if (togglingOverride || targetMode === manualOverride) return;
+    if (writeInFlightRef.current || targetMode === manualOverride) return;
+    writeInFlightRef.current = true;
+    const submittedRevision = ++editRevisionRef.current;
     try {
       setTogglingOverride(true);
       setError("");
@@ -259,7 +264,7 @@ function StoreHours() {
         if (res.version) setHoursVersion(res.version);
         setManualOverride(targetMode);
         setSavedSchedule(schedule);
-        setHasUnsavedText(false);
+        if (editRevisionRef.current === submittedRevision) setHasUnsavedText(false);
 
         if (targetMode === "closed") {
           showToast("🔴 Orders PAUSED immediately! Checkout is now blocked for customers.");
@@ -278,12 +283,16 @@ function StoreHours() {
         err.response?.data?.message || "Failed to switch store operational mode."
       );
     } finally {
+      writeInFlightRef.current = false;
       setTogglingOverride(false);
     }
   };
 
   // 1-Click Peak / Rush Mode Toggle (Instant Server Sync)
   const handleTogglePeakHours = async (forcedState = null, customParams = {}) => {
+    if (writeInFlightRef.current) return false;
+    writeInFlightRef.current = true;
+    const submittedRevision = ++editRevisionRef.current;
     try {
       setTogglingPeak(true);
       setError("");
@@ -298,51 +307,49 @@ function StoreHours() {
       if (res) {
         if (res.version) setHoursVersion(res.version);
         setIsPeakHours(Boolean(res.is_peak_hours));
+        if (editRevisionRef.current === submittedRevision && customParams.peak_delivery_text) {
+          setPeakDeliveryText(customParams.peak_delivery_text);
+          setPeakNoticeMessage(customParams.peak_notice_message);
+        }
         showToast(
           res.is_peak_hours
             ? "⚡ Peak Hours Mode ACTIVATED! Customers now see extended delivery notice."
             : "✅ Peak Hours Mode DEACTIVATED. Standard Same Day Local Delivery restored."
         );
+        return true;
       }
     } catch (err) {
       if (err.response?.status === 409) {
         setError("Store hours changed elsewhere. Copy any unsaved edits, then reload this page to review the latest settings.");
-        return;
+        return false;
       }
       setError(
         err.response?.data?.message || "Failed to toggle peak hours mode."
       );
     } finally {
+      writeInFlightRef.current = false;
       setTogglingPeak(false);
     }
+    return false;
   };
 
   // 1-Click Rush Preset Selection
   const handleSelectRushPreset = async (preset) => {
-    setPeakDeliveryText(preset.deliveryText);
-    setPeakNoticeMessage(preset.notice);
-
-    // If Peak mode is already active, instantly sync the new preset message to customers
-    if (isPeakHours) {
-      await handleTogglePeakHours(true, {
-        peak_delivery_text: preset.deliveryText,
-        peak_notice_message: preset.notice,
-      });
-      showToast(`⚡ Updated customer alert to: "${preset.label}" (${preset.tag})`);
-    } else {
-      // If peak mode was inactive, activate it in 1 click with this preset
-      await handleTogglePeakHours(true, {
-        peak_delivery_text: preset.deliveryText,
-        peak_notice_message: preset.notice,
-      });
-    }
+    return handleTogglePeakHours(true, {
+      peak_delivery_text: preset.deliveryText,
+      peak_notice_message: preset.notice,
+    });
   };
 
   // 1-Click Closed Notice Preset Selection
   const handleSelectClosedPreset = async (preset) => {
-    setClosedMessage(preset.text);
+    if (writeInFlightRef.current) return;
     if (manualOverride === "closed") {
+      writeInFlightRef.current = true;
+      const submittedRevision = ++editRevisionRef.current;
+      setTogglingOverride(true);
       try {
+        setError("");
         const res = await updateStoreHours({
           expected_version: hoursVersion,
           manual_override: "closed",
@@ -355,6 +362,7 @@ function StoreHours() {
         });
         if (res) {
           if (res.version) setHoursVersion(res.version);
+          if (editRevisionRef.current === submittedRevision) setClosedMessage(preset.text);
           showToast(`Applied notice: "${preset.label}"`);
         }
       } catch (err) {
@@ -363,8 +371,14 @@ function StoreHours() {
           return;
         }
         setError(err.response?.data?.message || "Failed to update closed message.");
+      } finally {
+        writeInFlightRef.current = false;
+        setTogglingOverride(false);
       }
     } else {
+      editRevisionRef.current += 1;
+      setClosedMessage(preset.text);
+      setHasUnsavedText(true);
       showToast(`Selected "${preset.label}" notice.`);
     }
   };
@@ -405,6 +419,9 @@ function StoreHours() {
 
   const handleSave = async (e) => {
     if (e) e.preventDefault();
+    if (writeInFlightRef.current) return;
+    writeInFlightRef.current = true;
+    const submittedRevision = ++editRevisionRef.current;
     try {
       setSaving(true);
       setError("");
@@ -424,7 +441,7 @@ function StoreHours() {
       if (res) {
         if (res.version) setHoursVersion(res.version);
         setSavedSchedule(schedule);
-        setHasUnsavedText(false);
+        if (editRevisionRef.current === submittedRevision) setHasUnsavedText(false);
         showToast(res.message || "Store operating hours updated successfully!");
       }
     } catch (err) {
@@ -437,6 +454,7 @@ function StoreHours() {
           "Failed to save changes. Please try again."
       );
     } finally {
+      writeInFlightRef.current = false;
       setSaving(false);
     }
   };
@@ -470,7 +488,7 @@ function StoreHours() {
             <button
               type="button"
               onClick={handleSave}
-              disabled={saving}
+              disabled={editorBusy}
               className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-500 transition active:scale-95 disabled:opacity-50 cursor-pointer"
             >
               {saving ? <LoadingSpinner size={13} /> : <Save size={13} />}
@@ -534,7 +552,7 @@ function StoreHours() {
           {/* Auto Schedule */}
           <button
             type="button"
-            disabled={togglingOverride}
+            disabled={editorBusy}
             onClick={() => handleSelectOverride("auto")}
             className={`flex flex-col justify-between rounded-xl border p-4 text-left transition active:scale-[0.99] cursor-pointer ${
               manualOverride === "auto"
@@ -561,7 +579,7 @@ function StoreHours() {
           {/* Pause Store Orders */}
           <button
             type="button"
-            disabled={togglingOverride}
+            disabled={editorBusy}
             onClick={() => handleSelectOverride("closed")}
             className={`flex flex-col justify-between rounded-xl border p-4 text-left transition active:scale-[0.99] cursor-pointer ${
               manualOverride === "closed"
@@ -588,7 +606,7 @@ function StoreHours() {
           {/* Force Open 24/7 */}
           <button
             type="button"
-            disabled={togglingOverride}
+            disabled={editorBusy}
             onClick={() => handleSelectOverride("open")}
             className={`flex flex-col justify-between rounded-xl border p-4 text-left transition active:scale-[0.99] cursor-pointer ${
               manualOverride === "open"
@@ -656,7 +674,7 @@ function StoreHours() {
 
           <button
             type="button"
-            disabled={togglingPeak}
+            disabled={editorBusy}
             onClick={() => handleTogglePeakHours()}
             className={`flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition active:scale-95 shrink-0 cursor-pointer ${
               isPeakHours
@@ -700,6 +718,7 @@ function StoreHours() {
                   key={preset.id}
                   type="button"
                   onClick={() => handleSelectRushPreset(preset)}
+                  disabled={editorBusy}
                   className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition active:scale-95 cursor-pointer ${
                     isCurrent
                       ? "border-amber-500 bg-amber-500 text-white shadow-2xs"
@@ -894,6 +913,7 @@ function StoreHours() {
                 key={preset.id}
                 type="button"
                 onClick={() => handleSelectClosedPreset(preset)}
+                disabled={editorBusy}
                 className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition active:scale-95 cursor-pointer ${
                   isSelected
                     ? "border-emerald-500 bg-emerald-50 text-emerald-800 font-bold"
@@ -934,7 +954,7 @@ function StoreHours() {
               <button
                 type="button"
                 onClick={handleSave}
-                disabled={saving}
+                disabled={editorBusy}
                 className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-500 transition active:scale-95 cursor-pointer disabled:opacity-50"
               >
                 {saving ? <LoadingSpinner size={12} /> : <Save size={12} />}

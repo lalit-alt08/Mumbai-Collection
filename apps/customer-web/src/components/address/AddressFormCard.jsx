@@ -380,7 +380,7 @@ export function AddressFormCard({
               closeForm();
             }}
             disabled={saving}
-            className="h-12 px-5 sm:px-6 rounded-xl border border-[#E2E8F0] bg-white/5 text-sm font-bold text-[#64748B] transition hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer active:scale-95"
+            className="store-dialog-close h-12 px-5 sm:px-6 rounded-xl border border-[#E2E8F0] hover:border-[#94A3B8] text-sm font-bold transition disabled:opacity-50 cursor-pointer active:scale-95"
           >
             Cancel
           </button>

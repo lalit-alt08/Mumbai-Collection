@@ -52,6 +52,15 @@ function Employees() {
   const [actionType, setActionType] = useState(null);
   const [rejectReason, setRejectReason] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
+  const staffMutationRef = useRef(false);
+  const closeAddModal = () => {
+    if (!staffMutationRef.current) setIsAddModalOpen(false);
+  };
+  const closeActionModal = () => {
+    if (staffMutationRef.current) return;
+    setActionTarget(null);
+    setActionType(null);
+  };
 
   // Debounce search
   useEffect(() => {
@@ -107,7 +116,8 @@ function Employees() {
   // Add / Allowlist submit handler
   const handleAddEmployee = async (e) => {
     e.preventDefault();
-    if (!addForm.email) return;
+    if (!addForm.email || staffMutationRef.current) return;
+    staffMutationRef.current = true;
 
     try {
       setAddLoading(true);
@@ -125,13 +135,15 @@ function Employees() {
     } catch (err) {
       setError(err.response?.data?.message || err.message || "Failed to request employee access.");
     } finally {
+      staffMutationRef.current = false;
       setAddLoading(false);
     }
   };
 
   // Execute Action
   const handleConfirmAction = async () => {
-    if (!actionTarget || !actionType) return;
+    if (!actionTarget || !actionType || staffMutationRef.current) return;
+    staffMutationRef.current = true;
     try {
       setActionLoading(true);
       setError("");
@@ -170,6 +182,7 @@ function Employees() {
       }
       setError(err.response?.data?.message || err.message || "Action failed.");
     } finally {
+      staffMutationRef.current = false;
       setActionLoading(false);
     }
   };
@@ -266,7 +279,7 @@ function Employees() {
           </button>
 
           <button
-            onClick={() => setIsAddModalOpen(true)}
+            onClick={() => { if (!staffMutationRef.current) setIsAddModalOpen(true); }}
             className="inline-flex items-center gap-2 rounded-xl bg-[#FF8A00] px-4 py-2.5 text-xs font-black text-white shadow-[0_4px_16px_rgba(255,138,0,0.3)] hover:bg-[#e67c00] active:scale-95 transition cursor-pointer"
           >
             <UserPlus size={15} />
@@ -480,7 +493,8 @@ function Employees() {
                           <>
                             <button
                               onClick={() => {
-                                setActionTarget(emp);
+                                if (staffMutationRef.current) return;
+                              setActionTarget(emp);
                                 setActionType("approve");
                               }}
                               className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-500 transition shadow-2xs cursor-pointer"
@@ -490,7 +504,8 @@ function Employees() {
                             </button>
                             <button
                               onClick={() => {
-                                setActionTarget(emp);
+                                if (staffMutationRef.current) return;
+                              setActionTarget(emp);
                                 setRejectReason("");
                                 setActionType("reject");
                               }}
@@ -506,7 +521,8 @@ function Employees() {
                           <>
                             <button
                               onClick={() => {
-                                setActionTarget(emp);
+                                if (staffMutationRef.current) return;
+                              setActionTarget(emp);
                                 setActionType("revoke");
                               }}
                               className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-bold text-gray-700 hover:bg-amber-50 hover:text-amber-700 hover:border-amber-200 transition cursor-pointer"
@@ -518,7 +534,8 @@ function Employees() {
 
                             <button
                               onClick={() => {
-                                setActionTarget(emp);
+                                if (staffMutationRef.current) return;
+                              setActionTarget(emp);
                                 setActionType("deactivate");
                               }}
                               className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition cursor-pointer"
@@ -534,6 +551,7 @@ function Employees() {
                           <>
                           <button
                             onClick={() => {
+                              if (staffMutationRef.current) return;
                               setActionTarget(emp);
                               setActionType("reactivate");
                             }}
@@ -545,6 +563,7 @@ function Employees() {
                           <button
                             type="button"
                             onClick={() => {
+                              if (staffMutationRef.current) return;
                               setActionTarget(emp);
                               setActionType("archive");
                             }}
@@ -560,6 +579,7 @@ function Employees() {
                           <button
                             type="button"
                             onClick={() => {
+                              if (staffMutationRef.current) return;
                               setActionTarget(emp);
                               setActionType("remove invitation");
                             }}
@@ -589,7 +609,8 @@ function Employees() {
                 <h3 className="text-base font-black text-gray-900">Add / Allowlist Staff</h3>
               </div>
               <button
-                onClick={() => setIsAddModalOpen(false)}
+                onClick={closeAddModal}
+                disabled={addLoading || actionLoading}
                 className="rounded-xl border border-gray-200 p-1.5 text-gray-400 hover:bg-gray-50 hover:text-gray-700 cursor-pointer"
               >
                 <X size={16} />
@@ -606,6 +627,7 @@ function Employees() {
                   required
                   placeholder="employee@mumbaicollection.com"
                   value={addForm.email}
+                  disabled={addLoading || actionLoading}
                   onChange={(e) => setAddForm((prev) => ({ ...prev, email: e.target.value }))}
                   className="w-full rounded-xl border border-gray-200 bg-gray-50 p-2.5 font-semibold text-gray-800 outline-none focus:border-[#FF8A00] focus:bg-white focus:ring-2 focus:ring-[#FF8A00]/20"
                 />
@@ -630,14 +652,15 @@ function Employees() {
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">
                 <button
                   type="button"
-                  onClick={() => setIsAddModalOpen(false)}
+                  onClick={closeAddModal}
+                  disabled={addLoading || actionLoading}
                   className="rounded-xl border border-gray-200 px-4 py-2 font-bold text-gray-700 hover:bg-gray-50 transition cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={addLoading || !addForm.email}
+                  disabled={addLoading || actionLoading || !addForm.email}
                   className="rounded-xl bg-[#FF8A00] px-5 py-2 font-extrabold text-white shadow-xs hover:bg-[#e67c00] active:scale-95 transition disabled:opacity-40 cursor-pointer"
                 >
                   {addLoading ? "Processing..." : "Submit Staff Access"}
@@ -665,10 +688,8 @@ function Employees() {
                 </h3>
               </div>
               <button
-                onClick={() => {
-                  setActionTarget(null);
-                  setActionType(null);
-                }}
+                onClick={closeActionModal}
+                disabled={actionLoading || addLoading}
                 className="rounded-xl border border-gray-200 p-1.5 text-gray-400 hover:bg-gray-50 hover:text-gray-700 cursor-pointer"
               >
                 <X size={16} />
@@ -759,10 +780,8 @@ function Employees() {
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">
               <button
                 type="button"
-                onClick={() => {
-                  setActionTarget(null);
-                  setActionType(null);
-                }}
+                onClick={closeActionModal}
+                disabled={actionLoading || addLoading}
                 className="rounded-xl border border-gray-200 px-4 py-2 text-xs font-bold text-gray-700 hover:bg-gray-50 transition cursor-pointer"
               >
                 Cancel
@@ -770,7 +789,7 @@ function Employees() {
               <button
                 type="button"
                 disabled={
-                  actionLoading ||
+                  actionLoading || addLoading ||
                   ((actionType === "approve" || actionType === "reactivate") && Boolean(actionTarget.is_google_only))
                 }
                 onClick={handleConfirmAction}

@@ -125,6 +125,8 @@ function Products() {
   const pendingMediaIdRef = useRef(null);
   const uploadAbortControllerRef = useRef(null);
   const productCreateIdempotencyRef = useRef(null);
+  const creatingRef = useRef(false);
+  const imageOperationRef = useRef(0);
 
   useEffect(() => {
     imagePreviewRef.current = imagePreview;
@@ -136,6 +138,8 @@ function Products() {
 
   // Safely revoke object URL, abort active upload, and clear image preview state (with optional pending cleanup)
   const clearImagePreview = (shouldCleanup = false) => {
+    if (creatingRef.current) return;
+    imageOperationRef.current += 1;
     if (uploadAbortControllerRef.current) {
       try {
         uploadAbortControllerRef.current.abort();
@@ -149,6 +153,7 @@ function Products() {
       URL.revokeObjectURL(imagePreviewRef.current);
     }
     setImagePreview("");
+    imagePreviewRef.current = "";
     if (shouldCleanup && pendingMediaIdRef.current) {
       const idToClean = pendingMediaIdRef.current;
       pendingMediaIdRef.current = null;
@@ -160,6 +165,7 @@ function Products() {
   // Cleanup object URL and abort controller on unmount
   useEffect(() => {
     return () => {
+      imageOperationRef.current += 1;
       if (uploadAbortControllerRef.current) {
         try {
           uploadAbortControllerRef.current.abort();
@@ -172,6 +178,7 @@ function Products() {
   }, []);
 
   const handleCloseAddModal = () => {
+    if (creatingRef.current) return;
     clearImagePreview(true);
     setShowAddModal(false);
   };
@@ -563,6 +570,7 @@ function Products() {
 
   const handleDeleteProduct = async (product) => {
     if (!product || isDeletingRef.current || deletingId) return;
+    const submittedViewKey = listViewKeyRef.current;
 
     try {
       isDeletingRef.current = true;
@@ -571,7 +579,11 @@ function Products() {
       if (res.success) {
         showToast(`Product "${product.name}" moved to Trash.`);
         setDeleteConfirmProduct(null);
-        fetchProductList({ silent: true });
+        if (listViewKeyRef.current === submittedViewKey && products.length === 1 && page > 1) {
+          setPage(page - 1);
+        } else {
+          await fetchProductListRef.current?.({ silent: false });
+        }
       } else {
         showToast(res.message || "Failed to delete product.", "error");
       }
@@ -587,6 +599,7 @@ function Products() {
   };
 
   const handleImageFileChange = async (e) => {
+    if (creatingRef.current) return;
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -610,21 +623,19 @@ function Products() {
       return;
     }
 
-    // If a previous pending image was uploaded without creating a product, safely clean it up
-    if (pendingMediaIdRef.current) {
-      const oldMediaId = pendingMediaIdRef.current;
-      pendingMediaIdRef.current = null;
-      deleteMedia(oldMediaId).catch(() => {});
-    }
-
-    // Revoke any previous preview object URL before creating a new one
-    clearImagePreview(false);
+    // Keep the working attachment and preview until its replacement succeeds.
+    uploadAbortControllerRef.current?.abort();
+    const operation = ++imageOperationRef.current;
+    const isCurrent = () => imageOperationRef.current === operation;
+    setUploadingImage(true);
+    setUploadProgress(0);
 
     // Compress image client-side before upload (max 1600px, WebP 0.85 with JPEG fallback)
     let fileToUpload = file;
     try {
       fileToUpload = await compressImage(file);
     } catch (err) {
+      if (!isCurrent()) return;
       if (isHeicFile(file) || err?.code === "HEIC_UNSUPPORTED") {
         showToast(
           `"${file.name}" is in HEIC format and not supported directly by your browser. Please select JPEG, PNG, or WebP.`,
@@ -632,10 +643,13 @@ function Products() {
         );
         if (galleryInputRef.current) galleryInputRef.current.value = "";
         if (cameraInputRef.current) cameraInputRef.current.value = "";
+        setUploadingImage(false);
         return;
       }
       // Fall back to original file if compression fails on standard images
     }
+
+    if (!isCurrent()) return;
 
     if (isHeicFile(fileToUpload)) {
       showToast(
@@ -644,16 +658,15 @@ function Products() {
       );
       if (galleryInputRef.current) galleryInputRef.current.value = "";
       if (cameraInputRef.current) cameraInputRef.current.value = "";
+      setUploadingImage(false);
       return;
     }
 
     if (fileToUpload.size > MAX_FILE_SIZE_BYTES) {
       showToast("Image file size must be less than 5MB after compression.", "error");
+      setUploadingImage(false);
       return;
     }
-
-    const previewUrl = URL.createObjectURL(fileToUpload);
-    setImagePreview(previewUrl);
 
     const controller = new AbortController();
     uploadAbortControllerRef.current = controller;
@@ -664,7 +677,7 @@ function Products() {
       const res = await uploadProductImage(fileToUpload, {
         signal: controller.signal,
         onUploadProgress: (progressEvent) => {
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted || !isCurrent()) return;
           const percent = progressEvent.total
             ? Math.round((progressEvent.loaded * 100) / progressEvent.total)
             : 50;
@@ -672,17 +685,26 @@ function Products() {
         },
       });
 
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || !isCurrent()) return;
 
       if (res.success && (res.url || res.id)) {
+        const oldMediaId = pendingMediaIdRef.current;
+        const oldPreview = imagePreviewRef.current;
+        const previewUrl = URL.createObjectURL(fileToUpload);
+        imagePreviewRef.current = previewUrl;
+        setImagePreview(previewUrl);
+        if (oldPreview?.startsWith("blob:")) URL.revokeObjectURL(oldPreview);
         setUploadProgress(100);
         setNewProduct((prev) => ({ ...prev, image_url: res.url, media_id: res.id }));
         pendingMediaIdRef.current = res.id;
+        if (oldMediaId && oldMediaId !== res.id) deleteMedia(oldMediaId).catch(() => {});
         showToast("Image uploaded to WordPress Media Library!");
+      } else {
+        showToast("Image upload failed. Please try again.", "error");
       }
     } catch (err) {
       if (
-        controller.signal.aborted ||
+        !isCurrent() || controller.signal.aborted ||
         err.name === "AbortError" ||
         err.name === "CanceledError" ||
         err.code === "ERR_CANCELED"
@@ -690,19 +712,21 @@ function Products() {
         return;
       }
       showToast(err.response?.data?.message || "Failed to upload image.", "error");
-      clearImagePreview(false);
     } finally {
       if (uploadAbortControllerRef.current === controller) {
         uploadAbortControllerRef.current = null;
       }
-      setUploadingImage(false);
-      if (galleryInputRef.current) galleryInputRef.current.value = "";
-      if (cameraInputRef.current) cameraInputRef.current.value = "";
+      if (isCurrent()) {
+        setUploadingImage(false);
+        if (galleryInputRef.current) galleryInputRef.current.value = "";
+        if (cameraInputRef.current) cameraInputRef.current.value = "";
+      }
     }
   };
 
   const handleCreateProduct = async (e) => {
     e.preventDefault();
+    if (creatingRef.current || uploadingImage) return;
     if (!newProduct.name.trim()) {
       showToast("Product name is required.", "error");
       return;
@@ -730,6 +754,7 @@ function Products() {
     }
 
     try {
+      creatingRef.current = true;
       setCreating(true);
       const payload = {
         ...newProduct,
@@ -768,12 +793,14 @@ function Products() {
           subcategory_id: "",
         });
         productCreateIdempotencyRef.current = null;
+        creatingRef.current = false;
         clearImagePreview(false);
         fetchProductList();
       }
     } catch (err) {
       showToast(err.response?.data?.message || "Failed to create product.", "error");
     } finally {
+      creatingRef.current = false;
       setCreating(false);
     }
   };
