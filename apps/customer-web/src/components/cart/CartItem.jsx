@@ -2,7 +2,7 @@ import { Minus, Plus } from "lucide-react";
 import { getCatalogImageUrl, PRODUCT_PLACEHOLDER_URL } from "../../utils/imageUtils";
 import { cleanProductTitle } from "../../utils/productUtils";
 
-function CartItem({ item, updatingKey, editsLocked = false, onDecrease, onIncrease, onResolveStock }) {
+function CartItem({ item, updatingKey, editsLocked = false, grouped = false, onDecrease, onIncrease, onResolveStock }) {
   const price = Number(item.prices?.price) / 100;
   const regularPrice = item.prices?.regular_price
     ? Number(item.prices.regular_price) / 100
@@ -32,9 +32,11 @@ function CartItem({ item, updatingKey, editsLocked = false, onDecrease, onIncrea
     <div
       data-stock-issue={isOutOfStock ? "true" : undefined}
       tabIndex={isOutOfStock ? -1 : undefined}
-      className={`flex items-center gap-3 rounded-[18px] p-3 shadow-[0_6px_22px_rgba(0,0,0,0.2)] transition-all duration-300 hover:-translate-y-0.5 ${
+      className={`flex items-center gap-3 rounded-[18px] p-3 ${grouped ? "" : "shadow-[0_6px_22px_rgba(0,0,0,0.2)] transition-all duration-300 hover:-translate-y-0.5"} ${
         isOutOfStock
           ? "cart-item-stock-issue border"
+          : grouped
+          ? "bg-[#FFFFFF]"
           : "bg-[#FFFFFF] border border-[#E2E8F0]/80 hover:border-[#22499F]/50"
       }`}
     >

@@ -1105,8 +1105,8 @@ function Cart() {
           )}
 
           {/* Product Items List */}
-          <div className="space-y-4">
-            {(cart?.items || []).map((item) => {
+          <div className={(cart?.items?.length || 0) > 1 ? "rounded-[18px] border border-[#E2E8F0]/80 bg-[#FFFFFF] p-1 shadow-[0_6px_22px_rgba(0,0,0,0.2)]" : ""}>
+            {(cart?.items || []).map((item, index) => {
               const liveStock = stockCheckMap[item.key] || stockCheckMap[item.id];
               const heldQuantity = getHeldQuantityForPendingCheckout(item, activePendingPayment);
               const isHeldForCheckout = heldQuantity > 0 && !outOfStockItems.includes(item);
@@ -1120,21 +1120,23 @@ function Cart() {
                    Boolean(item.isOutOfStock));
 
               return (
-                <CartItem
-                  key={item.key}
-                  item={{
-                    ...item,
-                    isOutOfStock: isItemOutOfStock,
-                    isHeldForCheckout,
-                    availableStock: typeof liveStock?.availableStock === "number" ? liveStock.availableStock + heldQuantity : liveStock?.availableStock,
-                    backordersAllowed: liveStock?.backordersAllowed,
-                  }}
-                  updatingKey={updatingKey}
-                  editsLocked={cartEditsLocked}
-                  onDecrease={handleDecreaseQuantity}
-                  onIncrease={handleIncreaseQuantity}
-                  onResolveStock={handleResolveStock}
-                />
+                <div key={item.key} className={index > 0 ? "border-t border-[#E2E8F0]/80" : ""}>
+                  <CartItem
+                    item={{
+                      ...item,
+                      isOutOfStock: isItemOutOfStock,
+                      isHeldForCheckout,
+                      availableStock: typeof liveStock?.availableStock === "number" ? liveStock.availableStock + heldQuantity : liveStock?.availableStock,
+                      backordersAllowed: liveStock?.backordersAllowed,
+                    }}
+                    updatingKey={updatingKey}
+                    grouped={(cart?.items?.length || 0) > 1}
+                    editsLocked={cartEditsLocked}
+                    onDecrease={handleDecreaseQuantity}
+                    onIncrease={handleIncreaseQuantity}
+                    onResolveStock={handleResolveStock}
+                  />
+                </div>
               );
             })}
           </div>
