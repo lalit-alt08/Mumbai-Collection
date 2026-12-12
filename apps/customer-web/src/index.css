@@ -148,9 +148,12 @@ html[data-store-theme="dark"] .account-setup :focus-visible {
 .cart-item-stock-issue { background: #FFF4F3; border-color: #D98A94; }
 .cart-item-sold-out { background: #FCE5E7; border-color: #D98A94; color: #852532; }
 .home-page-background { background-color: #EAF3DF; }
+.storefront-header-surface {
+  --header-background: 240 248 232;
+  background-image: linear-gradient(to bottom, rgb(var(--header-background) / 18%), rgb(var(--header-background) / 84%));
+}
 .home-page-header {
-  background-color: transparent;
-  background-image: linear-gradient(to bottom, rgb(234 243 223 / 42%) 0%, rgb(234 243 223 / 82%) 100%);
+  --header-background: 234 243 223;
 }
 html[data-store-theme="dark"] .home-page-background {
   background-color: #1F272E;
@@ -160,9 +163,8 @@ html[data-store-theme="dark"] .home-page-background {
   background-size: 100% 800px;
   background-repeat: repeat-y;
 }
-html[data-store-theme="dark"] .home-page-header {
-  background-color: transparent;
-  background-image: linear-gradient(to bottom, rgb(31 39 46 / 42%) 0%, rgb(31 39 46 / 82%) 100%);
+html[data-store-theme="dark"] .storefront-header-surface {
+  --header-background: 31 39 46;
 }
 @keyframes section-accent-pulse {
   0%, 100% { opacity: 0.9; transform: scaleY(0.94); }

@@ -74,11 +74,6 @@ function Header({ isSearchActive, onSearchActiveChange }) {
     };
   }, [isHomePage]);
 
-  // Seamlessly mix the page color all the way to the top status bar while letting particles show through
-  const headerBgClass = isHomePage
-    ? "home-page-header"
-    : "bg-[#F0F8E8]";
-
   // Clean, razor-sharp, solid surface with crisp border
   const surfaceClasses = "appearance-pill-surface bg-[#FFFFFF] border border-[#E2E8F0] shadow-xs";
 
@@ -89,7 +84,7 @@ function Header({ isSearchActive, onSearchActiveChange }) {
   return (
     <header
       id="storefront-header"
-      className={`sticky z-50 w-full ${headerBgClass} px-3 sm:px-4 md:px-8 pb-2 sm:pb-2.5 md:pb-3`}
+      className={`storefront-header-surface sticky z-50 w-full px-3 sm:px-4 md:px-8 pb-2 sm:pb-2.5 md:pb-3 ${isHomePage ? "home-page-header" : ""}`}
       style={{
         top: isHomePage && !isInputFocused && !isSearchActive
           ? `calc(var(--network-banner-height, 0px) - ${searchAreaHeight}px)`
@@ -104,6 +99,18 @@ function Header({ isSearchActive, onSearchActiveChange }) {
             {/* ================= CENTERED BRAND LOGO ABOVE SEARCH BAR ================= */}
             {!isSearchPage && (
               <div className="mb-2 sm:mb-2.5 flex items-center justify-center">
+                {/* Key out the opaque preview backgrounds. The light artwork
+                    has low green values, and the dark artwork has high red values. */}
+                <svg aria-hidden="true" width="0" height="0" className="absolute">
+                  <defs>
+                    <filter id="storefront-logo-light" colorInterpolationFilters="sRGB">
+                      <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 -1.31 0 0 1.15" />
+                    </filter>
+                    <filter id="storefront-logo-dark" colorInterpolationFilters="sRGB">
+                      <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.28 0 0 0 -0.25" />
+                    </filter>
+                  </defs>
+                </svg>
                 <Link
                   to="/"
                   onClick={() => triggerHaptic("light")}
@@ -111,11 +118,12 @@ function Header({ isSearchActive, onSearchActiveChange }) {
                   className="inline-flex max-w-[82%] items-center justify-center shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#22499F]/50 rounded-lg"
                 >
                   <img
-                    src={theme === "dark" ? "/logo-dark.png" : "/logo-light.png"}
+                    src={theme === "dark" ? "/wordmark-dark.png" : "/wordmark-light.png"}
                     alt="Mumbai Collection"
-                    width={912}
-                    height={182}
+                    width={1000}
+                    height={208}
                     decoding="async"
+                    style={{ filter: theme === "dark" ? "url(#storefront-logo-dark)" : "url(#storefront-logo-light)" }}
                     className="h-11 sm:h-12 md:h-14 w-auto max-w-full object-contain select-none"
                   />
                 </Link>
