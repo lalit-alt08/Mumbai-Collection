@@ -57,7 +57,7 @@ function createParticles(width, height, isDark) {
 
 /**
  * Ambient drifting particle field rendered on the Home page in both dark and light mode.
- * Intentionally runs on mobile regardless of reduced-motion or low-power settings.
+ * Keeps animating while visible, including when reduced motion is enabled.
  */
 export default function DarkParticlesBackground() {
   const canvasRef = useRef(null);

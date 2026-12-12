@@ -52,7 +52,7 @@ test("Product JSON-LD Offer Schema & PWA Safe Reload Suite", async (t) => {
   });
 
   await t.test("5. Standalone PWA freshness check defers reload on checkout, payment return, and reset-password flows", () => {
-    const html = fs.readFileSync(indexHtmlPath, "utf8");
+    const html = fs.readFileSync(indexHtmlPath, "utf8") + fs.readFileSync(resolve(__dirname, "../src/pwa/bootstrap.js"), "utf8");
     assert.match(html, /pendingPwaUpdate/);
     assert.match(html, /\/checkout/);
     assert.match(html, /\/reset-password/);

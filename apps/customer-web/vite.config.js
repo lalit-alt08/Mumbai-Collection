@@ -1,6 +1,22 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+
+function pwaBootstrap() {
+  const source = readFileSync(new URL("./src/pwa/bootstrap.js", import.meta.url), "utf8");
+  const fileName = `assets/pwa-bootstrap-${createHash("sha256").update(source).digest("hex").slice(0, 12)}.js`;
+  let building = false;
+  return {
+    name: "pwa-bootstrap",
+    configResolved(config) { building = config.command === "build"; },
+    transformIndexHtml(html) {
+      return html.replace("/__PWA_BOOTSTRAP__", building ? `/${fileName}` : "/src/pwa/bootstrap.js");
+    },
+    generateBundle() { this.emitFile({ type: "asset", fileName, source }); },
+  };
+}
 
 function homepageBannerPreload() {
   let wordpressHost = "";
@@ -22,7 +38,7 @@ function homepageBannerPreload() {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), homepageBannerPreload()],
+  plugins: [react(), tailwindcss(), homepageBannerPreload(), pwaBootstrap()],
 
   optimizeDeps: {
     include: [

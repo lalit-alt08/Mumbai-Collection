@@ -155,108 +155,22 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-      rel="stylesheet"
+      rel="stylesheet" media="print" data-store-font
     />
-    <script>
-      (function () {
-        try {
-          var isAppleStandalone = window.navigator.standalone === true;
-          if (isAppleStandalone) {
-            document.documentElement.classList.add("is-apple-standalone");
-            var viewport = document.querySelector('meta[name="viewport"]');
-            viewport.content = viewport.content.replace("viewport-fit=cover", "viewport-fit=auto");
-          }
-          var isStandalone =
-            isAppleStandalone ||
-            (window.matchMedia &&
-              window.matchMedia("(display-mode: standalone)").matches);
-          if (isStandalone) {
-            document.documentElement.classList.add("is-standalone");
-
-            // Auto-refresh standalone PWA on safe browse routes whenever a newer deployment exists on server
-            var pendingPwaUpdate = false;
-            var SENSITIVE_PWA_ROUTES = [
-              "/checkout",
-              "/cart",
-              "/reset-password",
-              "/profile",
-              "/addresses",
-              "/orders",
-              "/login",
-              "/register",
-              "/forgot-password"
-            ];
-
-            var isSafeForPwaReload = function () {
-              var path = (window.location.pathname || "/").toLowerCase();
-              for (var i = 0; i < SENSITIVE_PWA_ROUTES.length; i++) {
-                if (path === SENSITIVE_PWA_ROUTES[i] || path.indexOf(SENSITIVE_PWA_ROUTES[i] + "/") === 0) {
-                  return false;
-                }
-              }
-              var active = document.activeElement;
-              if (active) {
-                var tag = active.tagName;
-                if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || active.isContentEditable) {
-                  return false;
-                }
-              }
-              if (document.querySelector('[role="dialog"], [aria-modal="true"]')) {
-                return false;
-              }
-              return true;
-            };
-
-            var applyPendingPwaReload = function () {
-              if (pendingPwaUpdate && isSafeForPwaReload()) {
-                window.location.reload();
-              }
-            };
-
-            var checkPwaFreshness = function () {
-              if (pendingPwaUpdate) {
-                applyPendingPwaReload();
-                return;
-              }
-              fetch('/index.html?pwa_check=' + Date.now(), { cache: 'no-store' })
-                .then(function (res) { return res.ok ? res.text() : ''; })
-                .then(function (html) {
-                  if (!html) return;
-                  var currentScript = document.querySelector('script[src*="/assets/index-"]');
-                  if (currentScript && currentScript.src) {
-                    var filename = currentScript.src.split('/').pop();
-                    if (filename && html.indexOf(filename) === -1 && html.indexOf('/assets/index-') !== -1) {
-                      pendingPwaUpdate = true;
-                      applyPendingPwaReload();
-                    }
-                  }
-                })
-                .catch(function () {});
-            };
-
-            var origPushState = window.history.pushState;
-            window.history.pushState = function () {
-              var result = origPushState.apply(this, arguments);
-              setTimeout(applyPendingPwaReload, 0);
-              return result;
-            };
-            window.addEventListener('popstate', function () {
-              setTimeout(applyPendingPwaReload, 0);
-            });
-
-            setTimeout(checkPwaFreshness, 1000);
-            document.addEventListener('visibilitychange', function () {
-              if (document.visibilityState === 'visible') {
-                checkPwaFreshness();
-              }
-            });
-          }
-        } catch (e) {}
-      })();
-    </script>
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&amp;display=swap" /></noscript>
+    <script defer src="/__PWA_BOOTSTRAP__"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <style>
+      #mc-boot { min-height: 100vh; min-height: 100dvh; display: grid; place-content: center; gap: 16px; text-align: center; padding: 24px; box-sizing: border-box; background: #F0F8E8; color: #1E293B; font: 600 18px/1.5 system-ui, sans-serif; }
+      #mc-boot .mc-boot-brand { display: none; }
+      html.is-standalone #mc-boot .mc-boot-brand { display: block; }
+      @media (display-mode: standalone) { #mc-boot .mc-boot-brand { display: block; } }
+      html[data-store-theme="dark"] #mc-boot { background: #1F272E; color: #FAF8F4; }
+      #mc-boot img { margin: auto; border-radius: 20px; }
+      #mc-boot-retry { border-radius: 999px; padding: 12px 24px; border: 1px solid #94A3B8; background: #22499F; color: white; font: inherit; cursor: pointer; }
+    </style>
+    <div id="root"><div id="mc-boot" role="status" aria-live="polite"><img class="mc-boot-brand" src="/icons/icon-192.png" width="64" height="64" alt="" /><span class="mc-boot-brand">Mumbai Collection</span><span>Loading...</span><button id="mc-boot-retry" type="button" hidden>Try again</button><noscript>Please enable JavaScript to open the store.</noscript></div></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

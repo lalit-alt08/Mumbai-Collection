@@ -1,86 +1,87 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useLocation } from "react-router-dom";
+import { safeSessionStorage } from "../../utils/safeStorage.js";
 import { X, Download } from "lucide-react";
 
 export default function InstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [showPrompt, setShowPrompt] = useState(false);
 
+  const { pathname } = useLocation();
+  const allowed = ["/", "/categories"].includes(pathname);
+  const [isIOS, setIsIOS] = useState(false);
+  const [showInstructions, setShowInstructions] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const busyRef = useRef(false);
+  const timerRef = useRef(null);
+  const mountedRef = useRef(false);
+
   useEffect(() => {
-    // 1. Strict Android Mobile Only: Filter out iOS and all Desktop devices
-    if (typeof window === "undefined" || !window.navigator) return;
-
-    const ua = (window.navigator.userAgent || "").toLowerCase();
-    const isAndroid = /android/i.test(ua);
-    const isMobile = /mobile/i.test(ua);
-
-    // Only proceed on Android mobile devices
-    if (!isAndroid || !isMobile) {
-      return;
-    }
-
-    // 2. Check if already installed / running in standalone mode
-    const isStandalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      window.navigator.standalone === true ||
-      localStorage.getItem("mumbai_pwa_installed") === "true";
-
-    if (isStandalone) {
-      return;
-    }
-
-    // 3. Check if user dismissed the prompt in this session
-    const isDismissed = sessionStorage.getItem("mumbai_pwa_dismissed");
-    if (isDismissed) {
-      return;
-    }
-
-    // 4. Android Chromium: Listen for beforeinstallprompt event
-    const handleBeforeInstallPrompt = (e) => {
-      e.preventDefault();
-      setDeferredPrompt(e);
-      // Show prompt after a short delay
-      setTimeout(() => {
-        setShowPrompt(true);
-      }, 2000);
+    mountedRef.current = true;
+    const standalone = window.matchMedia?.("(display-mode: standalone)").matches || navigator.standalone === true;
+    if (standalone || safeSessionStorage.getItem("mumbai_pwa_dismissed")) return () => { mountedRef.current = false; };
+    const ua = navigator.userAgent || "";
+    const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+    if (!ios && !/Android/i.test(ua)) return () => { mountedRef.current = false; };
+    setIsIOS(ios);
+    let dismissed = false;
+    const schedulePrompt = (delay) => {
+      clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+        if (mountedRef.current && !dismissed) setShowPrompt(true);
+      }, delay);
     };
-
-    const handleAppInstalled = () => {
-      localStorage.setItem("mumbai_pwa_installed", "true");
+    if (ios) schedulePrompt(8000);
+    const onPrompt = (event) => {
+      // A real browser event is authoritative even after a previous uninstall.
+      if (dismissed || safeSessionStorage.getItem("mumbai_pwa_dismissed") || window.matchMedia?.("(display-mode: standalone)").matches) return;
+      event.preventDefault();
+      setDeferredPrompt(event);
+      schedulePrompt(2000);
+    };
+    const onInstalled = () => {
+      dismissed = true;
+      clearTimeout(timerRef.current);
       setShowPrompt(false);
       setDeferredPrompt(null);
     };
-
-    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
-    window.addEventListener("appinstalled", handleAppInstalled);
-
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
     return () => {
-      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
-      window.removeEventListener("appinstalled", handleAppInstalled);
+      mountedRef.current = false;
+      clearTimeout(timerRef.current);
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
     };
   }, []);
 
   const handleInstallClick = async () => {
-    if (!deferredPrompt) {
-      return;
+    if (isIOS) { setShowInstructions(true); return; }
+    if (!deferredPrompt || busyRef.current) return;
+    busyRef.current = true;
+    setInstalling(true);
+    try {
+      await deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+    } catch {
+      // Browser menus remain available if this one-use prompt becomes invalid.
+    } finally {
+      busyRef.current = false;
+      if (mountedRef.current) {
+        setInstalling(false);
+        setShowPrompt(false);
+        setDeferredPrompt(null);
+      }
     }
-
-    deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === "accepted") {
-      localStorage.setItem("mumbai_pwa_installed", "true");
-      setShowPrompt(false);
-    }
-    setDeferredPrompt(null);
   };
 
   const handleDismiss = () => {
+    clearTimeout(timerRef.current);
     setShowPrompt(false);
-    sessionStorage.setItem("mumbai_pwa_dismissed", "true");
+    safeSessionStorage.setItem("mumbai_pwa_dismissed", "true");
   };
 
-  if (!showPrompt || !deferredPrompt) {
-    return null;
-  }
+  if (!allowed || !showPrompt || (!isIOS && !deferredPrompt)) return null;
 
   return (
     <aside
@@ -100,8 +101,8 @@ export default function InstallPrompt() {
           <h4 className="text-[14px] font-bold text-[#1E293B] truncate">
             Mumbai Collection
           </h4>
-          <p className="text-[12px] text-[#64748B] truncate">
-            Install app for faster shopping
+          <p className="text-[12px] text-[#64748B]">
+            {showInstructions ? "Tap Share, then Add to Home Screen." : "Add the store to your Home Screen"}
           </p>
         </div>
 
@@ -109,10 +110,11 @@ export default function InstallPrompt() {
         <div className="flex items-center gap-2">
           <button
             onClick={handleInstallClick}
+            disabled={installing}
             className="flex items-center gap-1.5 rounded-xl bg-[#22499F] px-3.5 py-2 text-[13px] font-extrabold text-[#FFFFFF] transition-all hover:bg-[#1B3B82] active:scale-95 cursor-pointer"
           >
             <Download size={15} strokeWidth={2.5} />
-            <span>Install</span>
+            <span>{isIOS ? "How" : installing ? "Opening..." : "Install"}</span>
           </button>
 
           <button
