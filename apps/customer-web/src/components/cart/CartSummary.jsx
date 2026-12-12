@@ -65,12 +65,12 @@ function CartSummary({
       <div className="grid grid-cols-2 gap-3">
         <Link
           to="/return-policy"
-          className="cart-service-pill flex min-h-12 items-center justify-center gap-1.5 rounded-[18px] border border-[#C9D2DF] bg-[#FFFFFF] px-2.5 py-2 text-[#1E293B] shadow-sm transition-colors hover:border-[#22499F] sm:gap-2 sm:px-5"
+          className="cart-service-pill flex min-h-12 items-center justify-center gap-1.5 rounded-full border border-[#C9D2DF] bg-[#FFFFFF] px-2.5 py-2 text-[#1E293B] shadow-sm transition-colors hover:border-[#22499F] sm:gap-2 sm:px-5"
         >
           <PackageX size={20} className="shrink-0 text-[#22499F]" strokeWidth={1.9} />
           <span className="min-w-0 text-left text-[11px] font-bold leading-snug sm:text-sm">No Return or Exchange</span>
         </Link>
-        <div className="cart-service-pill flex min-h-12 items-center justify-center gap-2 rounded-[18px] border border-[#C9D2DF] bg-[#FFFFFF] px-3 py-2 text-center text-[#1E293B] shadow-sm">
+        <div className="cart-service-pill flex min-h-12 items-center justify-center gap-2 rounded-full border border-[#C9D2DF] bg-[#FFFFFF] px-3 py-2 text-center text-[#1E293B] shadow-sm">
           <Truck size={20} className="shrink-0 text-[#22499F]" strokeWidth={1.9} />
           <span className="text-xs font-bold leading-snug sm:text-sm">Local Delivery</span>
         </div>
