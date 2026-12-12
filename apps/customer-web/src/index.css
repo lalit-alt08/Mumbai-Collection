@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+.store-dialog-close { background-color: transparent; color: #64748B; }
+.store-dialog-close:hover, .store-dialog-close:focus-visible { background-color: #E2E8F0; color: #1E293B; }
+.store-dialog-close:focus-visible { outline: 2px solid #22499F; outline-offset: 2px; }
+html[data-store-theme="dark"] .store-dialog-close { background-color: transparent; color: #D1D5D8; }
+html[data-store-theme="dark"] .store-dialog-close:hover, html[data-store-theme="dark"] .store-dialog-close:focus-visible { background-color: #4B535C; color: #FAF8F4; }
+html[data-store-theme="dark"] .store-dialog-close:focus-visible { outline-color: #FFBF80; }
+
 /* Keep page-level backgrounds transparent so the shared particle field is visible. */
 .storefront-layout > main > :is([class*="min-h-screen"], [class*="min-h-[100"])[class*="bg-[#F0F8E8]"] {
   background-color: transparent !important;
@@ -169,6 +176,31 @@ html[data-store-theme="dark"] .home-page-header {
 html[data-store-theme="dark"] .home-section-accent {
   background: linear-gradient(180deg, #FF942F 0%, #FFBF80 100%);
   box-shadow: 0 0 10px rgb(255 148 47 / 32%);
+}
+@keyframes hero-beam-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.hero-beam-gradient {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 235deg,
+    #38BDF8 275deg,
+    #6366F1 312deg,
+    #A855F7 342deg,
+    transparent 360deg
+  );
+  animation: hero-beam-spin 4.5s linear infinite;
+}
+html[data-store-theme="dark"] .hero-beam-gradient {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 235deg,
+    #38BDF8 275deg,
+    #818CF8 312deg,
+    #FFBF80 342deg,
+    transparent 360deg
+  );
 }
 /* Dark checklist colors take precedence over the light Tailwind utilities. */
 html[data-store-theme="dark"] .return-eligible-card {

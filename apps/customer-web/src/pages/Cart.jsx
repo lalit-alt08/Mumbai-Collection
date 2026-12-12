@@ -175,12 +175,14 @@ function Cart() {
 
   // Shared Cart State
   const [sharedModalOpen, setSharedModalOpen] = useState(false);
+  const [sharedSessionId, setSharedSessionId] = useState(0);
   const [sharedItems, setSharedItems] = useState([]);
   const [catalogProducts, setCatalogProducts] = useState([]);
   const [verifyingShared, setVerifyingShared] = useState(false);
   const [sharedError, setSharedError] = useState("");
   const [sharedErrorMode, setSharedErrorMode] = useState("");
   const sharedHandledRef = useRef(null);
+  const sharedVerificationRef = useRef(0);
   const [actionError, setActionError] = useState("");
   const actionErrorTimerRef = useRef(null);
 
@@ -195,6 +197,8 @@ function Cart() {
 
   useEffect(() => {
     return () => {
+      sharedVerificationRef.current += 1;
+      sharedHandledRef.current = null;
       if (shareTimerRef.current) {
         clearTimeout(shareTimerRef.current);
       }
@@ -212,9 +216,13 @@ function Cart() {
     if (!parsed || parsed.length === 0) return;
 
     sharedHandledRef.current = location.search;
+    const verificationId = ++sharedVerificationRef.current;
+    const isCurrentVerification = () => sharedVerificationRef.current === verificationId;
     setSharedItems(parsed);
+    setSharedSessionId((current) => current + 1);
     setSharedModalOpen(true);
     setVerifyingShared(true);
+    setCatalogProducts([]);
     setSharedError("");
     setSharedErrorMode("");
 
@@ -223,6 +231,7 @@ function Cart() {
         parsed.map((item) => item.id),
         { details: "selection" }
       );
+      if (!isCurrentVerification()) return;
       const productsById = new Map(
         hydratedProducts.map((product) => [Number(product.id), product])
       );
@@ -391,10 +400,12 @@ function Cart() {
       // large shared cart cannot fan out dozens of simultaneous WordPress calls.
       const results = [];
       for (let index = 0; index < parsed.length; index += 3) {
+        if (!isCurrentVerification()) return;
         const group = await Promise.allSettled(parsed.slice(index, index + 3).map(verifyItem));
         results.push(...group);
       }
 
+      if (!isCurrentVerification()) return;
       if (results.some((result) => result.status === "rejected")) {
         throw new Error("Some items could not be verified.");
       }
@@ -408,11 +419,12 @@ function Cart() {
         setSharedError("None of the shared items are currently available.");
       }
     } catch {
+      if (!isCurrentVerification()) return;
       sharedHandledRef.current = false;
       setSharedErrorMode("verify");
       setSharedError("Could not verify shared items. Please check your connection and retry.");
     } finally {
-      setVerifyingShared(false);
+      if (isCurrentVerification()) setVerifyingShared(false);
     }
   }, [location.search]);
 
@@ -486,7 +498,7 @@ function Cart() {
     }
   };
 
-  const handleApplySharedItems = async ({ replace = false }) => {
+  const handleApplySharedItems = async ({ replace = false, isCurrentSession = () => true }) => {
     if (getPendingOrderId()) throw new Error("Resolve your pending checkout before changing your cart.");
     const availableItems = catalogProducts.filter((item) => item.isAvailable);
     if (availableItems.length === 0) {
@@ -498,6 +510,10 @@ function Cart() {
       // If replacing, remove all existing items from the cart first
       if (replace && cart?.items && cart.items.length > 0) {
         for (const existingItem of cart.items) {
+          if (!isCurrentSession()) {
+            await refreshCart().catch(() => {});
+            return;
+          }
           if (getPendingOrderId()) break;
           try {
             await removeCartItem(existingItem.key);
@@ -509,8 +525,10 @@ function Cart() {
 
       if (failedRemovals.length > 0) {
         await refreshCart().catch(() => {});
-        setCatalogProducts([]);
-        setSharedErrorMode("apply");
+        if (isCurrentSession()) {
+          setCatalogProducts([]);
+          setSharedErrorMode("apply");
+        }
         throw new Error("Some previous items could not be removed. Review your cart before trying again.");
       }
 
@@ -520,6 +538,10 @@ function Cart() {
       const addedItems = [];
 
       for (const item of availableItems) {
+        if (!isCurrentSession()) {
+          await refreshCart().catch(() => {});
+          return;
+        }
         if (getPendingOrderId()) {
           await refreshCart().catch(() => {});
           throw new Error("Resolve your pending checkout before changing your cart.");
@@ -541,6 +563,11 @@ function Cart() {
         }
       }
 
+      if (!isCurrentSession()) {
+        await refreshCart().catch(() => {});
+        return;
+      }
+
       if (lastCartState) {
         updateCart(lastCartState);
       } else {
@@ -551,15 +578,19 @@ function Cart() {
         const errorMsg = failedAdds.length > 0
           ? `${addedItems.length} added, but ${failedAdds.length} could not be added.`
           : `Some previous items could not be cleared.`;
-        setCatalogProducts([]);
-        setSharedErrorMode("apply");
+        if (isCurrentSession()) {
+          setCatalogProducts([]);
+          setSharedErrorMode("apply");
+        }
         throw new Error(`${errorMsg} Close this window and review your cart before continuing.`);
       }
 
       // Remove the items query from the URL cleanly without reloading
-      navigate("/cart", { replace: true });
+      if (isCurrentSession()) navigate("/cart", { replace: true });
     } catch (err) {
-      setSharedError(getFriendlyErrorMessage(err, "Could not confirm which items were added. Please check your cart before retrying."));
+      if (isCurrentSession()) {
+        setSharedError(getFriendlyErrorMessage(err, "Could not confirm which items were added. Please check your cart before retrying."));
+      }
       throw err;
     }
   };
@@ -1161,8 +1192,11 @@ function Cart() {
 
       {/* Shared Cart Modal Dialog */}
       <SharedCartModal
+        sessionKey={sharedSessionId}
         isOpen={sharedModalOpen && !cartEditsLocked}
         onClose={() => {
+          sharedVerificationRef.current += 1;
+          setVerifyingShared(false);
           setSharedModalOpen(false);
           if (sharedErrorMode === "apply") {
             navigate("/cart", { replace: true });

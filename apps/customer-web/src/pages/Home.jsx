@@ -485,7 +485,7 @@ function Home() {
                   </div>
                 </section>
                 {index === 3 && middleHero?.banners.length > 0 && (
-                  <HeroBanner data={middleHero} prioritizeImage={false} />
+                  <HeroBanner data={middleHero} prioritizeImage={false} borderBeam />
                 )}
               </Fragment>
             ))}

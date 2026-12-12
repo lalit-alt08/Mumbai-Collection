@@ -31,7 +31,8 @@ export function AddressSelectionModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-[#64748B] hover:bg-[#FFFFFF] hover:text-white transition cursor-pointer"
+            aria-label="Close delivery address selection"
+            className="store-dialog-close flex h-8 w-8 items-center justify-center rounded-full transition cursor-pointer"
           >
             <X size={18} />
           </button>

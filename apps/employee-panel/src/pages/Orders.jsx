@@ -67,6 +67,7 @@ import {
 } from "../utils/orderNotification.js";
 import {
   resolveTabFromStatusParam,
+  getDefaultOrdersDateFilter,
   getISTDateString,
   shiftDateOnly,
   getOrderDateIST,
@@ -175,7 +176,10 @@ function Orders() {
   const [activeTab, setActiveTab] = useState(() =>
     resolveTabFromStatusParam(searchParams.get("status"))
   );
-  const [dateFilter, setDateFilter] = useState(() => ["today", "yesterday", "7days", "all"].includes(searchParams.get("date")) ? searchParams.get("date") : "today");
+  const dateFilterExplicitRef = useRef(["today", "yesterday", "7days", "all"].includes(searchParams.get("date")));
+  const [dateFilter, setDateFilter] = useState(() => dateFilterExplicitRef.current
+    ? searchParams.get("date")
+    : getDefaultOrdersDateFilter(resolveTabFromStatusParam(searchParams.get("status"))));
   const [dateBasis, setDateBasis] = useState(() => searchParams.get("date_basis") === "completed" && searchParams.get("status") === "completed" ? "completed" : "created");
   const [locationFilter, setLocationFilter] = useState("all");
   const [customDateRange, setCustomDateRange] = useState({ start: "", end: "" });
@@ -223,7 +227,12 @@ function Orders() {
     const tabFromUrl = resolveTabFromStatusParam(searchParams.get("status"));
     setActiveTab(tabFromUrl);
     const requestedDate = searchParams.get("date");
-    if (["today", "yesterday", "7days", "all"].includes(requestedDate)) setDateFilter(requestedDate);
+    if (["today", "yesterday", "7days", "all"].includes(requestedDate)) {
+      dateFilterExplicitRef.current = true;
+      setDateFilter(requestedDate);
+    } else if (!dateFilterExplicitRef.current) {
+      setDateFilter(getDefaultOrdersDateFilter(tabFromUrl));
+    }
     setDateBasis(searchParams.get("date_basis") === "completed" && tabFromUrl === "completed" ? "completed" : "created");
   }, [searchParams]);
 
@@ -683,6 +692,7 @@ function Orders() {
 
   const handleTabChange = (newTab) => {
     setActiveTab(newTab);
+    if (!dateFilterExplicitRef.current) setDateFilter(getDefaultOrdersDateFilter(newTab));
     if (newTab !== "completed") setDateBasis("created");
     setPage(1);
     setSearchParams(
@@ -702,11 +712,6 @@ function Orders() {
 
   const handleDateFilterSelect = (filterId) => {
     setIsDateDropdownOpen(false);
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.delete("date");
-      return next;
-    }, { replace: true });
     if (filterId === "custom") {
       setTempDateRange(customDateRange.start ? customDateRange : {
         start: shiftDateOnly(getISTDateString(), -6),
@@ -716,6 +721,13 @@ function Orders() {
       return;
     }
 
+    dateFilterExplicitRef.current = true;
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("date", filterId);
+      return next;
+    }, { replace: true });
+
     if (filterId !== dateFilter) {
       setDateFilter(filterId);
       setPage(1);
@@ -724,8 +736,14 @@ function Orders() {
 
   const handleApplyCustomRange = () => {
     if (tempDateRange.start && tempDateRange.end) {
+      dateFilterExplicitRef.current = true;
       setCustomDateRange(tempDateRange);
       setDateFilter("custom");
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("date");
+        return next;
+      }, { replace: true });
       setIsCustomModalOpen(false);
       setPage(1);
     }
@@ -1285,7 +1303,7 @@ function Orders() {
     { id: "all", label: "All Orders" },
   ];
 
-  const hasActiveFilters = activeTab !== "active" || dateFilter !== "today" || locationFilter !== "all";
+  const hasActiveFilters = activeTab !== "active" || dateFilter !== getDefaultOrdersDateFilter(activeTab) || locationFilter !== "all";
 
   const renderDetailsButton = (order, isMobile = false) => {
     return (
@@ -2123,10 +2141,11 @@ function Orders() {
         setLocationFilter={setLocationFilter}
         setPage={setPage}
         onResetAll={() => {
-          setActiveTab("all");
-          setDateFilter("today");
+          dateFilterExplicitRef.current = false;
+          setActiveTab("active");
+          setDateFilter(getDefaultOrdersDateFilter("active"));
           setDateBasis("created");
-          setSearchParams((prev) => { const next = new URLSearchParams(prev); next.delete("date"); next.delete("date_basis"); next.set("status", "all"); return next; }, { replace: true });
+          setSearchParams((prev) => { const next = new URLSearchParams(prev); next.delete("date"); next.delete("date_basis"); next.delete("status"); return next; }, { replace: true });
           setLocationFilter("all");
           setPage(1);
           setIsMobileFiltersOpen(false);

@@ -13,7 +13,7 @@ import { HERO_SLOTS_PER_CAROUSEL } from "../../../../shared/heroBannerSlots.mjs"
 
 const heroSize = "aspect-video sm:aspect-[16/6] md:max-h-[300px] lg:max-h-[340px]";
 
-function HeroBanner({ data, prioritizeImage = true }) {
+function HeroBanner({ data, prioritizeImage = true, borderBeam = false }) {
   const loading = data === null;
   const banners = (data?.banners ?? [])
     .filter((banner) => banner && banner.is_active !== false &&
@@ -66,29 +66,28 @@ function HeroBanner({ data, prioritizeImage = true }) {
 
   const isMultiSlide = banners.length > 1;
 
-  return (
-    <div className="-mx-2 sm:mx-0">
-      <Swiper
-        key={banners.map((banner, index) => banner.id || index).join(":")}
-        modules={[Autoplay]}
-        autoplay={
-          isMultiSlide
-            ? {
-                delay: 5000,
-                disableOnInteraction: false,
-                waitForTransition: !reduceMotion,
-              }
-            : false
-        }
-        speed={reduceMotion ? 0 : 700}
-        loop={isMultiSlide}
-        onSwiper={(swiper) => {
-          setSwiperInstance(swiper);
-          setActiveSlideIndex(swiper.realIndex ?? swiper.activeIndex ?? 0);
-        }}
-        onSlideChange={(swiper) => setActiveSlideIndex(swiper.realIndex ?? swiper.activeIndex ?? 0)}
-        className="home-hero-carousel overflow-hidden rounded-[18px] sm:rounded-[22px]"
-      >
+  const carousel = (
+    <Swiper
+      key={banners.map((banner, index) => banner.id || index).join(":")}
+      modules={[Autoplay]}
+      autoplay={
+        isMultiSlide
+          ? {
+              delay: 5000,
+              disableOnInteraction: false,
+              waitForTransition: !reduceMotion,
+            }
+          : false
+      }
+      speed={reduceMotion ? 0 : 700}
+      loop={isMultiSlide}
+      onSwiper={(swiper) => {
+        setSwiperInstance(swiper);
+        setActiveSlideIndex(swiper.realIndex ?? swiper.activeIndex ?? 0);
+      }}
+      onSlideChange={(swiper) => setActiveSlideIndex(swiper.realIndex ?? swiper.activeIndex ?? 0)}
+      className="home-hero-carousel relative z-10 overflow-hidden rounded-[18px] sm:rounded-[22px] bg-[#FFFFFF]"
+    >
         {banners.map((item, index) => {
           const rawDesktop = item.desktop_image || item.mobile_image;
           const rawMobile = item.mobile_image || item.desktop_image;
@@ -160,7 +159,28 @@ function HeroBanner({ data, prioritizeImage = true }) {
             </SwiperSlide>
           );
         })}
-      </Swiper>
+    </Swiper>
+  );
+
+  if (!borderBeam) {
+    return <div className="-mx-2 sm:mx-0">{carousel}</div>;
+  }
+
+  return (
+    <div className="relative -mx-2 sm:mx-0">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-1 overflow-hidden rounded-[22px] sm:rounded-[26px] opacity-60 blur-md"
+      >
+        <div className="hero-beam-gradient absolute inset-[-150%] will-change-transform" />
+      </div>
+      <div className="relative overflow-hidden rounded-[20px] sm:rounded-[24px] p-[2.5px]">
+        <div
+          aria-hidden="true"
+          className="hero-beam-gradient pointer-events-none absolute inset-[-150%] will-change-transform"
+        />
+        {carousel}
+      </div>
     </div>
   );
 }

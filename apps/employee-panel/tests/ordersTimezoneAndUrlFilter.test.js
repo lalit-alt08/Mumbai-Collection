@@ -6,10 +6,19 @@ import {
   getISTDateString,
   shiftDateOnly,
   resolveTabFromStatusParam,
+  getDefaultOrdersDateFilter,
   getCleanCustomerName,
 } from "../src/utils/orderDate.js";
 
 describe("Employee Panel Orders: Timezone & URL Filter Suite", () => {
+  test("unfinished queues default to all dates while order history defaults to today", () => {
+    for (const tab of ["active", "processing", "packed", "out-for-delivery"]) {
+      assert.equal(getDefaultOrdersDateFilter(tab), "all");
+    }
+    for (const tab of ["completed", "cancelled", "all"]) {
+      assert.equal(getDefaultOrdersDateFilter(tab), "today");
+    }
+  });
   test("IST calendar dates and date shifting do not depend on device timezone", () => {
     assert.equal(getISTDateString(new Date("2026-09-06T18:31:00.000Z")), "2026-09-07");
     assert.equal(shiftDateOnly("2026-03-01", -1), "2026-02-28");

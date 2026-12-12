@@ -13,6 +13,10 @@ export function resolveTabFromStatusParam(param) {
   return "active";
 }
 
+export function getDefaultOrdersDateFilter(tab) {
+  return ["active", "processing", "packed", "out-for-delivery"].includes(tab) ? "all" : "today";
+}
+
 /** Returns a stable YYYY-MM-DD calendar date in the store timezone. */
 export function getISTDateString(date = new Date()) {
   const parts = Object.fromEntries(

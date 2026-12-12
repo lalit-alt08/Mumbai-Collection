@@ -1,9 +1,14 @@
 import LoadingSpinner from "../LoadingSpinner.jsx";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { ShoppingBag, X, AlertCircle, CheckCircle2 } from "lucide-react";
 import { getCatalogImageUrl, PRODUCT_PLACEHOLDER_URL } from "../../utils/imageUtils";
 
-function SharedCartModal({
+function SharedCartModal(props) {
+  if (!props.isOpen) return null;
+  return <SharedCartModalContent key={props.sessionKey ?? JSON.stringify(props.sharedItems || [])} {...props} />;
+}
+
+function SharedCartModalContent({
   isOpen,
   onClose,
   sharedItems = [],
@@ -18,6 +23,16 @@ function SharedCartModal({
   const [submitting, setSubmitting] = useState(false);
   const [replaceExisting, setReplaceExisting] = useState(false);
   const [actionSuccess, setActionSuccess] = useState("");
+  const activeSessionRef = useRef(true);
+  const closeTimerRef = useRef(null);
+
+  useEffect(() => {
+    activeSessionRef.current = true;
+    return () => {
+      activeSessionRef.current = false;
+      clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   // Lock background scroll when modal open
   useEffect(() => {
@@ -32,19 +47,21 @@ function SharedCartModal({
   if (!isOpen) return null;
 
   const handleConfirmAdd = async () => {
-    if (submitting) return;
+    if (submitting || actionSuccess) return;
     try {
       setSubmitting(true);
       setActionSuccess("");
-      await onAddToCart({ replace: replaceExisting });
+      await onAddToCart({ replace: replaceExisting, isCurrentSession: () => activeSessionRef.current });
+      if (!activeSessionRef.current) return;
       setActionSuccess("Items added to your cart!");
-      setTimeout(() => {
-        onClose();
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = setTimeout(() => {
+        if (activeSessionRef.current) onClose();
       }, 1200);
     } catch {
       // error handled in caller
     } finally {
-      setSubmitting(false);
+      if (activeSessionRef.current) setSubmitting(false);
     }
   };
 
@@ -71,7 +88,7 @@ function SharedCartModal({
           onClick={onClose}
           disabled={submitting}
           aria-label="Close modal"
-          className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full text-[#64748B] transition hover:bg-[#FFFFFF] hover:text-white disabled:opacity-50 cursor-pointer"
+          className="store-dialog-close absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full transition disabled:opacity-50 cursor-pointer"
         >
           <X size={20} />
         </button>
@@ -237,7 +254,7 @@ function SharedCartModal({
           <button
             type="button"
             onClick={handleConfirmAdd}
-            disabled={submitting || loading || catalogProducts.filter((p) => p.isAvailable).length === 0}
+            disabled={submitting || Boolean(actionSuccess) || loading || catalogProducts.filter((p) => p.isAvailable).length === 0}
             className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#22499F] px-5 text-xs font-black text-[#FFFFFF] shadow-md transition hover:bg-[#1B3B82] hover:text-[#FFFFFF] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
           >
             {submitting ? (
