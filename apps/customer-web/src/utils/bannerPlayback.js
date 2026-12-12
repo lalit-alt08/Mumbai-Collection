@@ -1,9 +1,11 @@
 const STARTUP_TIMEOUT_MS = 6000;
+const STALL_TIMEOUT_MS = 10000;
 
 export function watchBannerPlayback(video, { isInView, hasPlayed, onPlaying, onFallback }, page = document, browser = window) {
   let deadline;
   let disposed = false;
   let failed = false;
+  let lastPlaybackTime = video.currentTime;
 
   const canPlayNow = () => isInView() && page.visibilityState !== "hidden";
   const clearDeadline = () => {
@@ -27,6 +29,22 @@ export function watchBannerPlayback(video, { isInView, hasPlayed, onPlaying, onF
     onPlaying();
   };
 
+  const watchForProgress = () => {
+    if (disposed || failed || !canPlayNow() || video.ended || deadline !== undefined) return;
+    deadline = setTimeout(() => {
+      deadline = undefined;
+      if (canPlayNow() && !video.ended) showFallback();
+    }, hasPlayed ? STALL_TIMEOUT_MS : STARTUP_TIMEOUT_MS);
+  };
+
+  const handleProgress = () => {
+    if (hasPlayed && video.currentTime !== lastPlaybackTime) {
+      lastPlaybackTime = video.currentTime;
+      clearDeadline();
+      if (video.readyState < 3) watchForProgress();
+    }
+  };
+
   const handlePlayError = (error) => {
     if (error?.name !== "AbortError" && canPlayNow()) showFallback();
   };
@@ -39,7 +57,7 @@ export function watchBannerPlayback(video, { isInView, hasPlayed, onPlaying, onF
       return;
     }
 
-    if (!hasPlayed && deadline === undefined) deadline = setTimeout(showFallback, STARTUP_TIMEOUT_MS);
+    if (!hasPlayed || video.readyState < 3) watchForProgress();
     if (!video.paused) return;
     video.muted = true;
     video.defaultMuted = true;
@@ -52,6 +70,10 @@ export function watchBannerPlayback(video, { isInView, hasPlayed, onPlaying, onF
 
   video.addEventListener("playing", handlePlaying);
   video.addEventListener("error", showFallback);
+  video.addEventListener("waiting", watchForProgress);
+  video.addEventListener("stalled", watchForProgress);
+  video.addEventListener("timeupdate", handleProgress);
+  video.addEventListener("ended", clearDeadline);
   page.addEventListener("visibilitychange", syncPlayback);
   browser.addEventListener("pageshow", syncPlayback);
   if (video.error) showFallback();
@@ -62,6 +84,10 @@ export function watchBannerPlayback(video, { isInView, hasPlayed, onPlaying, onF
     clearDeadline();
     video.removeEventListener("playing", handlePlaying);
     video.removeEventListener("error", showFallback);
+    video.removeEventListener("waiting", watchForProgress);
+    video.removeEventListener("stalled", watchForProgress);
+    video.removeEventListener("timeupdate", handleProgress);
+    video.removeEventListener("ended", clearDeadline);
     page.removeEventListener("visibilitychange", syncPlayback);
     browser.removeEventListener("pageshow", syncPlayback);
   };

@@ -8,6 +8,8 @@ function setup(t) {
   const browser = new EventTarget();
   const video = Object.assign(new EventTarget(), {
     paused: true,
+    currentTime: 0,
+    readyState: 4,
     play: t.mock.fn(function () { this.paused = false; return Promise.resolve(); }),
     pause() { this.paused = true; },
     removeAttribute: t.mock.fn(),
@@ -77,4 +79,61 @@ test("hidden tabs pause without falling back and resume on page return", (t) => 
   page.visibilityState = "visible";
   browser.dispatchEvent(new Event("pageshow"));
   assert.equal(video.play.mock.callCount(), 2);
+});
+
+test("a video stalled after playback falls back after ten seconds without progress", (t) => {
+  const { video, onFallback, watch } = setup(t);
+  watch();
+  video.dispatchEvent(new Event("playing"));
+  video.readyState = 2;
+  video.dispatchEvent(new Event("waiting"));
+  t.mock.timers.tick(9999);
+  assert.equal(onFallback.mock.callCount(), 0);
+  video.dispatchEvent(new Event("stalled"));
+  t.mock.timers.tick(1);
+  assert.equal(onFallback.mock.callCount(), 1);
+});
+
+test("resuming playback cancels stall recovery", (t) => {
+  const { video, onFallback, watch } = setup(t);
+  watch();
+  video.dispatchEvent(new Event("playing"));
+  video.dispatchEvent(new Event("waiting"));
+  t.mock.timers.tick(9000);
+  video.dispatchEvent(new Event("playing"));
+  t.mock.timers.tick(20000);
+  assert.equal(onFallback.mock.callCount(), 0);
+});
+
+test("time updates extend recovery only when playback actually progresses", (t) => {
+  const { video, onFallback, watch } = setup(t);
+  watch();
+  video.dispatchEvent(new Event("playing"));
+  video.readyState = 2;
+  video.dispatchEvent(new Event("waiting"));
+  t.mock.timers.tick(9000);
+  video.currentTime = 1;
+  video.dispatchEvent(new Event("timeupdate"));
+  t.mock.timers.tick(9000);
+  assert.equal(onFallback.mock.callCount(), 0);
+  video.dispatchEvent(new Event("timeupdate"));
+  t.mock.timers.tick(1000);
+  assert.equal(onFallback.mock.callCount(), 1);
+});
+
+test("a hidden tab suspends the stall deadline and gets a fresh budget on return", (t) => {
+  const { video, page, onFallback, watch } = setup(t);
+  watch();
+  video.dispatchEvent(new Event("playing"));
+  video.readyState = 2;
+  video.dispatchEvent(new Event("waiting"));
+  t.mock.timers.tick(9000);
+  page.visibilityState = "hidden";
+  page.dispatchEvent(new Event("visibilitychange"));
+  t.mock.timers.tick(30000);
+  assert.equal(onFallback.mock.callCount(), 0);
+  page.visibilityState = "visible";
+  page.dispatchEvent(new Event("visibilitychange"));
+  t.mock.timers.tick(10000);
+  assert.equal(onFallback.mock.callCount(), 1);
 });

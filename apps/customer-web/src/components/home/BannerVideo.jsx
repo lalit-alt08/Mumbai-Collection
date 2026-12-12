@@ -3,7 +3,7 @@ import { watchBannerPlayback } from "../../utils/bannerPlayback.js";
 
 const SLOW_CONNECTION = /^(slow-2g|2g|3g)$/;
 
-export default function BannerVideo({ src, active = true, reduceMotion, label, className, fallback, onEnded, onUnavailable }) {
+export default function BannerVideo({ src, active = true, reduceMotion, label, className, fallback, onEnded, onUnavailable, onAvailable }) {
   const containerRef = useRef(null);
   const videoRef = useRef(null);
   const [inView, setInView] = useState(false);
@@ -20,8 +20,10 @@ export default function BannerVideo({ src, active = true, reduceMotion, label, c
   const canPlay = Boolean(src) && !reduceMotion && !preferImage && !failed;
 
   useEffect(() => {
-    if (active && !canPlay) onUnavailable?.(src);
-  }, [active, canPlay, onUnavailable, src]);
+    if (!active) return;
+    if (canPlay) onAvailable?.(src);
+    else onUnavailable?.(src);
+  }, [active, canPlay, onUnavailable, onAvailable, src]);
 
   useEffect(() => {
     if (!canPlay) {

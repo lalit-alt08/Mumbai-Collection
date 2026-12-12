@@ -26,6 +26,14 @@ function HeroBanner({ data, prioritizeImage = true }) {
   const handleVideoUnavailable = useCallback((src) => {
     setUnavailableVideos((current) => current[src] ? current : { ...current, [src]: true });
   }, []);
+  const handleVideoAvailable = useCallback((src) => {
+    setUnavailableVideos((current) => {
+      if (!current[src]) return current;
+      const next = { ...current };
+      delete next[src];
+      return next;
+    });
+  }, []);
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const isMobile = useMediaQuery("(max-width: 767px)");
   const thinBanner = data?.thin_banner;
@@ -41,7 +49,7 @@ function HeroBanner({ data, prioritizeImage = true }) {
 
   useEffect(() => {
     if (!swiperInstance || swiperInstance.destroyed || !swiperInstance.autoplay) return;
-    if (waitForVideo && swiperInstance.autoplay.running) swiperInstance.autoplay.stop();
+    if ((waitForVideo || banners.length <= 1) && swiperInstance.autoplay.running) swiperInstance.autoplay.stop();
     else if (!waitForVideo && banners.length > 1 && !swiperInstance.autoplay.running) swiperInstance.autoplay.start();
   }, [swiperInstance, waitForVideo, activeSlideIndex, banners.length]);
 
@@ -61,7 +69,8 @@ function HeroBanner({ data, prioritizeImage = true }) {
   return (
     <div className="-mx-2 sm:mx-0">
       <Swiper
-        modules={isMultiSlide ? [Autoplay] : []}
+        key={banners.map((banner, index) => banner.id || index).join(":")}
+        modules={[Autoplay]}
         autoplay={
           isMultiSlide
             ? {
@@ -126,6 +135,7 @@ function HeroBanner({ data, prioritizeImage = true }) {
               className={`${heroSize} relative w-full overflow-hidden rounded-[18px] sm:rounded-[22px] bg-[#F0F8E8]`}
               fallback={BannerImage}
               onUnavailable={handleVideoUnavailable}
+              onAvailable={handleVideoAvailable}
               onEnded={isMultiSlide ? () => {
                 if (index === activeSlideIndex && swiperInstance && !swiperInstance.destroyed) {
                   swiperInstance.slideNext();
