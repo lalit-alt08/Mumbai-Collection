@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
 
 import { Swiper, SwiperSlide } from "swiper/react";
@@ -9,6 +9,7 @@ import "swiper/css";
 import { useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { resolveMediaUrl } from "../../utils/imageUtils.js";
 import BannerVideo from "./BannerVideo.jsx";
+import { HERO_SLOTS_PER_CAROUSEL } from "../../../../shared/heroBannerSlots.mjs";
 
 const heroSize = "aspect-video sm:aspect-[16/6] md:max-h-[300px] lg:max-h-[340px]";
 
@@ -17,9 +18,14 @@ function HeroBanner({ data, prioritizeImage = true }) {
   const banners = (data?.banners ?? [])
     .filter((banner) => banner && banner.is_active !== false &&
       (banner.desktop_image || banner.mobile_image || (banner.media_type === "video" && banner.video_url)))
-    .slice(0, 3);
+    .slice(0, HERO_SLOTS_PER_CAROUSEL);
   const [failedImages, setFailedImages] = useState({});
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  const [swiperInstance, setSwiperInstance] = useState(null);
+  const [unavailableVideos, setUnavailableVideos] = useState({});
+  const handleVideoUnavailable = useCallback((src) => {
+    setUnavailableVideos((current) => current[src] ? current : { ...current, [src]: true });
+  }, []);
   const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const isMobile = useMediaQuery("(max-width: 767px)");
   const thinBanner = data?.thin_banner;
@@ -28,6 +34,16 @@ function HeroBanner({ data, prioritizeImage = true }) {
   useEffect(() => {
     if (data?.success && !data.degraded) setFailedImages({});
   }, [data]);
+
+  const activeBanner = banners[activeSlideIndex];
+  const activeVideoSrc = activeBanner?.media_type === "video" ? resolveMediaUrl(activeBanner.video_url) : "";
+  const waitForVideo = Boolean(activeVideoSrc && !reduceMotion && !unavailableVideos[activeVideoSrc]);
+
+  useEffect(() => {
+    if (!swiperInstance || swiperInstance.destroyed || !swiperInstance.autoplay) return;
+    if (waitForVideo && swiperInstance.autoplay.running) swiperInstance.autoplay.stop();
+    else if (!waitForVideo && banners.length > 1 && !swiperInstance.autoplay.running) swiperInstance.autoplay.start();
+  }, [swiperInstance, waitForVideo, activeSlideIndex, banners.length]);
 
   if (loading) {
     return (
@@ -57,7 +73,10 @@ function HeroBanner({ data, prioritizeImage = true }) {
         }
         speed={reduceMotion ? 0 : 700}
         loop={isMultiSlide}
-        onSwiper={(swiper) => setActiveSlideIndex(swiper.realIndex ?? swiper.activeIndex ?? 0)}
+        onSwiper={(swiper) => {
+          setSwiperInstance(swiper);
+          setActiveSlideIndex(swiper.realIndex ?? swiper.activeIndex ?? 0);
+        }}
         onSlideChange={(swiper) => setActiveSlideIndex(swiper.realIndex ?? swiper.activeIndex ?? 0)}
         className="home-hero-carousel overflow-hidden rounded-[18px] sm:rounded-[22px]"
       >
@@ -106,6 +125,12 @@ function HeroBanner({ data, prioritizeImage = true }) {
               label={title}
               className={`${heroSize} relative w-full overflow-hidden rounded-[18px] sm:rounded-[22px] bg-[#F0F8E8]`}
               fallback={BannerImage}
+              onUnavailable={handleVideoUnavailable}
+              onEnded={isMultiSlide ? () => {
+                if (index === activeSlideIndex && swiperInstance && !swiperInstance.destroyed) {
+                  swiperInstance.slideNext();
+                }
+              } : undefined}
             />
           ) : (
             BannerImage
@@ -114,7 +139,6 @@ function HeroBanner({ data, prioritizeImage = true }) {
           return (
             <SwiperSlide
               key={item.id || index}
-              data-swiper-autoplay={videoSrc && !reduceMotion ? 12000 : undefined}
             >
               {item.link ? (
                 <Link to={item.link} aria-label={title} className="block w-full cursor-pointer focus:outline-none">
