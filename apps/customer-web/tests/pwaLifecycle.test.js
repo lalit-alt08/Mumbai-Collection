@@ -76,14 +76,14 @@ test('real install events work without persistent storage and pending timers are
   events.beforeinstallprompt(event); assert.equal(prompt, event); assert.equal(timers.size, 1);
   dispose(); assert.equal(timers.size, 0); assert.equal(shown, false);
 });
-test('iPhone gets installation guidance while checkout is excluded from promotion', () => {
-  let ios = false;
-  const ctx = { window: { matchMedia: () => ({ matches: false }), addEventListener() {}, removeEventListener() {} },
+test('iPhone does not schedule installation guidance or capture install events', () => {
+  let listeners = 0, timers = 0;
+  const ctx = { window: { matchMedia: () => ({ matches: false }), addEventListener() { listeners++; }, removeEventListener() {} },
     navigator: { userAgent: 'iPhone' }, safeSessionStorage: { getItem: () => null }, mountedRef: { current: false },
-    timerRef: { current: null }, setIsIOS: v => ios = v, setDeferredPrompt() {}, setShowPrompt() {}, setTimeout: () => 1, clearTimeout() {} };
-  installEffect(ctx); assert.equal(ios, true);
+    timerRef: { current: null }, setDeferredPrompt() {}, setShowPrompt() {}, setTimeout: () => ++timers, clearTimeout() {} };
+  installEffect(ctx); assert.equal(listeners, 0); assert.equal(timers, 0);
   assert.match(install, /\["\/", "\/categories"\]\.includes\(pathname\)/);
-  assert.match(install, /Tap Share, then Add to Home Screen/);
+  assert.doesNotMatch(install, /Tap Share, then Add to Home Screen/);
 });
 test('startup shell and external bootstrap do not register a service worker', () => {
   const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');

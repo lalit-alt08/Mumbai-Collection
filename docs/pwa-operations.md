@@ -19,8 +19,8 @@ routes defer updates. A pending update is applied only on safe browse navigation
 or a later eligible app return. No interval polling was added.
 
 Installation UI uses safe session storage. Historical installed flags do not
-suppress genuine browser install events. iPhone guidance and browser installation
-promotion are limited to Home and Categories. Real-device
+suppress genuine browser install events. Android installation promotion is
+limited to Home and Categories; iPhone/iPad show no custom install message. Real-device
 install/uninstall, Google auth, UPI return and keyboard tests remain release checks.
 The particle background retains the requested continuous visible-tab animation,
 including with Reduce Motion enabled. There is no application FPS cap. Hidden

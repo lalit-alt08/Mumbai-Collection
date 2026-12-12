@@ -5,7 +5,7 @@ import React, { act } from 'react';
 import { createServer } from 'vite';
 import { fileURLToPath } from 'node:url';
 
-test('rendered installation controls support iPhone guidance, dismissal, Android install and safe routes', async () => {
+test('installation promotion stays off iOS and supports Android install, dismissal and safe routes', async () => {
   const window = new Window({ url: 'https://store.test/' });
   const saved = new Map();
   for (const [key, value] of Object.entries({ window, document: window.document, navigator: window.navigator, HTMLElement: window.HTMLElement, MutationObserver: window.MutationObserver, IS_REACT_ACT_ENVIRONMENT: true })) {
@@ -30,13 +30,12 @@ test('rendered installation controls support iPhone guidance, dismissal, Android
       await act(async () => root.render(React.createElement(MemoryRouter, { initialEntries: [path] }, React.createElement(InstallPrompt))));
       await settle();
     };
-    await mount('Mozilla/5.0 (iPhone)');
-    const how = [...host.querySelectorAll('button')].find(b => b.textContent === 'How');
-    assert.ok(how, 'iPhone guidance has a rendered How action');
-    await act(async () => how.click());
-    assert.match(host.textContent, /Tap Share, then Add to Home Screen/);
-    await act(async () => host.querySelector('[aria-label="Dismiss install prompt"]').click());
-    assert.equal(host.querySelector('aside'), null);
+    for (const ua of ['Mozilla/5.0 (iPhone)', 'Mozilla/5.0 (iPad)']) {
+      for (const path of ['/', '/categories']) {
+        await mount(ua, path);
+        assert.equal(host.querySelector('aside'), null, 'iOS has no install message');
+      }
+    }
 
     await mount('Android Mobile');
     let resolveChoice, calls = 0;
@@ -52,8 +51,14 @@ test('rendered installation controls support iPhone guidance, dismissal, Android
     await act(async () => resolveChoice({ outcome: 'accepted' }));
     assert.equal(host.querySelector('aside'), null);
 
+    await mount('Android Mobile');
+    await act(async () => window.dispatchEvent(event)); await settle();
+    await act(async () => host.querySelector('[aria-label="Dismiss install prompt"]').click());
+    assert.equal(host.querySelector('aside'), null);
+
     for (const path of ['/account', '/cart', '/profile-setup']) {
-      await mount('Mozilla/5.0 (iPhone)', path);
+      await mount('Android Mobile', path);
+      await act(async () => window.dispatchEvent(event)); await settle();
       assert.equal(host.querySelector('aside'), null, `${path} is not obscured by install promotion`);
     }
 

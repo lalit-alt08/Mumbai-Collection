@@ -9,8 +9,6 @@ export default function InstallPrompt() {
 
   const { pathname } = useLocation();
   const allowed = ["/", "/categories"].includes(pathname);
-  const [isIOS, setIsIOS] = useState(false);
-  const [showInstructions, setShowInstructions] = useState(false);
   const [installing, setInstalling] = useState(false);
   const busyRef = useRef(false);
   const timerRef = useRef(null);
@@ -22,8 +20,7 @@ export default function InstallPrompt() {
     if (standalone || safeSessionStorage.getItem("mumbai_pwa_dismissed")) return () => { mountedRef.current = false; };
     const ua = navigator.userAgent || "";
     const ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
-    if (!ios && !/Android/i.test(ua)) return () => { mountedRef.current = false; };
-    setIsIOS(ios);
+    if (ios || !/Android/i.test(ua)) return () => { mountedRef.current = false; };
     let dismissed = false;
     const schedulePrompt = (delay) => {
       clearTimeout(timerRef.current);
@@ -31,7 +28,6 @@ export default function InstallPrompt() {
         if (mountedRef.current && !dismissed) setShowPrompt(true);
       }, delay);
     };
-    if (ios) schedulePrompt(8000);
     const onPrompt = (event) => {
       // A real browser event is authoritative even after a previous uninstall.
       if (dismissed || safeSessionStorage.getItem("mumbai_pwa_dismissed") || window.matchMedia?.("(display-mode: standalone)").matches) return;
@@ -56,7 +52,6 @@ export default function InstallPrompt() {
   }, []);
 
   const handleInstallClick = async () => {
-    if (isIOS) { setShowInstructions(true); return; }
     if (!deferredPrompt || busyRef.current) return;
     busyRef.current = true;
     setInstalling(true);
@@ -81,7 +76,7 @@ export default function InstallPrompt() {
     safeSessionStorage.setItem("mumbai_pwa_dismissed", "true");
   };
 
-  if (!allowed || !showPrompt || (!isIOS && !deferredPrompt)) return null;
+  if (!allowed || !showPrompt || !deferredPrompt) return null;
 
   return (
     <aside
@@ -102,7 +97,7 @@ export default function InstallPrompt() {
             Mumbai Collection
           </h4>
           <p className="text-[12px] text-[#64748B]">
-            {showInstructions ? "Tap Share, then Add to Home Screen." : "Add the store to your Home Screen"}
+            Add the store to your Home Screen
           </p>
         </div>
 
@@ -114,7 +109,7 @@ export default function InstallPrompt() {
             className="flex items-center gap-1.5 rounded-xl bg-[#22499F] px-3.5 py-2 text-[13px] font-extrabold text-[#FFFFFF] transition-all hover:bg-[#1B3B82] active:scale-95 cursor-pointer"
           >
             <Download size={15} strokeWidth={2.5} />
-            <span>{isIOS ? "How" : installing ? "Opening..." : "Install"}</span>
+            <span>{installing ? "Opening..." : "Install"}</span>
           </button>
 
           <button
