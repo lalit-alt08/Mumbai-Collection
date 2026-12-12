@@ -65,10 +65,10 @@ function CartSummary({
       <div className="grid grid-cols-2 gap-3">
         <Link
           to="/return-policy"
-          className="cart-service-pill flex min-h-16 items-center justify-center gap-2 rounded-full border border-[#C9D2DF] bg-[#FFFFFF] px-3 py-3 text-center text-[#1E293B] shadow-sm transition-colors hover:border-[#22499F]"
+          className="cart-service-pill flex min-h-16 items-center justify-center gap-1.5 rounded-full border border-[#C9D2DF] bg-[#FFFFFF] px-2.5 py-3 text-[#1E293B] shadow-sm transition-colors hover:border-[#22499F] sm:gap-2 sm:px-5"
         >
           <PackageX size={20} className="shrink-0 text-[#22499F]" strokeWidth={1.9} />
-          <span className="text-xs font-bold leading-snug sm:text-sm">No Return or Exchange</span>
+          <span className="min-w-0 text-left text-[11px] font-bold leading-snug sm:text-sm">No Return or Exchange</span>
         </Link>
         <div className="cart-service-pill flex min-h-16 items-center justify-center gap-2 rounded-full border border-[#C9D2DF] bg-[#FFFFFF] px-3 py-3 text-center text-[#1E293B] shadow-sm">
           <Truck size={20} className="shrink-0 text-[#22499F]" strokeWidth={1.9} />
@@ -134,7 +134,7 @@ function CartSummary({
       </div>
 
       {/* Policy Card */}
-      <div className="rounded-[22px] bg-[#FFFFFF] border border-[#E2E8F0]/80 p-5 shadow-[0_8px_30px_rgba(0,0,0,0.2)]">
+      <div className="rounded-[3rem] bg-[#FFFFFF] border border-[#E2E8F0]/80 px-7 py-6 shadow-[0_8px_30px_rgba(0,0,0,0.2)] sm:rounded-[4rem] sm:px-10">
         <h3 className="mb-2 text-[16px] font-bold text-[#1E293B]">
           Cancellation Policy
         </h3>

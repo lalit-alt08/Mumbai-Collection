@@ -61,11 +61,11 @@ export function CheckoutBottomBar({
         <div className="mx-auto w-9 h-1 rounded-full bg-[#E2E8F0] mb-2 opacity-80" />
 
         {/* Row 1: Unified Address Capsule */}
-        {!paymentRecovery && <div className="flex items-center justify-between gap-2.5 rounded-2xl bg-[#FFFFFF] border border-[#E2E8F0]/80 px-2.5 py-2 sm:py-2.5 mb-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.2)]">
+        {!paymentRecovery && <div className="flex items-center justify-between gap-2.5 rounded-full bg-[#FFFFFF] border border-[#E2E8F0]/80 px-3 py-2 sm:px-4 sm:py-2.5 mb-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.2)]">
           {loadingAddresses && !selectedAddress ? (
             <div className="flex items-center justify-between w-full">
               <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                <div className="flex h-8 w-8 sm:h-8.5 sm:w-8.5 shrink-0 items-center justify-center rounded-xl bg-[#FFFFFF] text-[#22499F] border border-[#E2E8F0] shadow-xs">
+                <div className="flex h-8 w-8 sm:h-8.5 sm:w-8.5 shrink-0 items-center justify-center rounded-full bg-[#FFFFFF] text-[#22499F] border border-[#E2E8F0] shadow-xs">
                   <Home size={16} strokeWidth={2.4} className="animate-pulse" />
                 </div>
                 <div className="min-w-0 flex-1 space-y-1.5">
@@ -82,7 +82,7 @@ export function CheckoutBottomBar({
                 onClick={handleAddressCapsuleClick}
                 className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer hover:opacity-85 transition-opacity select-none"
               >
-                <div className="flex h-8 w-8 sm:h-8.5 sm:w-8.5 shrink-0 items-center justify-center rounded-xl bg-[#FFFFFF] text-[#22499F] border border-[#E2E8F0] shadow-xs">
+                <div className="flex h-8 w-8 sm:h-8.5 sm:w-8.5 shrink-0 items-center justify-center rounded-full bg-[#FFFFFF] text-[#22499F] border border-[#E2E8F0] shadow-xs">
                   {selectedAddress?.type === "office" || selectedAddress?.type === "work" ? (
                     <Building2 size={16} strokeWidth={2.4} />
                   ) : (
@@ -117,7 +117,7 @@ export function CheckoutBottomBar({
                 <button
                   type="button"
                   onClick={handleAddressCapsuleClick}
-                  className="shrink-0 text-[11px] sm:text-xs font-black text-[#22499F] bg-[#FFFFFF] border border-[#E2E8F0] hover:bg-[#22499F] hover:text-[#FFFFFF] px-3 py-1.5 rounded-xl shadow-xs active:scale-95 transition-all cursor-pointer"
+                  className="shrink-0 text-[11px] sm:text-xs font-black text-[#22499F] bg-[#FFFFFF] border border-[#E2E8F0] hover:bg-[#22499F] hover:text-[#FFFFFF] px-3 py-1.5 rounded-full shadow-xs active:scale-95 transition-all cursor-pointer"
                 >
                   {addressLoadFailed
                     ? "Try again"

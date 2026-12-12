@@ -32,14 +32,14 @@ function CartItem({ item, updatingKey, editsLocked = false, onDecrease, onIncrea
     <div
       data-stock-issue={isOutOfStock ? "true" : undefined}
       tabIndex={isOutOfStock ? -1 : undefined}
-      className={`flex items-center gap-3 rounded-[18px] p-3 shadow-[0_6px_22px_rgba(0,0,0,0.2)] transition-all duration-300 hover:-translate-y-0.5 ${
+      className={`flex items-center gap-3 rounded-[3rem] px-4 py-3 shadow-[0_6px_22px_rgba(0,0,0,0.2)] transition-all duration-300 hover:-translate-y-0.5 sm:rounded-[4rem] sm:px-6 ${
         isOutOfStock
           ? "cart-item-stock-issue border"
           : "bg-[#FFFFFF] border border-[#E2E8F0]/80 hover:border-[#22499F]/50"
       }`}
     >
       {/* Product Image */}
-      <div className="store-product-image flex h-[72px] w-[72px] flex-shrink-0 items-center justify-center overflow-hidden rounded-[15px] border border-[#E2E8F0]/60 bg-[#F0F8E8] p-1.5">
+      <div className="store-product-image flex h-[72px] w-[72px] flex-shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#E2E8F0]/60 bg-[#F0F8E8] p-1.5">
         <img
           src={getCatalogImageUrl(item)}
           alt={item.name || "Cart item"}
