@@ -13,7 +13,7 @@ import { getSessionProductOrderSeed, orderProductsForSession } from "../utils/pr
 import { useLiveProductStock } from "../hooks/useLiveProductStock";
 import { usePageCanonical } from "../hooks/usePageCanonical";
 import { useHomepageBanners } from "../hooks/useHomepageBanners";
-import { getHeroSlot, HERO_SLOTS_PER_CAROUSEL, MAX_HERO_BANNERS } from "../../../shared/heroBannerSlots.mjs";
+import { getHeroSlot, TOP_HERO_SLOTS, MIDDLE_HERO_SLOTS } from "../../../shared/heroBannerSlots.mjs";
 
 // In-memory module cache for SWR (Stale-While-Revalidate) catalog rendering
 let cachedHomeData = {
@@ -45,8 +45,8 @@ function Home() {
       .map((banner, index) => ({ banner, slot: getHeroSlot(banner, index) }))
       .sort((left, right) => left.slot - right.slot);
     return [
-      { ...homepageBanners, banners: banners.filter(({ slot }) => slot >= 1 && slot <= HERO_SLOTS_PER_CAROUSEL).map(({ banner }) => banner) },
-      { ...homepageBanners, banners: banners.filter(({ slot }) => slot > HERO_SLOTS_PER_CAROUSEL && slot <= MAX_HERO_BANNERS).map(({ banner }) => banner) },
+      { ...homepageBanners, banners: banners.filter(({ slot }) => TOP_HERO_SLOTS.includes(slot)).map(({ banner }) => banner) },
+      { ...homepageBanners, banners: banners.filter(({ slot }) => MIDDLE_HERO_SLOTS.includes(slot)).map(({ banner }) => banner) },
     ];
   }, [homepageBanners]);
   const location = useLocation();

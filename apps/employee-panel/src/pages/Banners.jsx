@@ -39,7 +39,7 @@ import {
 } from "../utils/imageCompressor.js";
 import { DestinationLinkSelector } from "../components/banner/DestinationLinkSelector.jsx";
 import { BannerPreviewModal } from "../components/banner/BannerPreviewModal.jsx";
-import { getHeroSlot, HERO_SLOTS_PER_CAROUSEL, MAX_HERO_BANNERS } from "../../../shared/heroBannerSlots.mjs";
+import { getHeroSlot, HERO_SLOTS_PER_CAROUSEL, MAX_HERO_BANNERS, TOP_HERO_SLOTS, MIDDLE_HERO_SLOTS } from "../../../shared/heroBannerSlots.mjs";
 
 const HERO_SLOTS = Array.from({ length: MAX_HERO_BANNERS }, (_, index) => index + 1);
 
@@ -618,7 +618,7 @@ function Banners() {
   };
 
   /**
-   * Upload an MP4 video for any Hero Banner slide (1–3)
+   * Upload an MP4 video for any Hero Banner slide
    */
   const handleUploadHeroVideo = async (e, bannerIndex) => {
     const file = e.target.files?.[0];
@@ -743,11 +743,11 @@ function Banners() {
     }
     setActiveTab("hero");
     const slot = HERO_SLOTS.find((candidate) =>
-      (!placement || (candidate <= HERO_SLOTS_PER_CAROUSEL ? "top" : "middle") === placement) &&
+      (!placement || (TOP_HERO_SLOTS.includes(candidate) ? "top" : "middle") === placement) &&
       !banners.some((banner) => banner.hero_slot === candidate)
     );
     if (!slot) {
-      showToast(placement ? "This carousel already has 3 slides." : "Both carousels are full.", "error");
+      showToast(placement ? `This carousel already has ${HERO_SLOTS_PER_CAROUSEL} slides.` : "Both carousels are full.", "error");
       return;
     }
 
@@ -1085,21 +1085,21 @@ function Banners() {
           <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 text-xs text-emerald-950 shadow-xs">
             <Info size={18} className="shrink-0 text-emerald-600 mt-0.5" />
             <div className="space-y-1 leading-relaxed">
-              <p className="font-black text-emerald-950">Hero Carousel · Max 6 Slides ({banners.length}/6)</p>
+              <p className="font-black text-emerald-950">Hero Carousel · Max {MAX_HERO_BANNERS} Slides ({banners.length}/{MAX_HERO_BANNERS})</p>
               <p className="text-emerald-900">
-                <strong>Slides 1–3 (Top Banner):</strong> Shows at the <strong>top</strong> of the homepage (below category shortcuts on mobile, above them on desktop).
+                <strong>Top Banner:</strong> Up to 6 slides at the <strong>top</strong> of the homepage (below category shortcuts on mobile, above them on desktop).
               </p>
               <p className="text-emerald-900">
-                <strong>Slides 4–6 (Middle Banner):</strong> Shows in the <strong>middle</strong> of the homepage (after 4 category sections).
+                <strong>Middle Banner:</strong> Up to 6 slides in the <strong>middle</strong> of the homepage (after 4 category sections).
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
                 <button type="button" onClick={() => handleAddBanner("top")}
-                  disabled={banners.filter((banner) => banner.hero_slot <= HERO_SLOTS_PER_CAROUSEL).length >= HERO_SLOTS_PER_CAROUSEL}
+                  disabled={banners.filter((banner) => TOP_HERO_SLOTS.includes(banner.hero_slot)).length >= HERO_SLOTS_PER_CAROUSEL}
                   className="rounded-full border border-emerald-300 bg-white px-3 py-2 font-bold text-emerald-900 disabled:opacity-50">
                   Add Top Slide
                 </button>
                 <button type="button" onClick={() => handleAddBanner("middle")}
-                  disabled={banners.filter((banner) => banner.hero_slot > HERO_SLOTS_PER_CAROUSEL).length >= HERO_SLOTS_PER_CAROUSEL}
+                  disabled={banners.filter((banner) => MIDDLE_HERO_SLOTS.includes(banner.hero_slot)).length >= HERO_SLOTS_PER_CAROUSEL}
                   className="rounded-full border border-indigo-300 bg-white px-3 py-2 font-bold text-indigo-900 disabled:opacity-50">
                   Add Middle Slide
                 </button>
@@ -1148,7 +1148,7 @@ function Banners() {
             const isMobileUploading = uploadingSlots[`${index}-mobile`]?.uploading;
             const videoUploadState = uploadingSlots[`${index}-video`];
             const isVideoMode = banner.media_type === "video";
-            const isTopSlot = banner.hero_slot <= HERO_SLOTS_PER_CAROUSEL;
+            const isTopSlot = TOP_HERO_SLOTS.includes(banner.hero_slot);
 
             return (
               <div
@@ -1169,7 +1169,7 @@ function Banners() {
                           : "bg-indigo-100 text-indigo-800 border border-indigo-200"
                       }`}
                     >
-                      {isTopSlot ? "Top Banner" : "Middle Banner"} · #{banner.hero_slot}
+                      {isTopSlot ? "Top Banner" : "Middle Banner"} · #{(isTopSlot ? TOP_HERO_SLOTS : MIDDLE_HERO_SLOTS).indexOf(banner.hero_slot) + 1}
                     </span>
                     <h2 className="text-sm font-black text-gray-900">
                       {banner.title || `Banner ${banner.hero_slot}`}

@@ -3819,10 +3819,10 @@ function mumbai_save_banners(WP_REST_Request $request)
                     ['status' => 400]
                 );
             }
-            if (count($banners) > 6) {
+            if (count($banners) > 12) {
                 return new WP_Error(
                     'too_many_banners',
-                    'Maximum 6 homepage banners allowed.',
+                    'Maximum 12 homepage banners allowed.',
                     ['status' => 400]
                 );
             }
@@ -3833,10 +3833,10 @@ function mumbai_save_banners(WP_REST_Request $request)
                 if (!is_array($b)) continue;
 
                 $hero_slot = $b['hero_slot'] ?? ($index + 1);
-                if (!is_int($hero_slot) || $hero_slot < 1 || $hero_slot > 6 || isset($used_hero_slots[$hero_slot])) {
+                if (!is_int($hero_slot) || $hero_slot < 1 || $hero_slot > 12 || isset($used_hero_slots[$hero_slot])) {
                     return new WP_Error(
                         'invalid_hero_slot',
-                        'Each hero banner must have a unique slot from 1 to 6.',
+                        'Each hero banner must have a unique slot from 1 to 12.',
                         ['status' => 400]
                     );
                 }

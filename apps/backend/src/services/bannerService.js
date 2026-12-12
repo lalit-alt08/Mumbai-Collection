@@ -10,7 +10,7 @@ import {
  * Default banners empty fallback
  */
 export const DEFAULT_BANNERS = [];
-export const MAX_HERO_BANNERS = 6;
+export const MAX_HERO_BANNERS = 12;
 
 export const DEFAULT_THIN_BANNER = {
   id: "thin-banner-1",
@@ -252,7 +252,7 @@ export const saveBanners = async ({ banners, thin_banner, expected_version } = {
     const slots = sanitizedBanners.map((banner) => banner.hero_slot);
     if (slots.some((slot) => !Number.isInteger(slot) || slot < 1 || slot > MAX_HERO_BANNERS) ||
         new Set(slots).size !== slots.length) {
-      throw new Error("Each hero banner must have a unique slot from 1 to 6.");
+      throw new Error(`Each hero banner must have a unique slot from 1 to ${MAX_HERO_BANNERS}.`);
     }
 
     for (const b of sanitizedBanners) {

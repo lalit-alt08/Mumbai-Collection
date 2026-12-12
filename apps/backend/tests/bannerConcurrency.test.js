@@ -431,6 +431,19 @@ test("Banner Concurrency & Version Integrity Suite", async (t) => {
       "hero-4", "hero-5", "hero-6",
     ]);
 
+    const twelveSlides = Array.from({ length: 12 }, (_, index) => ({
+      ...videoSlides[index % videoSlides.length],
+      id: `expanded-hero-${index + 1}`,
+      hero_slot: index + 1,
+    }));
+    await saveBanners({ banners: twelveSlides, expected_version: 22 });
+    const expanded = await getBanners(true);
+    assert.deepEqual(expanded.map((banner) => banner.hero_slot), Array.from({ length: 12 }, (_, index) => index + 1));
+    await assert.rejects(
+      saveBanners({ banners: [...twelveSlides, { ...twelveSlides[0], hero_slot: 13 }], expected_version: 23 }),
+      /Maximum 12/,
+    );
+
     // D. WordPress plugin protects hero banner video_media_id from orphan cleanup
     const phpSource = fs.readFileSync(
       new URL("../../wordpress-plugin/mumbai-auth.php", import.meta.url),
