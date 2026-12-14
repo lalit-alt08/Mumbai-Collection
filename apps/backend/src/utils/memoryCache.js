@@ -36,7 +36,13 @@ const isOrderDetailNamespace = (value) =>
 const isProductStockNamespace = (value) =>
   /^(?:public-stock:product:|stock:enrichment:product:)\d+$/.test(value);
 
-const usesKeyGeneration = (value) => isOrderDetailNamespace(value) || isProductStockNamespace(value);
+const customerOrdersNamespace = (value) => value.match(/^customer:orders:[1-9][0-9]*:/)?.[0];
+
+const usesKeyGeneration = (value) =>
+  isOrderDetailNamespace(value) || isProductStockNamespace(value) || customerOrdersNamespace(value) === value;
+
+const usesGroupGeneration = (namespace) =>
+  isProductStockNamespace(namespace) || customerOrdersNamespace(namespace) === namespace;
 
 const getGroupNamespace = (str = "") => {
   if (!str) return "global";
@@ -44,7 +50,8 @@ const getGroupNamespace = (str = "") => {
   return idx > 0 ? str.slice(0, idx).toLowerCase() : (str.toLowerCase() || "global");
 };
 
-const getNamespace = (key = "") => usesKeyGeneration(key) ? key : getGroupNamespace(key);
+const getNamespace = (key = "") =>
+  customerOrdersNamespace(key) || (usesKeyGeneration(key) ? key : getGroupNamespace(key));
 
 const getInvalidationNamespace = (type, value) =>
   type === "prefix" && isProductStockNamespace(value) ? getGroupNamespace(value) : getNamespace(value);
@@ -54,9 +61,9 @@ const getNsGenKey = (namespace) => `mumbai:cache:ns_gen:v3:${namespace}`;
 const getRedisGenerations = async (redis, ns) => {
   if (!redis) return ["0", "0"];
   const namespaceKey = getNsGenKey(ns);
-  const isProductStock = isProductStockNamespace(ns);
+  const hasGroupGeneration = usesGroupGeneration(ns);
   const keys = [GLOBAL_GEN_KEY, namespaceKey];
-  if (isProductStock) keys.push(getNsGenKey(getGroupNamespace(ns)));
+  if (hasGroupGeneration) keys.push(getNsGenKey(getGroupNamespace(ns)));
   let [globalGen, nsGen, groupGen] = await redis.mget(...keys);
   if (usesKeyGeneration(ns) && nsGen === null) {
     // A fresh token prevents a slow read from reusing an expired generation.
@@ -64,7 +71,7 @@ const getRedisGenerations = async (redis, ns) => {
     [globalGen, nsGen, groupGen] = await redis.mget(...keys);
     if (nsGen === null) throw new Error("Cache key generation is unavailable");
   }
-  if (isProductStock) return [globalGen || "0", `${groupGen || "0"}.${nsGen}`];
+  if (hasGroupGeneration) return [globalGen || "0", `${groupGen || "0"}.${nsGen}`];
   return [globalGen || "0", nsGen || "0"];
 };
 

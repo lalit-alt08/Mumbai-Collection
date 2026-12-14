@@ -124,3 +124,32 @@ test("a tracking request after another worker invalidates the order skips its ol
   assert.equal(freshReads, 1);
   assert.equal((await read(() => assert.fail("Expected the new status to stay cached"))).status, "out-for-delivery");
 });
+
+test("customer order-list invalidation refreshes every page for that customer only", async (t) => {
+  const { redis } = mockRedis(t);
+  const worker = () => new MemoryCache({
+    redisProvider: () => redis,
+    subscriberProvider: () => null,
+    persistencePath: null,
+  });
+  const writer = worker();
+  const customerA = "customer:orders:101:";
+  const customerB = "customer:orders:102:";
+  const pages = [customerA + "p1", customerA + "p2", customerB + "p1"];
+  for (const key of pages) await writer.getOrFetch(key, async () => "old snapshot");
+
+  const change = writer.createInvalidationBatch();
+  change.invalidatePrefix(customerA);
+  await change.flush();
+
+  const reader = worker();
+  for (const key of pages.slice(0, 2)) {
+    assert.equal(await reader.getOrFetch(key, async () => "new snapshot"), "new snapshot");
+  }
+  assert.equal(await reader.getOrFetch(pages[2], () => assert.fail("Unrelated Redis entry was evicted")), "old snapshot");
+
+  const reset = writer.createInvalidationBatch();
+  reset.invalidatePrefix("customer:orders:");
+  await reset.flush();
+  assert.equal(await worker().getOrFetch(pages[2], async () => "after broad invalidation"), "after broad invalidation");
+});
