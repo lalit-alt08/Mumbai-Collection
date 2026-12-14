@@ -143,6 +143,11 @@ function Products() {
       }
 
       if (res.success) {
+        const lastPage = Math.max(1, res.totalPages ?? Math.ceil((res.total ?? 0) / perPage));
+        if (page > lastPage && (res.totalPages != null || res.total != null)) {
+          setPage(lastPage);
+          return;
+        }
         setProducts(res.products || []);
         if (res.counts) {
           setStockCounts(res.counts);
@@ -300,6 +305,7 @@ function Products() {
 
   const handleDeleteProduct = async (product) => {
     if (!product || isDeletingRef.current || deletingId) return;
+    const deleteView = listViewKey;
 
     try {
       isDeletingRef.current = true;
@@ -309,22 +315,11 @@ function Products() {
         showToast(`Product "${product.name}" moved to Trash.`);
         setDeleteConfirmProduct(null);
 
-        // Update product list and handle empty page edge case
-        setProducts((prev) => {
-          const updated = prev.filter((p) => p.id !== product.id);
-          if (updated.length === 0 && page > 1) {
-            setPage((p) => Math.max(1, p - 1));
-          }
-          return updated;
-        });
-
-        // Decrement totalProducts and recalculate totalPages
-        setTotalProducts((t) => {
-          const newTotal = Math.max(0, t - 1);
-          const newTotalPages = Math.ceil(newTotal / perPage) || 1;
-          setTotalPages(newTotalPages);
-          return newTotal;
-        });
+        if (listViewKeyRef.current === deleteView && page > 1 && products.length === 1 && products[0].id === product.id) {
+          setPage(page - 1);
+        } else {
+          await fetchProductListRef.current();
+        }
       } else {
         showToast(res.message || "Failed to delete product.", "error");
       }

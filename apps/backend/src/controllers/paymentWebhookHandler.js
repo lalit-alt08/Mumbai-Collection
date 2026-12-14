@@ -99,6 +99,7 @@ export const processRefundWebhookEvent = async ({
             }
           }
           await invalidateOrderDetailCache(wcOrderId);
+          serverCache.invalidatePrefix(intent.customer_id ? `customer:orders:${intent.customer_id}:` : "customer:orders:");
           serverCache.invalidatePrefix("employee:overview");
           serverCache.invalidatePrefix("admin:analytics");
           serverCache.invalidatePrefix("admin:customers");
@@ -169,6 +170,7 @@ export const processRefundWebhookEvent = async ({
         }
         await invalidateOrderDetailCache(wcOrderId);
         if (heldForReview) {
+          serverCache.invalidatePrefix(intent.customer_id ? `customer:orders:${intent.customer_id}:` : "customer:orders:");
           serverCache.invalidatePrefix("employee:overview");
           serverCache.invalidatePrefix("admin:analytics");
           serverCache.invalidatePrefix("admin:customers");

@@ -99,6 +99,8 @@ function Subcategories() {
   const [editingSubcategory, setEditingSubcategory] = useState(null);
   const [updateName, setUpdateName] = useState("");
   const [updateParentId, setUpdateParentId] = useState(0);
+  const updateImageRequestRef = useRef(0);
+  const [preparingUpdateImage, setPreparingUpdateImage] = useState(false);
   const [updateImageFile, setUpdateImageFile] = useState(null);
   const [updateImagePreview, setUpdateImagePreview] = useState("");
   const [updating, setUpdating] = useState(false);
@@ -247,7 +249,7 @@ function Subcategories() {
     );
   }, [rootDepartments, addSearchQuery]);
 
-  const prepareSubcategoryImage = async (file, inputRef, previousPreview, sizeMessage) => {
+  const prepareSubcategoryImage = async (file, inputRef, previousPreview, sizeMessage, isCurrent = () => true) => {
     if (!isAcceptedImage(file)) {
       showToast(`"${file.name}" is not a supported image format.`, "error");
       if (inputRef.current) inputRef.current.value = "";
@@ -277,6 +279,7 @@ function Subcategories() {
       // Fallback to original file
     }
 
+    if (!isCurrent()) return null;
     if (fileToUpload.size > MAX_FILE_SIZE_BYTES) {
       showToast(`"${file.name}" ${sizeMessage}`, "error");
       if (inputRef.current) inputRef.current.value = "";
@@ -420,6 +423,8 @@ function Subcategories() {
   // UPDATE SUBCATEGORY HANDLERS
   // ─────────────────────────────────────────────────────────────
   const handleOpenUpdateModal = (sub) => {
+    updateImageRequestRef.current += 1;
+    setPreparingUpdateImage(false);
     setEditingSubcategory(sub);
     setUpdateName(sub.name || "");
     setUpdateParentId(Number(sub.parent) || 0);
@@ -432,6 +437,8 @@ function Subcategories() {
 
   const handleCloseUpdateModal = () => {
     if (updating) return;
+    updateImageRequestRef.current += 1;
+    setPreparingUpdateImage(false);
     if (updateImagePreview && typeof updateImagePreview === "string" && updateImagePreview.startsWith("blob:")) {
       URL.revokeObjectURL(updateImagePreview);
     }
@@ -486,17 +493,24 @@ function Subcategories() {
   const handleUpdateImageSelect = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const fileToUpload = await prepareSubcategoryImage(file, updateFileInputRef, updateImagePreview, "exceeds 5MB limit.");
-    if (!fileToUpload) return;
-
-    setUpdateImageFile(fileToUpload);
-    setUpdateImagePreview(URL.createObjectURL(fileToUpload));
-    if (updateFileInputRef.current) updateFileInputRef.current.value = "";
+    const request = ++updateImageRequestRef.current;
+    const isCurrent = () => request === updateImageRequestRef.current;
+    setPreparingUpdateImage(true);
+    try {
+      const fileToUpload = await prepareSubcategoryImage(file, updateFileInputRef, null, "exceeds 5MB limit.", isCurrent);
+      if (!fileToUpload || !isCurrent()) return;
+      if (updateImagePreview.startsWith("blob:")) URL.revokeObjectURL(updateImagePreview);
+      setUpdateImageFile(fileToUpload);
+      setUpdateImagePreview(URL.createObjectURL(fileToUpload));
+      if (updateFileInputRef.current) updateFileInputRef.current.value = "";
+    } finally {
+      if (isCurrent()) setPreparingUpdateImage(false);
+    }
   };
 
   const handleUpdateSubmit = async (e) => {
     e.preventDefault();
-    if (updating || !editingSubcategory) return;
+    if (updating || preparingUpdateImage || !editingSubcategory) return;
 
     const nameChanged = updateName.trim() !== editingSubcategory.name;
     const imageChanged = !!updateImageFile;
@@ -1118,6 +1132,7 @@ function Subcategories() {
         filteredUpdateParents={filteredUpdateParents}
         handleUpdateSubmit={handleUpdateSubmit}
         updating={updating}
+        preparingImage={preparingUpdateImage}
         updateStatusText={updateStatusText}
       />
     </div>

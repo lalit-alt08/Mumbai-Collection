@@ -25,6 +25,7 @@ const invalidateInventoryCaches = async () => {
   batch.invalidatePrefix("admin_products:");
   batch.delete(PRODUCT_STOCK_COUNTS_CACHE_KEY);
   batch.invalidatePrefix("admin:analytics");
+  batch.invalidatePrefix("employee:overview");
   batch.invalidatePrefix("catalog:");
   invalidateAllProductStock(batch);
   batch.delete("admin:categories");

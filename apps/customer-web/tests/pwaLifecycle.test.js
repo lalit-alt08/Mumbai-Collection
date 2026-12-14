@@ -10,7 +10,9 @@ function fixture(path = '/') {
   const retry = { hidden: true, addEventListener() {} };
   const doc = { visibilityState: 'visible', activeElement: { tagName: 'BODY' },
     documentElement: { dataset: {}, classList: { add() {} } },
-    querySelector: q => q.includes('script[src') ? { src: 'https://store.test/assets/index-old.js' } : null,
+    querySelector: q => q.includes('script[src')
+      ? { src: 'https://store.test/assets/index-old.js' }
+      : q.includes('data-pwa-busy') && doc.documentElement.dataset.pwaBusy === 'true' ? {} : null,
     getElementById: n => n === 'mc-boot-retry' ? retry : n === 'mc-boot' ? {} : null,
     addEventListener: (n, f) => docEvents[n] = f };
   const win = { navigator: { standalone: true, onLine: true },
@@ -58,6 +60,19 @@ test('offline and hidden apps do not fetch deployment HTML', () => {
 });
 test('focused inputs prevent automatic update reloads', async () => {
   const f = fixture(); f.doc.activeElement = { tagName: 'INPUT' }; f.ready(); f.tick(10000); await flush(); assert.equal(f.reloads, 0);
+});
+test('a detected update waits for a safe return after a cart write', async () => {
+  const f = fixture('/product/example');
+  f.doc.documentElement.dataset.pwaBusy = 'true';
+  f.ready();
+  f.tick(10000);
+  await flush();
+  assert.equal(f.fetches, 1);
+  assert.equal(f.reloads, 0);
+  delete f.doc.documentElement.dataset.pwaBusy;
+  f.docEvents.visibilitychange();
+  assert.equal(f.reloads, 1);
+  assert.equal(f.fetches, 1);
 });
 const install = fs.readFileSync(new URL('../src/components/common/InstallPrompt.jsx', import.meta.url), 'utf8');
 function installEffect(ctx) {

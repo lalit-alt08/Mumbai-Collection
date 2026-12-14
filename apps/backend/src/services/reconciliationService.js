@@ -184,6 +184,7 @@ const syncWcOrderRefunded = async (wcOrder, { refundId = null, note, sourceLabel
     }
   }
   await invalidateOrderDetailCache(wcOrder.id);
+  serverCache.invalidatePrefix(wcOrder.customer_id ? `customer:orders:${wcOrder.customer_id}:` : "customer:orders:");
   serverCache.invalidatePrefix('employee:overview');
   publishOrderEvent({ event: 'ORDER_STATUS_UPDATED', orderId: wcOrder.id, status: 'refunded' });
   logger.info({ wcOrderId: wcOrder.id }, `[${sourceLabel}] WooCommerce order moved to refunded following gateway refund confirmation`);
@@ -283,6 +284,7 @@ const reconcileUnfulfilledDashboardRefunds = async ({ lease, results }) => {
           await api.post(`orders/${wcOrderId}/notes`, { note: partialNote, customer_note: false }).catch(() => {});
         }
         await invalidateOrderDetailCache(wcOrderId);
+        serverCache.invalidatePrefix(wcOrder.customer_id ? `customer:orders:${wcOrder.customer_id}:` : "customer:orders:");
         serverCache.invalidatePrefix('employee:overview');
         publishOrderEvent({ event: 'ORDER_STATUS_UPDATED', orderId: wcOrderId, status: 'on-hold' });
         await alertStaffAnomaly({

@@ -60,10 +60,14 @@ const getSessionTracking = (epoch = cartSessionEpoch) => {
 };
 
 let cartWriteQueue = Promise.resolve();
+let pendingCartWrites = 0;
 
 const serializeCartWrite = (fn) => {
   // Capture the session when a write is queued
   const queuedEpoch = cartSessionEpoch;
+  const root = globalThis.document?.documentElement;
+  pendingCartWrites += 1;
+  root?.setAttribute("data-pwa-busy", "true");
   const result = cartWriteQueue.then(
     () => {
       // Check it again before sending
@@ -78,7 +82,10 @@ const serializeCartWrite = (fn) => {
       }
       return fn(queuedEpoch);
     }
-  );
+  ).finally(() => {
+    pendingCartWrites -= 1;
+    if (pendingCartWrites === 0) root?.removeAttribute("data-pwa-busy");
+  });
   cartWriteQueue = result.catch(() => {});
   return result;
 };

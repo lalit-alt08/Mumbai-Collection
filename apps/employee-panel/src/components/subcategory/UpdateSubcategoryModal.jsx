@@ -35,6 +35,7 @@ export function UpdateSubcategoryModal({
   filteredUpdateParents,
   handleUpdateSubmit,
   updating,
+  preparingImage,
   updateStatusText,
 }) {
   if (!editingSubcategory) return null;
@@ -138,7 +139,7 @@ export function UpdateSubcategoryModal({
                         setUpdateImageFile(null);
                         setUpdateImagePreview("");
                       }}
-                      disabled={updating}
+                      disabled={updating || preparingImage}
                       className="inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 transition cursor-pointer"
                     >
                       <X size={13} /> Revert
@@ -307,7 +308,7 @@ export function UpdateSubcategoryModal({
 
             <button
               type="submit"
-              disabled={updating}
+              disabled={updating || preparingImage}
               className="inline-flex items-center gap-2 rounded-xl bg-purple-600 px-5 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-purple-500 transition active:scale-95 cursor-pointer disabled:opacity-50"
             >
               {updating ? (

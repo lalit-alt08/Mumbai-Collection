@@ -18,6 +18,7 @@ import { getScheduledFulfillmentLabel, isPaymentAwaitingDeliveryReview, isSchedu
 import { triggerHaptic } from "../utils/haptics.js";
 import { playOrderSuccessSound } from "../utils/successSound.js";
 import { verifyPayment, checkPaymentStatus } from "../services/paymentService.js";
+import { describePaymentStatus } from "../utils/paymentStatus.js";
 import {
   getPendingPayment,
   clearPendingPayment,
@@ -27,9 +28,18 @@ import {
   consumePendingCheckoutCelebration,
 } from "../utils/checkoutIdempotency.js";
 
+function clearMatchingPendingPayment(userId, razorpayOrderId) {
+  if (!userId || !razorpayOrderId || getPendingPayment(userId)?.razorpay_order_id !== razorpayOrderId) return false;
+  clearPendingPayment(userId);
+  clearCheckoutIdempotencyKey(userId);
+  return true;
+}
+
 function OrderSuccess() {
   const { user } = useAuth();
   const { refreshCart } = useCart();
+  const refreshCartRef = useRef(refreshCart);
+  refreshCartRef.current = refreshCart;
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -53,7 +63,8 @@ function OrderSuccess() {
       })
     )
   );
-  const [resolvedNewlyPaid, setResolvedNewlyPaid] = useState(Boolean(rzpOrderId));
+  const [resolvedNewlyPaid, setResolvedNewlyPaid] = useState(false);
+  const [paymentResolution, setPaymentResolution] = useState(null);
   const [paymentMethodTitle, setPaymentMethodTitle] = useState(
     location.state?.paymentMethod || "Online Payment"
   );
@@ -96,74 +107,61 @@ function OrderSuccess() {
 
     let cancelled = false;
 
-    const confirmOrder = (result) => {
-      clearPendingPayment(user?.id);
-      clearCheckoutIdempotencyKey(user?.id);
-      void refreshCart().catch(() => {});
-      setResolvedNewlyPaid(true);
-      setActiveOrderId(String(result.order_id));
-      setPaymentMethodTitle("Online Payment");
-      setIsResolvingRzp(false);
-    };
-
     const resolvePayment = async () => {
-      let resolvedMessage = null;
-      if (rzpOrderId) {
-        setIsResolvingRzp(true);
-        try {
-          if (rzpPaymentId && rzpSignature) {
-            const verifyRes = await verifyPayment({
-              razorpay_order_id: rzpOrderId,
-              razorpay_payment_id: rzpPaymentId,
-              razorpay_signature: rzpSignature,
-            });
-            if (cancelled) return;
-            if (verifyRes?.success && verifyRes?.order_id && !verifyRes?._flagged && verifyRes?.orderStatus !== "on-hold") {
-              confirmOrder(verifyRes);
-              return;
-            }
-            if (verifyRes?.message) resolvedMessage = verifyRes.message;
-          }
+      const paymentOrderId = rzpOrderId || getPendingPayment(user?.id)?.razorpay_order_id;
+      if (!paymentOrderId) {
+        setIsResolvingRzp(false);
+        setFetchError(true);
+        setErrorMessage("No order number provided.");
+        return;
+      }
 
-          const statusRes = await checkPaymentStatus(rzpOrderId);
-          if (cancelled) return;
-          if (statusRes?.success && statusRes?.order_id && !statusRes?._flagged && statusRes?.orderStatus !== "on-hold") {
-            confirmOrder(statusRes);
-            return;
-          }
-          if (statusRes?.message) resolvedMessage = statusRes.message;
-        } catch (resolveErr) {
-          if (resolveErr?.response?.data?.message) {
-            resolvedMessage = resolveErr.response.data.message;
-          }
+      setIsResolvingRzp(true);
+      setFetchError(false);
+      setPaymentResolution(null);
+      let result;
+      if (rzpOrderId && rzpPaymentId && rzpSignature && retryCount === 0) {
+        try {
+          result = await verifyPayment({
+            razorpay_order_id: paymentOrderId,
+            razorpay_payment_id: rzpPaymentId,
+            razorpay_signature: rzpSignature,
+          });
+        } catch (error) {
+          result = error.response?.data;
         }
       }
 
       if (cancelled) return;
-      const storedPending = getPendingPayment(user?.id);
-      if (storedPending?.razorpay_order_id && storedPending.razorpay_order_id !== rzpOrderId) {
+      const verification = describePaymentStatus(result);
+      if (!["confirmed", "review", "refunded", "refund_pending", "ended"].includes(verification.state)) {
         try {
-          const statusRes = await checkPaymentStatus(storedPending.razorpay_order_id);
-          if (cancelled) return;
-          if (statusRes?.success && statusRes?.order_id && !statusRes?._flagged && statusRes?.orderStatus !== "on-hold") {
-            confirmOrder(statusRes);
-            return;
-          }
-          if (statusRes?.message) resolvedMessage = statusRes.message;
-        } catch (_) {}
+          result = await checkPaymentStatus(paymentOrderId);
+        } catch (error) {
+          result = error.response?.data;
+        }
       }
-
       if (cancelled) return;
+
+      const outcome = describePaymentStatus(result);
+      if (outcome.state === "confirmed" && result.success === true && result.paid !== false &&
+          !["pending", "on-hold", "failed", "refunded", "cancelled"].includes(result.orderStatus)) {
+        const cleared = clearMatchingPendingPayment(user?.id, paymentOrderId);
+        void refreshCartRef.current().catch(() => {});
+        setResolvedNewlyPaid(cleared);
+        setActiveOrderId(String(result.order_id));
+        setPaymentMethodTitle("Online Payment");
+      } else {
+        setPaymentResolution(outcome.state === "confirmed" ? describePaymentStatus() : outcome);
+      }
       setIsResolvingRzp(false);
-      setFetchError(true);
-      setErrorMessage(resolvedMessage || "No order number provided.");
     };
 
     resolvePayment();
     return () => {
       cancelled = true;
     };
-  }, [activeOrderId, rzpOrderId, rzpPaymentId, rzpSignature, user?.id, refreshCart]);
+  }, [activeOrderId, rzpOrderId, rzpPaymentId, rzpSignature, user?.id, retryCount]);
 
   // Fetch Order Details with automatic 3-attempt polling backoff
   useEffect(() => {
@@ -183,16 +181,12 @@ function OrderSuccess() {
         if (!data?.order) throw new Error("Order details unavailable");
         setOrder(data.order);
 
-        if (matchesServerConfirmedCheckoutCelebration({ userId: user?.id, order: data.order })) {
-          setResolvedNewlyPaid(true);
-          const storedPending = getPendingPayment(user?.id);
-          if (
-            storedPending?.razorpay_order_id &&
-            data.order?.razorpay_order_id &&
-            String(storedPending.razorpay_order_id) === String(data.order.razorpay_order_id)
-          ) {
-            clearPendingPayment(user?.id);
-            clearCheckoutIdempotencyKey(user?.id);
+        if (data.order.online_payment_confirmed === true) {
+          if (matchesServerConfirmedCheckoutCelebration({ userId: user?.id, order: data.order })) {
+            setResolvedNewlyPaid(true);
+          }
+          if (clearMatchingPendingPayment(user?.id, data.order.razorpay_order_id)) {
+            void refreshCartRef.current().catch(() => {});
           }
         }
 
@@ -213,7 +207,7 @@ function OrderSuccess() {
         const status = err?.response?.status;
         const isTerminalError = status === 404 || status === 403 || status === 401;
 
-        if (attempt < 3) {
+        if (attempt < 3 && status !== 401 && status !== 403) {
           pollTimeout = setTimeout(() => {
             if (isMounted) loadOrder(attempt + 1);
           }, 2500);
@@ -285,7 +279,7 @@ function OrderSuccess() {
     );
   }
 
-  if (networkError) {
+  if (networkError || paymentResolution) {
     return (
       <main className="order-success-page relative min-h-screen w-full overflow-hidden bg-[#F0F8E8] flex items-center justify-center px-4">
         <div className="order-success-card w-full max-w-[440px] rounded-[28px] border border-[#E2E8F0] bg-[#FFFFFF] p-7 sm:p-9 text-center shadow-[0_14px_40px_rgba(15,23,42,0.09)]">
@@ -293,19 +287,21 @@ function OrderSuccess() {
             <Package size={32} className="animate-pulse" />
           </div>
           <h1 className="order-success-title text-[20px] font-black tracking-[-0.02em] text-[#1E293B]">
-            Checking Your Order Details...
+            {paymentResolution ? "Payment Status" : "Checking Your Order Details..."}
           </h1>
           <p className="order-success-sub mt-2 text-xs sm:text-sm leading-relaxed text-[#64748B]">
-            We are reconnecting with the store server to retrieve your order details.
+            {paymentResolution
+              ? paymentResolution.message || "Your payment is processing. Check again before paying."
+              : "We are reconnecting with the store server to retrieve your order details."}
           </p>
           <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
-            <button
+            {(!paymentResolution || !["refunded", "ended"].includes(paymentResolution.state)) && <button
               type="button"
               onClick={() => setRetryCount((c) => c + 1)}
               className="order-success-cta inline-flex items-center justify-center gap-2 rounded-xl bg-[#22499F] px-5 py-2.5 text-xs font-black text-[#FFFFFF] shadow-sm hover:bg-[#1B3B82] transition cursor-pointer"
             >
-              Retry Now
-            </button>
+              {paymentResolution ? "Check Payment Status" : "Retry Now"}
+            </button>}
             <Link
               to="/orders"
               className="order-success-secondary inline-flex items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAF6] px-5 py-2.5 text-xs font-bold text-[#475569] hover:bg-[#F0F8E8] hover:text-[#1E293B] transition"

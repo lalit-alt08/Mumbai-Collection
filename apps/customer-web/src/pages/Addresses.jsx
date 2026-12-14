@@ -92,10 +92,16 @@ function AddressBook({ user, handleSessionExpired }) {
   // LOAD ADDRESSES
   // --------------------------------------------------
 
-  const loadAddresses = async () => {
+  useEffect(() => {
+    if (feedback.type !== "success") return;
+    const timer = setTimeout(() => setFeedback({ type: "", message: "" }), 4000);
+    return () => clearTimeout(timer);
+  }, [feedback]);
+
+  const loadAddresses = async ({ preserveFeedback = false } = {}) => {
     try {
       setLoading(true);
-      setFeedback({ type: "", message: "" });
+      if (!preserveFeedback) setFeedback({ type: "", message: "" });
 
       const response = await axios.get(API, {
         withCredentials: true,
@@ -390,13 +396,7 @@ function AddressBook({ user, handleSessionExpired }) {
         }
       }
 
-      // Auto dismiss success toast after 4s
-      setTimeout(() => {
-        setFeedback((prev) => (prev.type === "success" ? { type: "", message: "" } : prev));
-      }, 4000);
-
-      // Refresh list from backend
-      await loadAddresses();
+      await loadAddresses({ preserveFeedback: true });
       closeForm();
     } catch (error) {
       const msg = error.response?.data?.message || "Unable to save address.";
@@ -456,10 +456,6 @@ function AddressBook({ user, handleSessionExpired }) {
 
       setAddressToDelete(null);
 
-      // Auto dismiss success feedback
-      setTimeout(() => {
-        setFeedback((prev) => (prev.type === "success" ? { type: "", message: "" } : prev));
-      }, 4000);
     } catch (error) {
       setFeedback({
         type: "error",

@@ -83,10 +83,7 @@ export default function CustomerSuspension() {
 
       if (res.success && res.customer) {
         setCustomer(res.customer);
-        // Default duration if customer already had one or fallback
-        if (res.customer.duration) {
-          setSelectedDuration(res.customer.duration);
-        }
+        setSelectedDuration(res.customer.duration || "3_months");
         if (res.customer.reason) {
           setReason(res.customer.reason);
         } else {

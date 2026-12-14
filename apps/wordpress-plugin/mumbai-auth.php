@@ -9187,6 +9187,7 @@ function mumbai_internal_list_unfulfilled_razorpay_orders(WP_REST_Request $reque
         $order_id = (int) $order->get_id();
         $items[] = [
             'id'                  => $order_id,
+            'customer_id'         => (int) $order->get_customer_id(),
             'status'              => $order->get_status(),
             'delivery_status'     => $delivery_status,
             'rzp_order_id'        => $rzp_order_id,

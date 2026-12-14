@@ -743,6 +743,7 @@ function Profile() {
                     <input
                       type="text"
                       name="first_name"
+                      disabled={saving}
                       value={form.first_name}
                       onChange={handleChange}
                       autoComplete="given-name"
@@ -775,6 +776,7 @@ function Profile() {
                     <input
                       type="text"
                       name="last_name"
+                      disabled={saving}
                       value={form.last_name}
                       onChange={handleChange}
                       autoComplete="family-name"

@@ -82,6 +82,8 @@ function AddCategory() {
   const [editingCategory, setEditingCategory] = useState(null); // null or category object
   const [updateName, setUpdateName] = useState("");
   const [updateParentId, setUpdateParentId] = useState(0);
+  const updateImageRequestRef = useRef(0);
+  const [preparingUpdateImage, setPreparingUpdateImage] = useState(false);
   const [updateImageFile, setUpdateImageFile] = useState(null);
   const [updateImagePreview, setUpdateImagePreview] = useState("");
   const [updating, setUpdating] = useState(false);
@@ -565,6 +567,8 @@ function AddCategory() {
   // UPDATE CATEGORY HANDLERS
   // ─────────────────────────────────────────────────────────────
   const handleOpenUpdateModal = (cat) => {
+    updateImageRequestRef.current += 1;
+    setPreparingUpdateImage(false);
     setEditingCategory(cat);
     setUpdateName(cat.name || "");
     setUpdateParentId(typeof cat.parent === "number" ? cat.parent : 0);
@@ -576,6 +580,8 @@ function AddCategory() {
 
   const handleCloseUpdateModal = () => {
     if (updating) return;
+    updateImageRequestRef.current += 1;
+    setPreparingUpdateImage(false);
     if (updateImagePreview && typeof updateImagePreview === "string" && updateImagePreview.startsWith("blob:")) {
       URL.revokeObjectURL(updateImagePreview);
     }
@@ -615,15 +621,15 @@ function AddCategory() {
       return;
     }
 
-    if (updateImagePreview && typeof updateImagePreview === "string" && updateImagePreview.startsWith("blob:")) {
-      URL.revokeObjectURL(updateImagePreview);
-    }
+    const request = ++updateImageRequestRef.current;
+    setPreparingUpdateImage(true);
 
     // Compress category update image client-side (max 1200px preserving aspect ratio, WebP 0.85 with JPEG fallback)
     let fileToUpload = file;
     try {
       fileToUpload = await compressImage(file, { maxDimension: CATEGORY_MAX_DIMENSION });
     } catch (err) {
+      if (request !== updateImageRequestRef.current) return;
       if (isHeicFile(file) || err?.code === "HEIC_UNSUPPORTED") {
         showToast(
           `"${file.name}" is in HEIC format and not supported directly by your browser. Please select JPEG, PNG, or WebP.`,
@@ -633,8 +639,11 @@ function AddCategory() {
         return;
       }
       // Fall back to original file if compression fails on standard images
+    } finally {
+      if (request === updateImageRequestRef.current) setPreparingUpdateImage(false);
     }
 
+    if (request !== updateImageRequestRef.current) return;
     if (isHeicFile(fileToUpload)) {
       showToast(
         `"${file.name}" is in HEIC format and cannot be uploaded. Please select JPEG, PNG, or WebP.`,
@@ -650,12 +659,17 @@ function AddCategory() {
       return;
     }
 
+    if (updateImagePreview && typeof updateImagePreview === "string" && updateImagePreview.startsWith("blob:")) {
+      URL.revokeObjectURL(updateImagePreview);
+    }
     setUpdateImageFile(fileToUpload);
     setUpdateImagePreview(URL.createObjectURL(fileToUpload));
     if (updateError) setUpdateError("");
   };
 
   const handleCancelNewImage = () => {
+    updateImageRequestRef.current += 1;
+    setPreparingUpdateImage(false);
     if (updateImagePreview && typeof updateImagePreview === "string" && updateImagePreview.startsWith("blob:")) {
       URL.revokeObjectURL(updateImagePreview);
     }
@@ -667,7 +681,7 @@ function AddCategory() {
   const handleUpdateSubmit = async (e) => {
     e.preventDefault();
 
-    if (isUpdatingRef.current || updating || !editingCategory) {
+    if (isUpdatingRef.current || updating || preparingUpdateImage || !editingCategory) {
       return;
     }
 
@@ -913,6 +927,7 @@ function AddCategory() {
         onUpdateImageSelect={handleUpdateImageSelect}
         onCancelNewImage={handleCancelNewImage}
         updating={updating}
+        preparingImage={preparingUpdateImage}
         updateStatusText={updateStatusText}
         updateError={updateError}
         setUpdateError={setUpdateError}

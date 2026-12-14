@@ -27,6 +27,7 @@ function UpdateCategoryModal({
   onUpdateImageSelect,
   onCancelNewImage,
   updating,
+  preparingImage,
   updateStatusText,
   updateError,
   setUpdateError,
@@ -129,7 +130,7 @@ function UpdateCategoryModal({
   const nameChanged = updateName.trim() !== (editingCategory.name || "").trim();
   const imageChanged = !!updateImageFile;
   const parentChanged = (Number(updateParentId) || 0) !== (Number(editingCategory.parent) || 0);
-  const canSubmit = !updating && (nameChanged || imageChanged || parentChanged);
+  const canSubmit = !updating && !preparingImage && (nameChanged || imageChanged || parentChanged);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">

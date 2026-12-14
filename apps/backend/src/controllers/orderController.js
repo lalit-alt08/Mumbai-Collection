@@ -143,6 +143,12 @@ const formatCustomerOrder = (order) => {
     discount_total: order.discount_total || "0.00",
     total_tax: order.total_tax || "0.00",
     razorpay_order_id: razorpayOrderId,
+    online_payment_confirmed: Boolean(
+      razorpayOrderId &&
+      (order.date_paid_gmt || order.date_paid) &&
+      !["pending", "on-hold", "failed", "refunded", "cancelled"].includes(order.status) &&
+      ["processing", "packed", "out-for-delivery", "dispatched", "completed"].includes(effectiveStatus)
+    ),
     meta_data: safeMetaData,
   };
 };
@@ -150,7 +156,7 @@ const formatCustomerOrder = (order) => {
 /**
  * Fetch authenticated customer's orders from WooCommerce
  */
-const CUSTOMER_ORDER_FIELDS = "id,customer_id,number,status,total,currency_symbol,payment_method,payment_method_title,date_created,date_created_gmt,date_completed,date_completed_gmt,date_modified,billing,shipping,line_items,meta_data,shipping_total,discount_total,total_tax";
+const CUSTOMER_ORDER_FIELDS = "id,customer_id,number,status,total,currency_symbol,payment_method,payment_method_title,date_created,date_created_gmt,date_completed,date_completed_gmt,date_paid,date_paid_gmt,date_modified,billing,shipping,line_items,meta_data,shipping_total,discount_total,total_tax";
 
 const fetchCustomerOrderPage = async ({ userId, page, limit, after, before }) => {
   let rawOrders = [];
