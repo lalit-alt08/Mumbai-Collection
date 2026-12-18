@@ -129,7 +129,7 @@ function FloatingCartBar({ hiddenForSearch }) {
   // On other pages below 'lg' (1024px), it floats above BottomNav on phone & tablet (<1024px), and at bottom-8 on desktop (>=1024px).
   const bottomPositionClass = isProductPage
     ? "hidden lg:flex lg:bottom-8"
-    : "bottom-[calc(76px+env(safe-area-inset-bottom,0px))] lg:bottom-8";
+    : "bottom-[calc(80px+env(safe-area-inset-bottom,0px))] lg:bottom-8";
 
   // Hide while scrolling and reappear smoothly once scrolling pauses
   const visibilityClass = isVisible
@@ -143,7 +143,7 @@ function FloatingCartBar({ hiddenForSearch }) {
     >
       <Link
         to="/cart"
-        className="group flex items-center gap-2.5 rounded-full bg-[#22499F] border border-[#22499F] py-[7px] pl-[7px] pr-3 shadow-[0_8px_24px_rgba(34,73,159,0.35)] transition-all hover:scale-[1.02] hover:border-[#E2E8F0]/60 active:scale-[0.98]"
+        className="store-glass-surface store-glass-cart group flex items-center gap-2.5 rounded-full py-[7px] pl-[7px] pr-3 transition-transform hover:scale-[1.02] active:scale-[0.98]"
       >
         <div className="flex size-[38px] shrink-0 items-center justify-center rounded-full bg-white text-[#22499F] shadow-xs">
           <ShoppingCart size={19} strokeWidth={2.2} aria-hidden="true" />
@@ -153,7 +153,7 @@ function FloatingCartBar({ hiddenForSearch }) {
           <span className="text-sm font-bold text-white leading-tight truncate">
             View cart
           </span>
-          <span className="text-[11px] font-semibold text-[#F4B54B] leading-tight mt-0.5 font-bold">
+          <span className="text-[11px] font-bold text-[#E1ECFF] leading-tight mt-0.5">
             {totalItems} {totalItems === 1 ? "Item" : "Items"}
           </span>
         </div>

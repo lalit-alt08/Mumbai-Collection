@@ -124,17 +124,15 @@ function BottomNav() {
   return (
     <nav
       aria-label="Mobile Navigation"
-      className={`fixed bottom-0 left-0 right-0 z-40 rounded-t-[24px] border-t border-[#E2E8F0] ${
-        path === "/" ? "bg-[#FFFFFF]/95" : "bg-[#FFFFFF]/95"
-      } backdrop-blur-md shadow-[0_-4px_20px_rgba(0,0,0,0.08)] transition-transform duration-300 ease-in-out lg:hidden ${
+      className={`store-glass-surface store-glass-nav fixed inset-x-2.5 z-40 mx-auto max-w-lg rounded-full p-[3px] transition-transform duration-300 ease-in-out lg:hidden ${
         isVisible ? "translate-y-0" : "translate-y-[120%]"
       }`}
       style={{
-        paddingBottom: "max(8px, env(safe-area-inset-bottom, 8px))",
+        bottom: "calc(8px + env(safe-area-inset-bottom, 0px))",
         touchAction: "manipulation",
       }}
     >
-      <div className="mx-auto flex h-[58px] max-w-lg items-center justify-around px-2 select-none">
+      <div className="flex h-[54px] items-center justify-around select-none">
         {navItems.map((item) => {
           const Icon = item.icon;
           const active = item.isActive;
@@ -143,10 +141,12 @@ function BottomNav() {
             <HapticTapTarget
               key={item.id}
               className="flex flex-1 self-stretch"
+              radius="9999px"
               enabled={!active}
             >
               <Link
                 to={item.to}
+                aria-current={active ? "page" : undefined}
                 onClick={() => {
                   if (active && item.id === "categories") {
                     try {
@@ -158,9 +158,7 @@ function BottomNav() {
                   }
                 }}
                 style={{ touchAction: "manipulation" }}
-                className={`group flex flex-1 flex-col items-center justify-center py-1 transition-all duration-150 active:scale-95 select-none ${
-                  active ? "text-[#22499F]" : "text-[#64748B] hover:text-[#22499F]"
-                }`}
+                className="store-glass-nav-link group flex flex-1 flex-col items-center justify-center rounded-full py-1 transition-transform duration-150 active:scale-95 select-none"
               >
                 <div
                   className={`relative flex h-6 w-6 items-center justify-center transition-transform duration-200 ${
@@ -171,7 +169,7 @@ function BottomNav() {
                     size={21}
                     strokeWidth={active ? 2.5 : 2.0}
                     className={`transition-colors shrink-0 ${
-                      active ? "text-[#22499F] fill-[#22499F]/20" : "text-[#64748B]"
+                      active ? "fill-current/15" : ""
                     }`}
                   />
                   {item.badge && (
@@ -183,7 +181,7 @@ function BottomNav() {
 
                 <span
                   className={`mt-1 text-[12px] tracking-tight leading-none text-center transition-colors ${
-                    active ? "font-extrabold text-[#22499F]" : "font-semibold text-[#64748B]"
+                    active ? "font-extrabold" : "font-semibold"
                   }`}
                 >
                   {item.label}
