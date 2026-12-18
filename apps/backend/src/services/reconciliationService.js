@@ -5,6 +5,7 @@ import { logger, getErrorMessage, sanitizeError } from "../utils/logger.js";
 import {
   refundRazorpayPayment,
   fetchRazorpayPayment,
+  fetchRazorpayOrder,
   fetchRazorpayOrderPayments,
   isRefundFullySettled,
 } from "./razorpayService.js";
@@ -578,8 +579,65 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1, urgentOnl
               throw new Error(result.message || 'Captured payment remains pending fulfillment');
             }
           }
+        } else if (items.some(payment => payment?.status === "refunded")) {
+          stage = "refund_recovery";
+          const refundLease = await acquirePaymentLease(id, "refund-status");
+          if (!refundLease) return;
+          try {
+            const intent = await paymentIntentService.getPaymentIntent(id, { fresh: true });
+            if (!intent || !["created", "paid", "cancelled", "abandoned", "reconciliation_escalated"].includes(intent.status) ||
+                intent.wc_order_id || await paymentIntentService.findWcOrderByRazorpayOrderId(id)) return;
+            const latest = await fetchRazorpayOrderPayments(id);
+            const nonfailed = latest?.items?.filter(payment => payment?.status !== "failed");
+            if (!nonfailed || nonfailed.length !== 1 || nonfailed[0]?.status !== "refunded" ||
+                !nonfailed[0].id || (intent.rzp_payment_id && nonfailed[0].id !== intent.rzp_payment_id)) return;
+            const payment = await fetchRazorpayPayment(nonfailed[0].id);
+            const amount = Number(payment.amount);
+            if (payment.order_id !== id || payment.status !== "refunded" ||
+                !Number.isSafeInteger(amount) || amount <= 0 || Number(payment.amount_refunded) !== amount) return;
+            await refundLease.refresh();
+            const updated = await paymentIntentService.updatePaymentIntentStatus({
+              rzpOrderId: id, fromStatus: intent.status, toStatus: "refunded", rzpPaymentId: payment.id,
+            });
+            if (!updated) throw new Error("Could not record the verified refund");
+            const reservation = intent.stock_reservation_id || intent.checkout_payload?.stock_reservation_id;
+            if (reservation) await paymentIntentService.releaseCheckoutStock(reservation);
+            await alertRefundLifecycle({ stage: "processed", rzpOrderId: id, rzpPaymentId: payment.id, amount });
+            results.refundsConfirmed++;
+          } finally {
+            await refundLease.release();
+          }
         } else if (manualRetry) {
-          throw new Error("The gateway did not confirm a captured payment for this checkout");
+          const checkoutLease = await acquirePaymentLease(id, "cancel");
+          if (!checkoutLease) throw new Error("Checkout recovery is already running");
+          try {
+            const intent = await paymentIntentService.getPaymentIntent(id, { fresh: true });
+            if (intent?.status !== "reconciliation_escalated" || !canRetryPaymentRecovery(intent) ||
+                intent.wc_order_id || intent.rzp_payment_id || intent.first_paid_at ||
+                Number(intent.captured_amount_paise || 0) !== 0 ||
+                await paymentIntentService.findWcOrderByRazorpayOrderId(id)) {
+              throw new Error("This checkout could not be safely closed");
+            }
+            const order = await fetchRazorpayOrder(id);
+            const latest = await fetchRazorpayOrderPayments(id);
+            if (order?.id !== id || !["created", "attempted"].includes(order.status) ||
+                order.amount_paid == null || Number(order.amount_paid) !== 0 ||
+                !Array.isArray(latest?.items) || latest.items.some(payment => payment?.status !== "failed")) {
+              throw new Error("The gateway did not confirm that this checkout is unpaid");
+            }
+            await checkoutLease.refresh();
+            const cancelled = await paymentIntentService.updatePaymentIntentStatus({
+              rzpOrderId: id,
+              fromStatus: intent.status,
+              toStatus: "cancelled",
+              errorReason: "Checkout confirmed unpaid during administrator recovery.",
+            });
+            if (!cancelled) throw new Error("The checkout changed during recovery");
+            const reservation = intent.stock_reservation_id || intent.checkout_payload?.stock_reservation_id;
+            if (reservation) await paymentIntentService.releaseCheckoutStock(reservation);
+          } finally {
+            await checkoutLease.release();
+          }
         } else if (['created', 'cancelled', 'abandoned'].includes(row.status) && Object.prototype.hasOwnProperty.call(row, 'next_retry_at')) {
           const hasAuthorized = items.some((p) => p.status === 'authorized');
           const prevPolls = Number(String(row.error_reason || '').match(/^UNPAID_POLLS:(\d+)/)?.[1] || 0);

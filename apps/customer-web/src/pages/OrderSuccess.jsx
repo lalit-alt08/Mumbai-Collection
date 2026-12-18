@@ -72,6 +72,14 @@ function OrderSuccess() {
     location.state?.status || "Processing"
   );
   const [order, setOrder] = useState(null);
+  const outcomeHeading = {
+    pending: "Checking your order",
+    "on-hold": "Checking your order",
+    "checkout-draft": "Checking your order",
+    failed: "Payment not completed",
+    cancelled: "Order cancelled",
+    refunded: "Refund processed",
+  }[order?.status];
   const [fetchError, setFetchError] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [networkError, setNetworkError] = useState(false);
@@ -242,6 +250,7 @@ function OrderSuccess() {
     !isResolvingRzp &&
     !fetchError &&
     !networkError &&
+    !outcomeHeading &&
     (hasDirectCheckoutState || resolvedNewlyPaid)
   );
 
@@ -342,6 +351,26 @@ function OrderSuccess() {
             </Link>
           </div>
         </div>
+      </main>
+    );
+  }
+
+  if (outcomeHeading) {
+    return (
+      <main className="order-success-page min-h-screen flex items-center justify-center px-4">
+        <section role="status" className="order-success-card w-full max-w-[440px] rounded-[28px] border bg-[#FFFFFF] p-7 text-center">
+          <h1 className="order-success-title text-xl font-black text-[#1E293B]">{outcomeHeading}</h1>
+          <p className="order-success-sub mt-2 text-sm text-[#64748B]">
+            {order.status === "refunded"
+              ? "Your bank may take additional time to credit the refund."
+              : ["pending", "on-hold", "checkout-draft"].includes(order.status)
+                ? "Check My Orders for updates before trying to pay again."
+                : "You can view the latest status in My Orders."}
+          </p>
+          <Link to="/orders" className="order-success-cta mt-5 inline-flex rounded-full bg-[#22499F] px-5 py-2.5 text-sm font-bold text-white">
+            My Orders
+          </Link>
+        </section>
       </main>
     );
   }

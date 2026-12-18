@@ -68,7 +68,7 @@ function CartItem({ item, updatingKey, editsLocked = false, grouped = false, onD
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             {isHeldForCheckout ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-[#22499F]/10 px-2.5 py-0.5 text-[10px] font-extrabold text-[#22499F] border border-[#22499F]/20">
-                Reserved for this checkout
+                In this checkout
               </span>
             ) : isFullyOutOfStock ? (
               <span className="cart-item-sold-out inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold">

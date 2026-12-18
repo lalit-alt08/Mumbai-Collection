@@ -48,6 +48,7 @@ export async function retryPaymentException(req, res) {
     const latest = await paymentIntentService.getPaymentIntent(rzpOrderId, { fresh: true });
     if (latest?.status === "refunded") return res.json({ message: "Full refund confirmed." });
     if (latest?.status === "order_created") return res.json({ message: "Order confirmed." });
+    if (latest?.status === "cancelled" && !result.errorCount) return res.json({ message: "Unpaid checkout closed." });
     if (result.errorCount || result.escalated) {
       return res.status(409).json({ message: "Payment remains unresolved. Check the latest status and failure details." });
     }

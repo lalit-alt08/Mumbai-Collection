@@ -12650,16 +12650,62 @@ function mumbai_cart_clear(WP_REST_Request $request) {
         return new WP_Error('cart_service_unavailable', 'The cart service is unavailable.', ['status' => 503]);
     }
 
+    $snapshot = $request->get_param('cart_snapshot');
+    $rzp_order_id = sanitize_text_field($request->get_param('rzp_order_id') ?? '');
+    if (!$rzp_order_id || !is_array($snapshot) || !$snapshot) {
+        return rest_ensure_response(['success' => true, 'cleared' => false]);
+    }
+    $expected = [];
+    foreach ($snapshot as $line) {
+        $key = $line['key'] ?? '';
+        $quantity = absint($line['quantity'] ?? 0);
+        if (!is_string($key) || !$key || !$quantity || isset($expected[$key])) {
+            return new WP_Error('invalid_cart_snapshot', 'The checkout cart snapshot is invalid.', ['status' => 400]);
+        }
+        $expected[$key] = $quantity;
+    }
+    ksort($expected);
+
     try {
+        global $wpdb;
+        $table = $wpdb->prefix . 'mumbai_payment_intents';
+        $checkout_created_at = $wpdb->get_var($wpdb->prepare(
+            "SELECT created_at FROM {$table} WHERE rzp_order_id = %s AND user_id = %d AND status = 'order_created'",
+            $rzp_order_id, $user_id
+        ));
+        if ($wpdb->last_error) throw new \RuntimeException('Could not verify the completed checkout.');
+        if (!$checkout_created_at) return rest_ensure_response(['success' => true, 'cleared' => false]);
+
+        $other_checkout = $wpdb->get_var($wpdb->prepare(
+            "SELECT rzp_order_id FROM {$table} WHERE user_id = %d AND created_at >= %s AND rzp_order_id <> %s LIMIT 1",
+            $user_id, $checkout_created_at, $rzp_order_id
+        ));
+        if ($wpdb->last_error) throw new \RuntimeException('Could not check for a newer checkout.');
+        if ($other_checkout) return rest_ensure_response(['success' => true, 'cleared' => false]);
+
+        $session_handler = new WC_Session_Handler();
         // WooCommerce can restore this saved cart when the active session is missing.
         $saved_cart_key = '_woocommerce_persistent_cart_' . get_current_blog_id();
+        $session = $session_handler->get_session($user_id, []);
+        $saved_cart = get_user_meta($user_id, $saved_cart_key, true);
+        $active_items = maybe_unserialize($session['cart'] ?? []);
+        $saved_items = $saved_cart['cart'] ?? [];
+        foreach ([$active_items, $saved_items] as $items) {
+            if (!$items) continue;
+            $current = [];
+            foreach ($items as $key => $line) {
+                $current[$key] = absint($line['quantity'] ?? 0);
+            }
+            ksort($current);
+            if ($current !== $expected) {
+                return rest_ensure_response(['success' => true, 'cleared' => false]);
+            }
+        }
         if (!delete_user_meta($user_id, $saved_cart_key) && metadata_exists('user', $user_id, $saved_cart_key)) {
             throw new \RuntimeException('Could not remove the persistent cart.');
         }
 
-        $session_handler = new WC_Session_Handler();
         $session_handler->delete_session($user_id);
-        global $wpdb;
         if ($wpdb->last_error) {
             throw new \RuntimeException('Could not remove the WooCommerce session.');
         }
@@ -12668,6 +12714,6 @@ function mumbai_cart_clear(WP_REST_Request $request) {
         return new WP_Error('cart_clear_failed', 'The customer cart could not be cleared.', ['status' => 503]);
     }
 
-    return rest_ensure_response(['success' => true]);
+    return rest_ensure_response(['success' => true, 'cleared' => true]);
 }
 

@@ -264,16 +264,19 @@ function Orders() {
         setPendingFeedback(res?.message || "Checkout attempt ended and reserved items released.");
         fetchOrders(1, false);
       } else if (res?.code === "PAYMENT_ALREADY_CAPTURED" || res?.code === "PAYMENT_PROCESSING") {
+        setPaymentState("processing");
         setPendingFeedback(getFriendlyErrorMessage(res, "A payment is processing. Please check status before paying again."));
       } else {
+        setPaymentState("unknown");
         setPendingFeedback(getFriendlyErrorMessage(res, "Could not confirm cancellation. Check payment status before trying again."));
       }
     } catch (err) {
       if (isCurrentCancellation()) {
+        setPaymentState("unknown");
         setPendingFeedback(getFriendlyErrorMessage(err, "Could not confirm cancellation. Check payment status before trying again."));
       }
     } finally {
-      if (isCurrentCancellation()) setCancellingPending(false);
+      if (activeUserRef.current === userId) setCancellingPending(false);
     }
   };
 

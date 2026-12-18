@@ -79,6 +79,7 @@ function BillingForm({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [paymentStep, setPaymentStep] = useState("");
+  const [checkoutOutcome, setCheckoutOutcome] = useState("");
   const [showAddressModal, setShowAddressModal] = useState(false);
   const [unconfirmedQuote, setUnconfirmedQuote] = useState(null);
   const [syncingAddressPricing, setSyncingAddressPricing] = useState(false);
@@ -139,6 +140,7 @@ function BillingForm({
     navigate,
     refreshCart,
     setError,
+    setCheckoutOutcome,
     setUnconfirmedQuote,
     idempotencyKeyRef,
     activeOrderRef,
@@ -457,6 +459,7 @@ function BillingForm({
         setPaymentStep,
         setError,
         setPaymentRecoveryError,
+        setCheckoutOutcome,
         setIsPersistentPending,
         onRecoveryNeeded: () => {
           clearTimeout(pollTimerRef.current);
@@ -580,9 +583,14 @@ function BillingForm({
         setPaymentStep("");
         return;
       } else if (isProcessingConflict) {
-        setError(
-          "Your order is currently being processed. Please wait a moment and check your order history before trying again."
-        );
+        if (user?.id && typeof errData?.razorpay_order_id === "string") {
+          setPendingPayment({ razorpay_order_id: errData.razorpay_order_id, timestamp: Date.now() }, user.id);
+          setError("");
+          setIsPersistentPending(true);
+          void verifyPendingOrder("resume");
+        } else {
+          setError("Check your previous payment in My Orders before trying again.");
+        }
       } else if (errStatus === 409) {
         clearCheckoutIdempotencyKey();
         idempotencyKeyRef.current = generateUUID();
@@ -731,9 +739,13 @@ function BillingForm({
         </div>
       )}
 
-      {(paymentRecoveryError || error) && (
+      {(paymentRecoveryError || checkoutOutcome) && !error ? (
+        <div role="status" className="checkout-pending-bar checkout-pending-title rounded-xl border px-3.5 py-2.5 text-xs font-bold">
+          {paymentRecoveryError || checkoutOutcome}
+        </div>
+      ) : error && (
         <div className="checkout-error-banner rounded-xl border px-3.5 py-2.5 text-xs font-bold shadow-xs">
-          {paymentRecoveryError || error}
+          {error}
         </div>
       )}
 

@@ -38,6 +38,7 @@ export function createRazorpayHandler({
   setPaymentStep,
   setError,
   setPaymentRecoveryError = setError,
+  setCheckoutOutcome = setError,
   setIsPersistentPending,
   onRecoveryNeeded = () => {},
   refreshCart,
@@ -66,6 +67,7 @@ export function createRazorpayHandler({
     }
 
     setPaymentStep("opening_gateway");
+    setCheckoutOutcome("");
     const paymentOrderPayload = {
       billing_address: billingAddress,
       shipping_address: shippingAddress,
@@ -106,7 +108,8 @@ export function createRazorpayHandler({
     let isVerifyingPayment = false;
     const isCurrentAttempt = () =>
       String(activeUserRef.current) === String(requestUserId) &&
-      activeOrderRef.current === requestOrderId;
+      activeOrderRef.current === requestOrderId &&
+      getPendingPayment(requestUserId)?.razorpay_order_id === requestOrderId;
 
     const recordSupportRequired = () => {
       const safeMessage = PAYMENT_DELAYED_MESSAGE;
@@ -229,7 +232,7 @@ export function createRazorpayHandler({
                   idempotencyKeyRef.current = generateUUID();
                   await refreshCart().catch(() => {});
                   if (!isSameUser()) return;
-                  setError(checkRes.message || "Checkout attempt completed or cancelled.");
+                  setCheckoutOutcome(checkRes.message || "Checkout cancelled.");
                   return;
                 }
                 if (checkRes?.confirming || checkRes?.captured || checkRes?.authorized || checkRes?.processing) {
@@ -279,7 +282,8 @@ export function createRazorpayHandler({
             activeOrderRef.current = null;
             idempotencyKeyRef.current = generateUUID();
             setIsPersistentPending(false);
-            setError(lastGatewayFailureMessage || "Payment was cancelled. You can retry paying anytime.");
+            if (lastGatewayFailureMessage) setError(lastGatewayFailureMessage);
+            else setCheckoutOutcome("Checkout cancelled. You can try again.");
           } finally {
             const remaining = getPendingPayment(requestUserId);
             if (isCurrentAttempt() && remaining?.razorpay_order_id === requestOrderId && !remaining.support_required) {
@@ -345,7 +349,7 @@ export function createRazorpayHandler({
             activeOrderRef.current = null;
             await refreshCart().catch(() => {});
             if (!isSameUser()) return;
-            setError(describePaymentStatus(verifyRes).message);
+            setCheckoutOutcome(describePaymentStatus(verifyRes).message);
             return;
           }
 
@@ -365,7 +369,7 @@ export function createRazorpayHandler({
             activeOrderRef.current = null;
             await refreshCart().catch(() => {});
             if (!isSameUser()) return;
-            setError(describePaymentStatus(errData).message);
+            setCheckoutOutcome(describePaymentStatus(errData).message);
             return;
           }
 
@@ -462,6 +466,8 @@ export function createRazorpayHandler({
           }
         } finally {
           isVerifyingPayment = false;
+          const remaining = getPendingPayment(requestUserId);
+          if (isCurrentAttempt() && !remaining.support_required) onRecoveryNeeded();
           if (isSameUser() && (activeOrderRef.current === requestOrderId || activeOrderRef.current === null)) {
             isSubmittingRef.current = false;
             setLoading(false);

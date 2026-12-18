@@ -462,7 +462,6 @@ export const finalizePaymentAndCreateOrder = async ({
       });
       if (reservationId) await releaseCheckoutStock(reservationId);
       const cId = freshIntent?.customer_id || existingCustomerId;
-      if (cId) await paymentIntentService.clearCustomerWcCart(cId);
       if (cId && freshIntent?.cart_fingerprint) await deleteActiveCartIntentId(cId, freshIntent.cart_fingerprint);
       return {
         success: true,
@@ -503,7 +502,9 @@ export const finalizePaymentAndCreateOrder = async ({
         capturedAmountPaise: capturedPaise,
       });
       if (reservationId) await releaseCheckoutStock(reservationId);
-      if (customerIdToClean) await paymentIntentService.clearCustomerWcCart(customerIdToClean);
+      if (intentSynced && customerIdToClean) {
+        await paymentIntentService.clearCustomerWcCart(customerIdToClean, freshIntent.cart_snapshot, rzpOrderId);
+      }
       if (customerIdToClean && freshIntent?.cart_fingerprint) {
         await deleteActiveCartIntentId(customerIdToClean, freshIntent.cart_fingerprint);
       }
@@ -537,8 +538,15 @@ export const finalizePaymentAndCreateOrder = async ({
 
     // 5. Retrieve Stored Payment Intent
     const intent = await paymentIntentService.getPaymentIntent(rzpOrderId, { fresh: true });
-    if (retryPaused && source === "admin_recovery" && intent?.wc_order_id && intent.status !== "order_created") {
-      return { success: false, status: 503, message: "Could not verify the linked order. Recovery has paused." };
+    if (intent?.wc_order_id && intent.status !== "order_created") {
+      const { data: linkedOrder } = await api.get(`orders/${encodeURIComponent(intent.wc_order_id)}`);
+      const linkedGatewayId = linkedOrder?.meta_data?.find(({ key }) => key === "_razorpay_order_id")?.value;
+      if (Number(linkedOrder?.id) === Number(intent.wc_order_id) &&
+          Number(linkedOrder?.customer_id) === Number(intent.customer_id) &&
+          linkedGatewayId === rzpOrderId) {
+        return await settleVerifiedExistingOrder(linkedOrder);
+      }
+      return { success: false, status: 503, confirming: true, message: "Payment received · Confirming your order" };
     }
     if (intent && intent.status === "order_created" && intent.wc_order_id) {
       logger.info(
@@ -1040,7 +1048,6 @@ export const finalizePaymentAndCreateOrder = async ({
       });
 
       await releaseCheckoutStock(reservationId);
-      await paymentIntentService.clearCustomerWcCart(intent.customer_id);
 
       if (intent?.customer_id && intent?.cart_fingerprint) {
         await deleteActiveCartIntentId(intent.customer_id, intent.cart_fingerprint);
@@ -1099,7 +1106,9 @@ export const finalizePaymentAndCreateOrder = async ({
       capturedAmountPaise: rzpPayment.amount,
     });
     await releaseCheckoutStock(reservationId);
-    await paymentIntentService.clearCustomerWcCart(intent.customer_id);
+    if (intentMarkedCreated) {
+      await paymentIntentService.clearCustomerWcCart(intent.customer_id, intent.cart_snapshot, rzpOrderId);
+    }
 
     if (intent?.customer_id && intent?.cart_fingerprint) {
       await deleteActiveCartIntentId(intent.customer_id, intent.cart_fingerprint);

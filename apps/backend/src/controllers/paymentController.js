@@ -10,6 +10,7 @@
  */
 
 import crypto from "crypto";
+import { isDeepStrictEqual } from "node:util";
 import api from "../config/woocommerce.js";
 import wp from "../services/wordpress.js";
 import { serverCache } from "../utils/memoryCache.js";
@@ -316,6 +317,7 @@ export const createOrder = async (req, res) => {
           return res.status(409).json({
             success: false,
             code: "ORDER_PROCESSING",
+            razorpay_order_id: existingRzpOrderId,
             message: "A previous payment for this cart is still being resolved. Please check its status before paying again.",
           });
         }
@@ -328,41 +330,26 @@ export const createOrder = async (req, res) => {
           existingIntent.stock_reservation_id &&
           Date.now() - (existingIntent.created_at || 0) < 15 * 60 * 1000
         ) {
+          const originalCheckout = existingIntent.checkout_payload || {};
+          const requestedBilling = {
+            ...billingValidation.normalized,
+            email: billing_address.email || req.wpUserEmail || originalCheckout.billing?.email || "",
+          };
+          if (!isDeepStrictEqual(originalCheckout.billing, requestedBilling) ||
+              !isDeepStrictEqual(originalCheckout.shipping, shippingValidation.normalized)) {
+            return res.status(409).json({
+              success: false,
+              code: "ORDER_PROCESSING",
+              razorpay_order_id: existingRzpOrderId,
+              message: "Resolve your previous checkout before changing the delivery address.",
+            });
+          }
           const reservationFailure = await reserveStockForCheckout(
             existingIntent.stock_reservation_id, lineItems, { reusingIntent: true }
           );
           if (reservationFailure) {
             const { status, ...payload } = reservationFailure;
             return res.status(status).json({ success: false, ...payload });
-          }
-          // Reuse the gateway intent, but refresh delivery scheduling and latest address details
-          // from the authoritative store status and current checkout request.
-          existingIntent.checkout_payload = {
-            ...(existingIntent.checkout_payload || {}),
-            billing: {
-              ...billingValidation.normalized,
-              email:
-                billing_address.email ||
-                req.wpUserEmail ||
-                existingIntent.checkout_payload?.billing?.email ||
-                "",
-            },
-            shipping: {
-              ...shippingValidation.normalized,
-            },
-            customer_note:
-              typeof req.body?.customer_note === "string"
-                ? req.body.customer_note
-                : existingIntent.checkout_payload?.customer_note || "",
-            ...checkoutScheduleFields(storeGuard),
-          };
-          const refreshedIntent = await paymentIntentService.storePaymentIntent(existingRzpOrderId, existingIntent);
-          if (!refreshedIntent && process.env.NODE_ENV === "production") {
-            return res.status(503).json({
-              success: false,
-              code: "PAYMENT_SCHEDULE_UNAVAILABLE",
-              message: "We could not refresh the delivery schedule. Please try again shortly.",
-            });
           }
           logger.info(
             { customer_id: userId, razorpay_order_id: existingRzpOrderId, cart_fingerprint: cartFingerprint },
@@ -376,7 +363,7 @@ export const createOrder = async (req, res) => {
             currency: existingIntent.currency || "INR",
             key_id: getPublicKeyId(),
             reused: true,
-            ...checkoutScheduleFields(storeGuard),
+            ...checkoutScheduleFields(originalCheckout),
           });
         }
       }
@@ -479,6 +466,7 @@ export const createOrder = async (req, res) => {
         status: "created",
         stock_reservation_id: stockReservationId,
         cart_fingerprint: cartFingerprint,
+        cart_snapshot: cart.items.map(({ key, quantity }) => ({ key, quantity })),
         created_at: Date.now(),
         expires_at: Date.now() + 3600 * 1000,
         checkout_payload: {

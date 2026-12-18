@@ -348,6 +348,7 @@ function TrackOrder() {
   ];
 
   const isCancelled = order?.status === "cancelled" || order?.status === "failed" || order?.status === "refunded";
+  const isAwaitingConfirmation = ["pending", "on-hold", "checkout-draft"].includes(order?.status);
   const isDelivered = order?.status === "completed";
   const isAfterHoursOrder = isScheduledFulfillmentOrder(order);
   const needsDeliveryReview = isPaymentAwaitingDeliveryReview(order);
@@ -493,7 +494,7 @@ function TrackOrder() {
                 </div>
 
                 {/* Quick ETA or Delivery Confirmation Pill */}
-                {!isCancelled && !isDelivered && (
+                {!isCancelled && !isDelivered && !isAwaitingConfirmation && (
                   <div className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold border shadow-xs ${
                     isAfterHoursOrder
                       ? "bg-indigo-950/60 text-indigo-300 border-indigo-500/30"
@@ -526,13 +527,13 @@ function TrackOrder() {
               </div>
 
               {/* Cancelled Notice if applicable */}
-              {isCancelled ? (
-                <div className="mt-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-300 space-y-1">
-                  <div className="font-bold flex items-center gap-1.5 text-rose-400">
-                    <AlertCircle size={15} /> Order Cancelled
+              {isCancelled || isAwaitingConfirmation ? (
+                <div className="checkout-pending-bar mt-4 rounded-xl border p-4 text-xs space-y-1">
+                  <div className="checkout-pending-title font-bold flex items-center gap-1.5">
+                    <AlertCircle size={15} /> {order.status === "refunded" ? "Refund processed" : order.status === "failed" ? "Payment not completed" : isAwaitingConfirmation ? "Checking your order" : "Order cancelled"}
                   </div>
-                  <p className="text-rose-300 leading-relaxed">
-                    This order was cancelled and live courier tracking is inactive. If you have any questions regarding your refund, please reach out to customer support.
+                  <p className="checkout-pending-desc leading-relaxed">
+                    {order.status === "refunded" ? "Your bank may take additional time to credit your refund." : isAwaitingConfirmation ? "Tracking will be available after your order is confirmed." : "Live tracking is unavailable for this order."}
                   </p>
                 </div>
               ) : (

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { validateDeliveryAddress } from "../src/controllers/addressController.js";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -167,7 +168,12 @@ test("Pillar 3 & All-or-Nothing Payment Hardening Verification Suite", async (t)
         cart_fingerprint: computeCartFingerprint(inrCart),
         created_at: Date.now(),
         stock_reservation_id: "stock_res_1",
-        checkout_payload: { line_items: [{ product_id: 10, quantity: 1 }] },
+        checkout_payload: {
+          billing: { ...validateDeliveryAddress(validAddresses.billing_address).normalized, email: "meera@example.com" },
+          shipping: validateDeliveryAddress(validAddresses.shipping_address).normalized,
+          line_items: [{ product_id: 10, quantity: 1 }],
+          customer_note: "Original note",
+        },
       }],
     ]);
     let storedPayload = null;
@@ -196,8 +202,19 @@ test("Pillar 3 & All-or-Nothing Payment Hardening Verification Suite", async (t)
     assert.equal(resReuse.statusCode, 200);
     assert.equal(resReuse.body?.razorpay_order_id, "order_reuse_1");
     assert.equal(resReuse.body?.reused, true);
-    assert.equal(storedPayload?.checkout_payload?.billing?.first_name, "Meera");
-    assert.equal(storedPayload?.checkout_payload?.customer_note, "Call before delivery");
+    assert.equal(storedPayload, null, "An open checkout must retain its original details");
+    assert.equal(intents.get("order_reuse_1").checkout_payload.customer_note, "Original note");
+
+    const resChangedAddress = makeMockRes();
+    await createOrder({
+      wpUserId: 101,
+      wpUserEmail: "meera@example.com",
+      body: { ...validAddresses, shipping_address: { ...validAddresses.shipping_address, address_1: "28 Station Road" } },
+      headers: {},
+    }, resChangedAddress);
+    assert.equal(resChangedAddress.statusCode, 409);
+    assert.equal(resChangedAddress.body?.razorpay_order_id, "order_reuse_1");
+    assert.equal(storedPayload, null);
   });
 
   await t.test("2. Pre-packing on-hold -> processing total verification and fail-closed promotion", async () => {

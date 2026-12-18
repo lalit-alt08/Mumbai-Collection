@@ -72,6 +72,44 @@ test('Payment lifecycle recovery regressions (mock gateways; no money or HTTP se
       assert.equal(result.terminal,true); assert.equal(creations,0); assert.equal(refunds,0);
     }
   });
+  await t.test("admin recovery closes a confirmed unpaid checkout and preserves an authorised one", async () => {
+    service.recordManualPaymentRecovery = async () => {};
+    intent.status = "reconciliation_escalated";
+    intent.error_reason = "GATEWAY_LOOKUP_FAILURES:3";
+    gateway.orders.fetch = async () => ({ id: intent.rzp_order_id, status: "attempted", amount_paid: 0 });
+    gateway.orders.fetchPayments = async () => ({ items: [{ status: "authorized" }] });
+    const manualRetry = { rzpOrderId: intent.rzp_order_id, adminId: 21 };
+    const blocked = await runPaymentReconciliation({ manualRetry });
+    assert.equal(blocked.errorCount, 1);
+    assert.equal(intent.status, "reconciliation_escalated");
+    assert.equal(released, 0);
+
+    gateway.orders.fetchPayments = async () => ({ items: [{ status: "failed" }] });
+    const recovered = await runPaymentReconciliation({ manualRetry });
+    assert.equal(recovered.errorCount, 0);
+    assert.equal(intent.status, "cancelled");
+    assert.equal(released, 1);
+  });
+  await t.test("a linked order lookup failure blocks automatic order creation and refunds", async () => {
+    intent.status = "paid";
+    intent.wc_order_id = 88;
+    api.get = async () => ({ data: null });
+    const result = await finalize();
+    assert.equal(result.status, 503);
+    assert.equal(creations, 0);
+    assert.equal(refunds, 0);
+  });
+  await t.test("reconciliation records a full refund before order creation when the webhook was missed", async () => {
+    gateway.orders.fetchPayments = async () => ({ items: [{ id: "pay_lifecycle", status: "refunded" }] });
+    gateway.payments.fetch = async () => ({
+      id: "pay_lifecycle", order_id: "order_lifecycle", amount: 54000, amount_refunded: 54000, status: "refunded",
+    });
+    const result = await runPaymentReconciliation({ olderThanMinutes: 0 });
+    assert.equal(result.refundsConfirmed, 1);
+    assert.equal(intent.status, "refunded");
+    assert.equal(refunds, 0, "Recovery must never submit a second refund");
+    assert.equal(creations, 0);
+  });
   await t.test('reconciler uses the shared financial-total guard',async () => {
     service.createPaidOrder=async () => { creations++; return { data:{ id:88,total:'600.00' } }; };
     await runPaymentReconciliation({ olderThanMinutes:0 });

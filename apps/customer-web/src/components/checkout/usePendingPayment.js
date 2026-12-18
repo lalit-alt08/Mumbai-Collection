@@ -32,6 +32,7 @@ export function usePendingPayment({
   navigate,
   refreshCart,
   setError,
+  setCheckoutOutcome = setError,
   setUnconfirmedQuote,
   idempotencyKeyRef,
   activeOrderRef,
@@ -215,7 +216,7 @@ export function usePendingPayment({
           const finalMsg = outcome.message;
           setIsRefundPending(false);
           setIsConfirmingOrder(false);
-          setError(finalMsg);
+          setCheckoutOutcome(finalMsg);
           setPendingStatusFeedback(finalMsg);
           setIsPersistentPending(false);
           return;
@@ -239,7 +240,7 @@ export function usePendingPayment({
               setCancelPermission(null);
               setPendingStatusFeedback("");
               setUnconfirmedQuote?.(null);
-              setError("Checkout cancelled. You can edit your cart.");
+              setCheckoutOutcome("Checkout cancelled. You can edit your cart.");
               return;
             }
             if (cancelled?.support_required) {
@@ -298,7 +299,7 @@ export function usePendingPayment({
       setIsPersistentPending(delay === undefined);
       if (delay !== undefined) scheduleCheck("scheduled", delay);
     },
-    [navigate, refreshCart, user?.id, isAuthenticated, checkoutExpiredUserId, handleSessionExpired, activeOrderRef, activeUserRef, idempotencyKeyRef, setError, setPaymentRecoveryError, setUnconfirmedQuote]
+    [navigate, refreshCart, user?.id, isAuthenticated, checkoutExpiredUserId, handleSessionExpired, activeOrderRef, activeUserRef, idempotencyKeyRef, setError, setCheckoutOutcome, setPaymentRecoveryError, setUnconfirmedQuote]
   );
 
   const cancelPendingCheckout = async (onRetryReady) => {
@@ -364,7 +365,7 @@ export function usePendingPayment({
       setIsRefundPending(false);
       setPendingStatusFeedback("");
       setUnconfirmedQuote?.(null);
-      if (!onRetryReady) setError(result.message || "Checkout attempt ended.");
+      if (!onRetryReady) setCheckoutOutcome("Checkout cancelled. You can edit your cart.");
       confirmedCancellation = true;
     } catch (error) {
       if (!isCurrentAttempt()) return;

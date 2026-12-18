@@ -21,7 +21,9 @@ const SAFE_CUSTOMER_ORDER_META_KEYS = new Set([
  */
 const formatCustomerOrder = (order) => {
   const deliveryMeta = order.meta_data?.find((m) => m.key === "_delivery_status");
-  const effectiveStatus = deliveryMeta?.value || order.status;
+  const effectiveStatus = ["pending", "on-hold", "failed", "cancelled", "refunded", "checkout-draft"].includes(order.status)
+    ? order.status
+    : deliveryMeta?.value || order.status;
   const safeMetaData = Array.isArray(order.meta_data)
     ? order.meta_data
         .filter((entry) => entry && SAFE_CUSTOMER_ORDER_META_KEYS.has(entry.key))
@@ -41,7 +43,7 @@ const formatCustomerOrder = (order) => {
     case "pending":
     case "on-hold":
       trackingStage = 1;
-      displayStatus = "Order Placed";
+      displayStatus = "Awaiting confirmation";
       statusColor = "amber";
       break;
     case "processing":

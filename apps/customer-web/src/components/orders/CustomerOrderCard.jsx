@@ -129,7 +129,7 @@ export function CustomerOrderCard({
         <div className="mt-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5 sm:gap-4 border-t border-[#E2E8F0]/70 pt-4">
           <div className="flex items-baseline justify-between sm:flex-col sm:justify-start gap-1">
             <span className="text-xs font-bold uppercase tracking-wider text-[#64748B]">
-              Total Paid ({order.payment_method_title})
+              {order.online_payment_confirmed ? "Total paid" : "Order total"} ({order.payment_method_title})
             </span>
             <div className="text-lg sm:text-xl font-black text-[#1E293B] tracking-tight">
               ₹{order.total}

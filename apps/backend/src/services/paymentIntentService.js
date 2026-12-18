@@ -336,12 +336,14 @@ const _releaseLockImpl = async (rzpOrderId, workerId = null) => {
 /**
  * Clears the customer's active and persistent WooCommerce carts after order finalization.
  */
-const _clearCustomerWcCartImpl = async (userId) => {
-  if (!userId) return false;
+const _clearCustomerWcCartImpl = async (userId, cartSnapshot, rzpOrderId) => {
+  if (!userId || !rzpOrderId || !Array.isArray(cartSnapshot) || !cartSnapshot.length) return false;
 
   try {
     const response = await wpClient.post("/wp-json/mumbai-auth/v1/cart/clear", {
       user_id: Number(userId),
+      cart_snapshot: cartSnapshot,
+      rzp_order_id: rzpOrderId,
     });
     if (response.data?.success !== true) {
       throw new Error("WordPress did not confirm cart cleanup");
