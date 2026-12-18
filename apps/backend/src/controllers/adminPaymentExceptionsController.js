@@ -17,7 +17,7 @@ export async function getPaymentExceptions(req, res) {
         paymentId: intent.rzp_payment_id,
         orderId: intent.wc_order_id,
         status: intent.status,
-        amountPaise: Number(intent.captured_amount_paise || intent.amount_in_paise),
+        amountPaise: Number(intent.captured_amount_paise) || Number(intent.amount_in_paise),
         waitingSince: intent.first_paid_at || intent.created_at,
         lastFailure: intent.error_reason ? getErrorMessage({ message: intent.error_reason }).slice(0, 300) : "",
         lastAttemptAt: intent.last_attempt_at,

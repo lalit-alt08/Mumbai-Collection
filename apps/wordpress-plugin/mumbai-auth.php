@@ -12224,7 +12224,7 @@ function mumbai_payment_intent_reconciliation_list(WP_REST_Request $request) {
     }
 
     $columns = $status_group === 'exceptions'
-        ? 'rzp_order_id, rzp_payment_id, wc_order_id, status, amount_in_paise, captured_amount_paise, error_reason, first_paid_at, created_at, next_retry_at, last_attempt_at'
+        ? 'rzp_order_id, rzp_payment_id, wc_order_id, status, amount_paise AS amount_in_paise, captured_amount_paise, error_reason, first_paid_at, created_at, next_retry_at, last_attempt_at'
         : '*';
     $sql = "SELECT {$columns} FROM {$table} WHERE {$where}" . $watermark_where . " ORDER BY rzp_order_id ASC LIMIT %d";
     $params[] = $limit;
