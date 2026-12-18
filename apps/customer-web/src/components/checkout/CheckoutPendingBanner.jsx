@@ -1,5 +1,6 @@
 import { Clock } from "lucide-react";
 import { getCartReturnState } from "../../utils/navigation.js";
+import { PAYMENT_DELAYED_MESSAGE, paymentSupportLink } from "../../utils/paymentStatus.js";
 
 export function CheckoutPendingBanner({
   pendingPayment,
@@ -15,8 +16,8 @@ export function CheckoutPendingBanner({
   handleCancelUnpaidCheckout,
   navigate,
 }) {
-  if (pendingPayment?.support_required) {
-    const refId = pendingPayment?.orderId || pendingPayment?.razorpay_order_id || "";
+  if (pendingPayment?.support_required || pendingPayment?.confirmation_delayed) {
+    const refId = pendingPayment.razorpay_order_id || pendingPayment.orderId || "";
     return (
       <div className="rounded-[20px] border border-amber-500/70 bg-amber-950/60 p-4 text-xs text-amber-200 shadow-md">
         <div className="flex items-start gap-3">
@@ -25,10 +26,12 @@ export function CheckoutPendingBanner({
           </div>
           <div className="flex-1">
             <h4 className="font-extrabold text-amber-100 text-sm">
-              Payment Under Staff Review — Do Not Pay Again
+              Payment confirmation delayed
             </h4>
             <p className="mt-1 leading-relaxed text-amber-300/90 text-[12px]">
-              {pendingPayment.message || "This payment requires staff review. If amount was debited from your account, please do not attempt to pay again."}
+              {pendingPayment.support_required
+                ? PAYMENT_DELAYED_MESSAGE
+                : "We received your payment. Your order is taking longer to confirm. Please do not pay again."}
             </p>
             {refId && (
               <div className="mt-2 rounded-lg bg-amber-900/40 px-2.5 py-1 text-[11px] font-mono text-amber-200 inline-block border border-amber-700/50">
@@ -46,12 +49,12 @@ export function CheckoutPendingBanner({
                 {manualCheckStatus === "checking" ? "Verifying payment…" : "Check Status Again"}
               </button>
               <a
-                href={`https://wa.me/918793601567?text=${encodeURIComponent(`Hi, my payment is under review for checkout reference: ${refId}. Could you please assist?`)}`}
+                href={paymentSupportLink(refId)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="rounded-xl border border-emerald-700/80 bg-emerald-950/60 px-3.5 py-1.5 font-bold text-emerald-400 hover:bg-emerald-900/70"
               >
-                WhatsApp Support (+91 87936 01567)
+                Contact support
               </a>
             </div>
           </div>

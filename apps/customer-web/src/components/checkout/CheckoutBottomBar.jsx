@@ -232,7 +232,7 @@ export function CheckoutBottomBar({
               ) : checkoutAction === "syncing_pricing" ? (
                 <span>Updating total…</span>
               ) : checkoutAction === "legacy_payment" ? (
-                <span>Payment needs review</span>
+                <span>Payment confirmation delayed</span>
               ) : checkoutAction === "payment_signin" ? (
                 <span>Sign in to check payment</span>
               ) : checkoutAction === "payment_status" ? (

@@ -109,18 +109,19 @@ export const bootstrap = async () => {
   return server;
 };
 
-// Reconciler Background Worker (Runs every 10 minutes, plus initial run on boot)
+// Run the urgent queue every two minutes and include the broader sweep every tenth minute.
 const RECONCILIATION_INTERVAL_MS = 10 * 60 * 1000;
+const URGENT_RECONCILIATION_INTERVAL_MS = 2 * 60 * 1000;
 const DAILY_ALERT_INTERVAL_MS = 60 * 60 * 1000; // Calendar-day delivery deduplication survives restarts.
 let initialBootTimer = null;
 let reconcilerTimer = null;
 let dailyAlertTimer = null;
 let initialHealthTimer = null;
 
-const reportReconciliation = async (result, error) => {
+const reportReconciliation = async (result, error, { urgentOnly = false } = {}) => {
   if (!error && result?.skipped) return;
   const failed = Boolean(error || result?.errors?.length);
-  await recordReconciliationHealth(!failed);
+  if (!urgentOnly) await recordReconciliationHealth(!failed);
   if (failed) await alertStaffAnomaly({
     type: "RECONCILIATION_FAILURE", severity: "critical",
     message: "Payment reconciliation could not complete cleanly. Review pending payments and server logs.",
@@ -149,17 +150,17 @@ export const createReconcilerTimeoutCallback = (reconcileFn = runPaymentReconcil
   };
 };
 
-export const createReconcilerIntervalCallback = (reconcileFn = runPaymentReconciliation) => {
+export const createReconcilerIntervalCallback = (reconcileFn = runPaymentReconciliation, { urgentOnly = false } = {}) => {
   return async () => {
     try {
       logger.info("[Reconciler] Executing periodic reconciliation run...");
       const res = await reconcileFn();
-      await reportReconciliation(res);
+      await reportReconciliation(res, null, { urgentOnly });
       logger.info({ res }, "[Reconciler] Periodic run completed");
       return res;
     } catch (err) {
       logger.error({ err: err?.message || err }, "[Reconciler] Periodic run failed");
-      await reportReconciliation(null, err);
+      await reportReconciliation(null, err, { urgentOnly });
       return null;
     }
   };
@@ -189,7 +190,20 @@ export const startBackgroundWorkers = () => {
   if (initialBootTimer.unref) initialBootTimer.unref();
 
   // Periodic reconciler
-  reconcilerTimer = setInterval(createReconcilerIntervalCallback(), RECONCILIATION_INTERVAL_MS);
+  let lastFullSweep = Date.now();
+  let reconciliationRunning = false;
+  reconcilerTimer = setInterval(async () => {
+    if (reconciliationRunning) return;
+    reconciliationRunning = true;
+    try {
+      const now = Date.now();
+      const urgentOnly = now - lastFullSweep < RECONCILIATION_INTERVAL_MS - 1000;
+      const result = await createReconcilerIntervalCallback(() => runPaymentReconciliation({ urgentOnly }), { urgentOnly })();
+      if (!urgentOnly && result && !result.skipped) lastFullSweep = now;
+    } finally {
+      reconciliationRunning = false;
+    }
+  }, URGENT_RECONCILIATION_INTERVAL_MS);
   if (reconcilerTimer.unref) reconcilerTimer.unref();
 
   // Daily operations health alert

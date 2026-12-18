@@ -70,6 +70,56 @@ const setupMockAdapter = (handler) => {
   };
 };
 
+test("closing Razorpay preserves processing attempts and starts recovery, while verified unpaid cancellation unlocks", async () => {
+  const originalWindow = globalThis.window;
+  let options;
+  globalThis.window = { Razorpay: class {
+    constructor(value) { options = value; }
+    on() {}
+    open() {}
+  } };
+  const { createRazorpayHandler } = await import("../src/components/checkout/useRazorpayCheckout.js");
+  const { getPendingPayment, clearPendingPayment } = await import("../src/utils/checkoutIdempotency.js");
+  try {
+    for (const mode of ["processing", "unpaid", "cancel_rejected", "gateway_down"]) {
+      let recoveries = 0, cancellations = 0;
+      const restore = setupMockAdapter(async (config) => {
+        if (config.url?.includes("/create-order")) return { data: { razorpay_order_id: "order_exit", amount: 100 } };
+        if (config.url?.includes("/check-status")) {
+          if (mode === "gateway_down") throw new Error("Offline");
+          return { data: mode === "processing" ? { processing: true } : { payment_unpaid: true, can_cancel: true } };
+        }
+        if (config.url?.includes("/cancel")) {
+          cancellations++;
+          return { data: mode === "unpaid" ? { success: true, cancelled: true } : { success: false, status: 503 } };
+        }
+        throw new Error("Unexpected request");
+      });
+      const activeOrderRef = { current: null };
+      try {
+        await createRazorpayHandler({
+          user: { id: 998 }, cart: { items: [] }, finalTotal: 1, billingAddress: {}, shippingAddress: {},
+          idempotencyKeyRef: { current: "exit" }, activeOrderRef, activeUserRef: { current: 998 },
+          isSubmittingRef: { current: true }, pollTimerRef: { current: null },
+          setLoading() {}, setPaymentStep() {}, setError() {}, setIsPersistentPending() {},
+          onRecoveryNeeded() { recoveries++; }, refreshCart: async () => {}, navigate() {},
+        })();
+        await options.modal.ondismiss();
+        const pending = getPendingPayment(998);
+        assert.equal(Boolean(pending), mode !== "unpaid", mode);
+        assert.equal(recoveries, mode === "unpaid" ? 0 : 1, mode);
+        assert.equal(cancellations, mode === "processing" ? 0 : 1, mode);
+        if (pending) assert.equal(pending.gatewayDismissed, true, mode);
+      } finally {
+        clearPendingPayment(998);
+        restore();
+      }
+    }
+  } finally {
+    globalThis.window = originalWindow;
+  }
+});
+
 test("Razorpay does not create a payment order for an invalidated delivery address", async () => {
   const originalWindow = globalThis.window;
   globalThis.window = { Razorpay: class {} };
@@ -750,7 +800,7 @@ test("In-modal retry after Razorpay payment.failed (wrong UPI PIN) clears error 
     }
     if (config.url?.includes("/cancel")) {
       cancelledCalls++;
-      return { data: { cancelled: true } };
+      return { data: { success: true, cancelled: true } };
     }
     if (config.url?.includes("/verify")) {
       verifyCalls++;
@@ -867,7 +917,7 @@ test("Simultaneous modal.ondismiss and delayed payment.failed cannot interrupt i
     }
     if (config.url?.includes("/cancel")) {
       cancelledCalls++;
-      return { data: { cancelled: true } };
+      return { data: { success: true, cancelled: true } };
     }
     if (config.url?.includes("/verify")) {
       return await new Promise((resolve) => {

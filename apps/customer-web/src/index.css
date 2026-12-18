@@ -925,6 +925,84 @@ html[data-store-theme="dark"] .store-glass-nav {
   --glass-sheen: rgb(184 215 255 / 17%);
 }
 
+/* One shared cart-lock sheet. The native dialog keeps focus above sticky bars. */
+.pending-checkout-sheet {
+  --sheet-surface: #f7faf2;
+  --sheet-glass: rgb(247 250 242 / 92%);
+  --sheet-ink: #1e293b;
+  --sheet-muted: #475569;
+  --sheet-edge: #bdcad8;
+  --sheet-highlight: rgb(255 255 255 / 90%);
+  --sheet-accent: #22499f;
+  --sheet-button-ink: #fff;
+  --sheet-soft: rgb(34 73 159 / 8%);
+  position: fixed;
+  inset: auto 0 0;
+  width: calc(100% - 16px);
+  max-width: 440px;
+  max-height: calc(100dvh - 24px);
+  margin: auto auto max(8px, env(safe-area-inset-bottom, 0px));
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--sheet-ink);
+  background: var(--sheet-surface);
+  border: 1.5px solid var(--sheet-edge);
+  border-top: 2px solid var(--sheet-edge);
+  border-radius: 32px;
+  box-shadow: inset 0 1px 1px var(--sheet-highlight), 0 16px 48px rgb(15 23 42 / 22%);
+}
+html[data-store-theme="dark"] .pending-checkout-sheet {
+  --sheet-surface: #303c46;
+  --sheet-glass: rgb(42 53 64 / 93%);
+  --sheet-ink: #faf8f4;
+  --sheet-muted: #d1dae4;
+  --sheet-edge: #82919d;
+  --sheet-highlight: rgb(221 235 255 / 22%);
+  --sheet-accent: #ffbf80;
+  --sheet-button-ink: #1f272e;
+  --sheet-soft: rgb(255 191 128 / 10%);
+}
+.pending-checkout-sheet::backdrop { background: rgb(15 23 42 / 42%); }
+.pending-checkout-sheet__content { position: relative; padding: 16px 24px 24px; text-align: center; }
+.pending-checkout-sheet__handle { width: 32px; height: 4px; margin: 0 auto 20px; border-radius: 9999px; background: var(--sheet-edge); }
+.pending-checkout-sheet__icon {
+  display: grid; place-items: center; width: 56px; height: 56px; margin: 0 auto 16px;
+  color: var(--sheet-accent); background: var(--sheet-soft); border: 1px solid var(--sheet-edge); border-radius: 50%;
+  box-shadow: inset 0 1px 1px var(--sheet-highlight);
+}
+.pending-checkout-sheet h2 { margin: 0; color: var(--sheet-ink); font-size: clamp(19px, 5vw, 22px); font-weight: 800; letter-spacing: -.035em; line-height: 1.35; text-wrap: balance; }
+.pending-checkout-sheet p { margin: 10px auto 0; max-width: 30ch; color: var(--sheet-muted); font-size: 14px; font-weight: 500; line-height: 1.65; text-wrap: pretty; }
+.pending-checkout-sheet__actions { display: grid; gap: 10px; margin-top: 24px; }
+.pending-checkout-sheet button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pending-checkout-sheet__primary, .pending-checkout-sheet__secondary {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 12px 18px; border-radius: 9999px;
+  font-size: 14px; font-weight: 800; line-height: 1.4;
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+.pending-checkout-sheet__primary { color: var(--sheet-button-ink); background: var(--sheet-accent); border: 1.5px solid var(--sheet-accent); box-shadow: inset 0 1px 1px var(--sheet-highlight), 0 3px 8px rgb(15 23 42 / 15%); }
+.pending-checkout-sheet__secondary { color: var(--sheet-ink); background: var(--sheet-soft); border: 1.5px solid var(--sheet-edge); box-shadow: inset 0 1px 1px var(--sheet-highlight); }
+.pending-checkout-sheet__close { display: grid; place-items: center; position: absolute; right: 8px; top: 8px; width: 44px; height: 44px; color: var(--sheet-muted); background: transparent; border-radius: 50%; }
+.pending-checkout-sheet button:focus-visible { outline: 2px solid var(--sheet-accent); outline-offset: 3px; }
+.pending-checkout-sheet button:active { transform: scale(.98); }
+@media (hover: hover) {
+  .pending-checkout-sheet__close:hover, .pending-checkout-sheet__secondary:hover { background: var(--sheet-highlight); }
+}
+@supports ((-webkit-backdrop-filter: blur(8px)) or (backdrop-filter: blur(8px))) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .pending-checkout-sheet { background: var(--sheet-glass); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pending-checkout-sheet[open] { animation: checkout-sheet-enter 200ms cubic-bezier(.16, 1, .3, 1); }
+  @keyframes checkout-sheet-enter { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+}
+@media (min-width: 640px) {
+  .pending-checkout-sheet { inset: 0; margin: auto; }
+  .pending-checkout-sheet__content { padding: 20px 32px 32px; }
+}
+
 html[data-store-theme="dark"] .store-glass-cart {
   --glass-solid: #263957;
   --glass-tint: rgb(34 53 82 / 86%);

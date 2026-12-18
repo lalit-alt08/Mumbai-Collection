@@ -1,7 +1,7 @@
 import { getFriendlyErrorMessage } from "../../utils/errorMessage.js";
 import { loadRazorpayScript } from "../../utils/razorpayLoader.js";
 import { unlockSuccessSound } from "../../utils/successSound.js";
-import { canPollPaymentStatus } from "../../utils/paymentStatus.js";
+import { canPollPaymentStatus, describePaymentStatus, isCheckoutCancellationConfirmed, PAYMENT_DELAYED_MESSAGE } from "../../utils/paymentStatus.js";
 import {
   createPaymentOrder,
   verifyPayment,
@@ -10,6 +10,7 @@ import {
 } from "../../services/paymentService.js";
 import {
   setPendingPayment,
+  getPendingPayment,
   clearPendingPayment,
   clearCheckoutIdempotencyKey,
   retireCheckoutIdempotencyKey,
@@ -38,6 +39,7 @@ export function createRazorpayHandler({
   setError,
   setPaymentRecoveryError = setError,
   setIsPersistentPending,
+  onRecoveryNeeded = () => {},
   refreshCart,
   navigate,
 }) {
@@ -106,10 +108,8 @@ export function createRazorpayHandler({
       String(activeUserRef.current) === String(requestUserId) &&
       activeOrderRef.current === requestOrderId;
 
-    const recordSupportRequired = (message) => {
-      const safeMessage =
-        message ||
-        "This payment requires staff review. Please do not pay again; contact support with your checkout reference.";
+    const recordSupportRequired = () => {
+      const safeMessage = PAYMENT_DELAYED_MESSAGE;
       setPendingPayment(
         {
           razorpay_order_id: requestOrderId,
@@ -187,93 +187,105 @@ export function createRazorpayHandler({
           setPaymentStep("");
 
           try {
+            const stored = getPendingPayment(requestUserId);
+            if (stored?.razorpay_order_id === requestOrderId) {
+              setPendingPayment({ ...stored, gatewayDismissed: true }, requestUserId);
+            }
+
+            try {
+              if (requestOrderId) {
+                const checkRes = await checkPaymentStatus(requestOrderId);
+                if (!isCurrentAttempt()) {
+                  return;
+                }
+                if (checkRes?.success && checkRes?.order_id && !checkRes?._flagged && checkRes?.orderStatus !== "on-hold") {
+                  clearPendingPayment(requestUserId);
+                  clearCheckoutIdempotencyKey(requestUserId);
+                  activeOrderRef.current = null;
+                  refreshCart().catch(() => {});
+                  if (!isSameUser()) return;
+                  navigate(`/order-success/${checkRes.order_id}`, {
+                    state: buildOrderSuccessNavigationState({
+                      userId: requestUserId,
+                      orderId: checkRes.order_id,
+                      status: checkRes.orderStatus || "Processing",
+                    }),
+                  });
+                  return;
+                }
+                if (checkRes?.support_required || checkRes?._flagged || checkRes?.orderStatus === "on-hold") {
+                  recordSupportRequired();
+                  return;
+                }
+                if (checkRes?.refund_status === "pending" && !checkRes?.refunded) {
+                  setIsPersistentPending(true);
+                  setPaymentRecoveryError(checkRes.message || "Refund pending — confirming your refund with Razorpay.", requestOrderId);
+                  return;
+                }
+                if (checkRes?.refunded || checkRes?.terminal || checkRes?.cancelled) {
+                  clearPendingPayment(requestUserId);
+                  retireCheckoutIdempotencyKey(requestUserId);
+                  activeOrderRef.current = null;
+                  idempotencyKeyRef.current = generateUUID();
+                  await refreshCart().catch(() => {});
+                  if (!isSameUser()) return;
+                  setError(checkRes.message || "Checkout attempt completed or cancelled.");
+                  return;
+                }
+                if (checkRes?.confirming || checkRes?.captured || checkRes?.authorized || checkRes?.processing) {
+                  setIsPersistentPending(true);
+                  setPaymentRecoveryError(
+                    checkRes.confirming || checkRes.captured ? "Payment received · Confirming your order" : "",
+                    requestOrderId
+                  );
+                  return;
+                }
+              }
+            } catch (_) {
+              // Preserved recovery
+            }
+
             if (requestOrderId) {
-              const checkRes = await checkPaymentStatus(requestOrderId);
-              if (!isCurrentAttempt()) {
-                return;
-              }
-              if (checkRes?.success && checkRes?.order_id && !checkRes?._flagged && checkRes?.orderStatus !== "on-hold") {
-                clearPendingPayment(requestUserId);
-                clearCheckoutIdempotencyKey(requestUserId);
-                activeOrderRef.current = null;
-                refreshCart().catch(() => {});
-                if (!isSameUser()) return;
-                navigate(`/order-success/${checkRes.order_id}`, {
-                  state: buildOrderSuccessNavigationState({
-                    userId: requestUserId,
-                    orderId: checkRes.order_id,
-                    status: checkRes.orderStatus || "Processing",
-                  }),
-                });
-                return;
-              }
-              if (checkRes?.support_required || checkRes?._flagged || checkRes?.orderStatus === "on-hold") {
-                recordSupportRequired(checkRes.message);
-                return;
-              }
-              if (checkRes?.refund_status === "pending" && !checkRes?.refunded) {
+              try {
+                const cancelRes = await cancelPaymentOrder(requestOrderId);
+                if (!isCurrentAttempt()) {
+                  return;
+                }
+                if (cancelRes?.support_required) {
+                  recordSupportRequired();
+                  return;
+                }
+                if (!isCheckoutCancellationConfirmed(cancelRes)) {
+                  setIsPersistentPending(true);
+                  setPaymentRecoveryError("Payment status is still being checked. Please do not pay again.", requestOrderId);
+                  return;
+                }
+              } catch (cancelErr) {
+                if (!isCurrentAttempt()) {
+                  return;
+                }
                 setIsPersistentPending(true);
-                setPaymentRecoveryError(checkRes.message || "Refund pending — confirming your refund with Razorpay.", requestOrderId);
-                return;
-              }
-              if (checkRes?.refunded || checkRes?.terminal || checkRes?.cancelled) {
-                clearPendingPayment(requestUserId);
-                retireCheckoutIdempotencyKey(requestUserId);
-                activeOrderRef.current = null;
-                idempotencyKeyRef.current = generateUUID();
-                await refreshCart().catch(() => {});
-                if (!isSameUser()) return;
-                setError(checkRes.message || "Checkout attempt completed or cancelled.");
-                return;
-              }
-              if (checkRes?.confirming || checkRes?.captured || checkRes?.authorized || checkRes?.processing) {
-                setIsPersistentPending(true);
-                setPaymentRecoveryError(
-                  checkRes.confirming || checkRes.captured ? "Payment received · Confirming your order" : "",
-                  requestOrderId
-                );
+                setPaymentRecoveryError(getFriendlyErrorMessage(cancelErr, "Payment status is still being checked. Please do not pay again."), requestOrderId);
                 return;
               }
             }
-          } catch (_) {
-            // Preserved recovery
-          }
 
-          if (requestOrderId) {
-            try {
-              const cancelRes = await cancelPaymentOrder(requestOrderId);
-              if (!isCurrentAttempt()) {
-                return;
-              }
-              if (cancelRes?.support_required) {
-                recordSupportRequired(cancelRes.message);
-                return;
-              }
-              if (!cancelRes?.cancelled && !cancelRes?.terminal) {
-                setIsPersistentPending(true);
-                setPaymentRecoveryError("Payment status is still being checked. Please do not pay again.", requestOrderId);
-                return;
-              }
-            } catch (cancelErr) {
-              if (!isCurrentAttempt()) {
-                return;
-              }
-              setIsPersistentPending(true);
-              setPaymentRecoveryError(getFriendlyErrorMessage(cancelErr, "Payment status is still being checked. Please do not pay again."), requestOrderId);
+            if (!isCurrentAttempt()) {
               return;
             }
+            clearPendingPayment(requestUserId);
+            clearPendingCheckoutCelebration();
+            retireCheckoutIdempotencyKey(requestUserId);
+            activeOrderRef.current = null;
+            idempotencyKeyRef.current = generateUUID();
+            setIsPersistentPending(false);
+            setError(lastGatewayFailureMessage || "Payment was cancelled. You can retry paying anytime.");
+          } finally {
+            const remaining = getPendingPayment(requestUserId);
+            if (isCurrentAttempt() && remaining?.razorpay_order_id === requestOrderId && !remaining.support_required) {
+              onRecoveryNeeded();
+            }
           }
-
-          if (!isCurrentAttempt()) {
-            return;
-          }
-          clearPendingPayment(requestUserId);
-          clearPendingCheckoutCelebration();
-          retireCheckoutIdempotencyKey(requestUserId);
-          activeOrderRef.current = null;
-          idempotencyKeyRef.current = generateUUID();
-          setIsPersistentPending(false);
-          setError(lastGatewayFailureMessage || "Payment was cancelled. You can retry paying anytime.");
         },
       },
       handler: async (paymentResponse) => {
@@ -317,7 +329,7 @@ export function createRazorpayHandler({
           }
 
           if (verifyRes.support_required || verifyRes._flagged || verifyRes.orderStatus === "on-hold") {
-            recordSupportRequired(verifyRes.message);
+            recordSupportRequired();
             return;
           }
 
@@ -333,10 +345,7 @@ export function createRazorpayHandler({
             activeOrderRef.current = null;
             await refreshCart().catch(() => {});
             if (!isSameUser()) return;
-            setError(
-              verifyRes.message ||
-                "An item in your order went out of stock during payment. Your payment was automatically refunded."
-            );
+            setError(describePaymentStatus(verifyRes).message);
             return;
           }
 
@@ -347,7 +356,7 @@ export function createRazorpayHandler({
           }
           const errData = verifyErr?.response?.data;
           if (errData?.support_required) {
-            recordSupportRequired(errData.message);
+            recordSupportRequired();
             return;
           }
           if (errData?.refunded && errData?.terminal) {
@@ -356,10 +365,7 @@ export function createRazorpayHandler({
             activeOrderRef.current = null;
             await refreshCart().catch(() => {});
             if (!isSameUser()) return;
-            setError(
-              errData.message ||
-                "An item in your order went out of stock during payment. Your payment was automatically refunded."
-            );
+            setError(describePaymentStatus(errData).message);
             return;
           }
 
@@ -413,7 +419,7 @@ export function createRazorpayHandler({
               }
               if (checkRes?.support_required || checkRes?._flagged || checkRes?.orderStatus === "on-hold") {
                 pollSucceeded = true;
-                recordSupportRequired(checkRes.message);
+                recordSupportRequired();
                 return;
               }
               if (checkRes?.refund_status === "pending" && !checkRes?.refunded) {

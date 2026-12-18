@@ -1,10 +1,11 @@
 import LoadingSpinner from "../LoadingSpinner.jsx";
 import { Clock } from "lucide-react";
 import { Link } from "react-router-dom";
+import { PAYMENT_DELAYED_MESSAGE, paymentSupportLink } from "../../utils/paymentStatus.js";
 
 const PAYMENT_LABELS = {
   verifying: ["Verifying payment", "VERIFYING", "verifying"],
-  review: ["Payment Needs Review", "NEEDS REVIEW", "review"],
+  review: ["Payment confirmation delayed", "DELAYED", "review"],
   unpaid: ["No Payment Received", "UNPAID", "unpaid"],
   confirming: ["Payment received", "CONFIRMING ORDER", "pending"],
   refund_pending: ["Refund pending", "REFUND PENDING", "pending"],
@@ -25,6 +26,7 @@ export function CustomerPendingPaymentBanner({
   if (!pendingPayment) return null;
 
   const isSupport = Boolean(pendingPayment.support_required);
+  const reference = pendingPayment.razorpay_order_id;
   const isPaymentUnpaid = !isSupport && paymentState === "unpaid";
   const labelState = checkingPending ? "verifying" : isSupport ? "review" : paymentState;
   const [title, label, style] = PAYMENT_LABELS[labelState] || PAYMENT_LABELS.pending;
@@ -51,7 +53,12 @@ export function CustomerPendingPaymentBanner({
                 </span>
               )}
             </div>
-            {pendingFeedback && <p className="mt-1 text-xs text-[#64748B] leading-relaxed">{pendingFeedback}</p>}
+            {(isSupport || pendingFeedback) && (
+              <p className="mt-1 text-xs text-[#64748B] leading-relaxed">{isSupport ? PAYMENT_DELAYED_MESSAGE : pendingFeedback}</p>
+            )}
+            {(isSupport || pendingPayment.confirmation_delayed) && reference && (
+              <p className="mt-1 break-all text-xs text-[#64748B]">Checkout reference {reference}</p>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
@@ -86,12 +93,12 @@ export function CustomerPendingPaymentBanner({
             </button>
           )}
           <a
-            href="https://wa.me/918793601567?text=Hi%2C%20I%20have%20a%20question%20about%20my%20pending%20payment%20on%20Mumbai%20Collection"
+            href={paymentSupportLink(reference)}
             target="_blank"
             rel="noopener noreferrer"
             className="rounded-full border border-[#E2E8F0] bg-[#FFFFFF] px-3.5 py-2 text-xs font-bold text-[#1E293B] hover:bg-[#F1F5F9]"
           >
-            Help (+91 87936 01567)
+            Contact support
           </a>
         </div>
       </div>

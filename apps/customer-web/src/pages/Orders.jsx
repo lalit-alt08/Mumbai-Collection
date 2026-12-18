@@ -214,6 +214,12 @@ function Orders() {
         if (outcome.state === "unpaid" && res.can_cancel === true) setCancelPermission(`${userId}:${idToCheck}`);
         if (outcome.state === "review") {
           storePendingPayment({ ...getPendingPayment(userId), support_required: true, message: outcome.message }, userId);
+        } else if (["confirming", "refund_pending"].includes(outcome.state)) {
+          const stored = getPendingPayment(userId);
+          const confirmationDelayed = outcome.state === "confirming" && res.confirmation_delayed === true;
+          if (stored?.support_required || Boolean(stored?.confirmation_delayed) !== confirmationDelayed) {
+            storePendingPayment({ ...stored, support_required: false, confirmation_delayed: confirmationDelayed, message: outcome.message }, userId);
+          }
         }
         setPendingFeedback(outcome.message);
       }

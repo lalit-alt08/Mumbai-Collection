@@ -23,7 +23,7 @@ import { getLiveProductStockByIds } from "../../services/productService";
 function ProductInfo({ product }) {
   const navigate = useNavigate();
   const { cart, refreshCart, updateCart } = useCart();
-  const { isLocked } = usePendingCartLock();
+  const { blockCartChange } = usePendingCartLock();
   const [loading, setLoading] = useState(false);
   const [stockOverride, setStockOverride] = useState(null);
   const [cartError, setCartError] = useState("");
@@ -64,7 +64,7 @@ function ProductInfo({ product }) {
   };
 
   const handleAddToCart = async () => {
-    if (isLocked()) { navigate("/cart"); return; }
+    if (blockCartChange()) return;
     if (isOutOfStock || isMaxReached) return;
     if (product?.type === "variable") {
       setCartError("This item has options that must be selected before adding to cart.");
@@ -108,7 +108,7 @@ function ProductInfo({ product }) {
   };
 
   const handleUpdateQuantity = async (newQuantity) => {
-    if (isLocked()) { navigate("/cart"); return; }
+    if (blockCartChange()) return;
     if (loading) return;
     setCartError("");
 

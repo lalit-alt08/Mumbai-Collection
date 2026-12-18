@@ -48,6 +48,7 @@ import {
   assertInrCartMinorUnits,
 } from "../utils/paymentCheckoutUtils.js";
 import { finalizePaymentAndCreateOrder } from "../services/paymentFinalizeService.js";
+import { hasPaymentConfirmationDelay, PAYMENT_DELAYED, REFUND_PROCESSED, refundRecoveryStatus } from "../services/paymentRecoveryStatus.js";
 import { handleWebhook } from "./paymentWebhookHandler.js";
 import { reconcileOrder } from "./paymentReconciliationHandler.js";
 
@@ -615,13 +616,15 @@ export const handlePaymentCallback = async (req, res) => {
 const pendingStatusChecks = new Map();
 const statusResult = (body, status = 200) => ({ body, status });
 const checkoutNotFound = () => statusResult({ success: false, message: "Payment order not found." }, 404);
-const paymentConfirming = () => statusResult({
+const paymentConfirming = (intent) => statusResult({
   success: false,
   paid: true,
   captured: true,
   confirming: true,
   terminal: false,
-  message: "Payment received · Confirming your order",
+  ...(hasPaymentConfirmationDelay(intent?.first_paid_at)
+    ? { confirmation_delayed: true, message: "Your order is taking longer to confirm. Please do not pay again." }
+    : { message: "Payment received · Confirming your order" }),
 });
 
 const readPaymentStatus = async (req, razorpay_order_id, userId) => {
@@ -642,8 +645,7 @@ const readPaymentStatus = async (req, razorpay_order_id, userId) => {
       success: false,
       terminal: true,
       support_required: true,
-      ...(intent.status === "refund_escalated" ? { refund_status: "pending" } : {}),
-      message: "This payment requires staff review. Please do not pay again; contact support with your checkout reference.",
+      message: PAYMENT_DELAYED,
     });
   }
   if (intent && intent.status === "refunded") {
@@ -654,11 +656,10 @@ const readPaymentStatus = async (req, razorpay_order_id, userId) => {
       refunded: true,
       refund_status: "completed",
       order_id: intent.wc_order_id || null,
-      error_reason: intent.error_reason || "ITEM_OUT_OF_STOCK",
       refund_id: intent.refund_id || null,
       message: intent.error_reason === "ITEM_OUT_OF_STOCK"
-        ? "An item in your order went out of stock during payment. Your payment was automatically refunded."
-        : "Payment was refunded.",
+        ? `An item sold out during payment. ${REFUND_PROCESSED}`
+        : REFUND_PROCESSED,
     });
   }
 
@@ -666,12 +667,7 @@ const readPaymentStatus = async (req, razorpay_order_id, userId) => {
     return statusResult({
       success: false,
       paid: true,
-      terminal: false,
-      refunded: false,
-      refund_status: "pending",
-      error_reason: intent.error_reason || "ITEM_OUT_OF_STOCK",
-      refund_id: intent.refund_id || null,
-      message: "Refund pending. We’re checking its status with Razorpay. Please do not pay again for this checkout.",
+      ...refundRecoveryStatus(intent),
     });
   }
 
@@ -690,7 +686,7 @@ const readPaymentStatus = async (req, razorpay_order_id, userId) => {
         refund_status: "completed",
         order_id: existing.id,
         orderStatus: existingStatus,
-        message: "Your payment was refunded.",
+        message: "This order is marked as refunded. Contact support if you need help with the refund.",
       });
     }
     if (["cancelled", "failed"].includes(existingStatus)) {
@@ -713,7 +709,7 @@ const readPaymentStatus = async (req, razorpay_order_id, userId) => {
         support_required: true,
         order_id: existing.id,
         orderStatus: existingStatus,
-        message: "This order is on hold for store verification. Please contact support with your reference.",
+        message: PAYMENT_DELAYED,
       });
     }
     if (existingStatus !== "pending" && existingStatus !== "on-hold") {
@@ -732,7 +728,7 @@ const readPaymentStatus = async (req, razorpay_order_id, userId) => {
   try {
     paymentsRes = await fetchRazorpayOrderPayments(razorpay_order_id);
   } catch (err) {
-    if (intent?.status === "paid") return paymentConfirming();
+    if (intent?.status === "paid") return paymentConfirming(intent);
     return statusResult({
       success: false,
       message: "Failed to query payment status from gateway.",
@@ -740,7 +736,7 @@ const readPaymentStatus = async (req, razorpay_order_id, userId) => {
   }
 
   if (!Array.isArray(paymentsRes?.items)) {
-    if (intent?.status === "paid") return paymentConfirming();
+    if (intent?.status === "paid") return paymentConfirming(intent);
     return statusResult({ success: false, message: "Could not verify payment status with the gateway." }, 502);
   }
   const { items } = paymentsRes;
@@ -756,7 +752,7 @@ const readPaymentStatus = async (req, razorpay_order_id, userId) => {
       req,
     });
     if (!result.success && [409, 502, 503].includes(result.status)) {
-      return paymentConfirming();
+      return paymentConfirming(intent);
     }
     if (result.success || result.refunded || result.refund_status === "pending" || result.support_required) {
       return statusResult(result);
@@ -768,7 +764,7 @@ const readPaymentStatus = async (req, razorpay_order_id, userId) => {
       success: false,
       paid: true,
       support_required: true,
-      message: "Payment was received and needs review. Please contact the store before paying again.",
+      message: PAYMENT_DELAYED,
     });
   }
 
@@ -780,7 +776,7 @@ const readPaymentStatus = async (req, razorpay_order_id, userId) => {
       message: "A refund was detected. We’re checking its status with Razorpay.",
     });
   }
-  if (intent?.status === "paid") return paymentConfirming();
+  if (intent?.status === "paid") return paymentConfirming(intent);
   // A gateway attempt can be in progress before its bank authorization arrives.
   const processing = items.some((payment) => payment?.status !== "failed");
   if (!processing && intent && ["cancelled", "abandoned"].includes(intent.status)) {
@@ -876,11 +872,12 @@ const cancelUnpaidCheckout = async (req, razorpay_order_id, userId) => {
     }
 
     // 2. State Guard: Cannot cancel a payment that is already completed or processing
-    if (["reconciliation_escalated", "test_archived"].includes(intent.status)) {
+    if (["reconciliation_escalated", "refund_escalated", "amount_mismatch", "test_archived"].includes(intent.status)) {
       return statusResult({
         success: false,
         code: "PAYMENT_REVIEW_REQUIRED",
-        message: "This checkout requires staff review and cannot be cancelled automatically.",
+        support_required: true,
+        message: PAYMENT_DELAYED,
       }, 409);
     }
     if (intent.status === "paid" || intent.status === "order_created") {

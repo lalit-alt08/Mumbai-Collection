@@ -1,7 +1,7 @@
 import { getFriendlyErrorMessage } from "../../utils/errorMessage.js";
 import { useState, useRef, useEffect, useEffectEvent, useCallback } from "react";
 import { checkPaymentStatus, cancelPaymentOrder } from "../../services/paymentService.js";
-import { canPollPaymentStatus, createPaymentStatusSchedule, describePaymentStatus, isCheckoutCancellationConfirmed } from "../../utils/paymentStatus.js";
+import { canPollPaymentStatus, createPaymentStatusSchedule, describePaymentStatus, isCheckoutCancellationConfirmed, PAYMENT_DELAYED_MESSAGE } from "../../utils/paymentStatus.js";
 import {
   getPendingPayment,
   setPendingPayment,
@@ -153,10 +153,17 @@ export function usePendingPayment({
         if (outcome.state !== "unknown") {
           setPaymentRecoveryError("", requestOrderId);
         }
-        setCancelPermission(outcome.state === "unpaid" && res.can_cancel === true
+        const canMarkUnpaid = outcome.state === "unpaid" && !stored.support_required;
+        setCancelPermission(canMarkUnpaid && res.can_cancel === true
           ? { userId: String(requestUserId), orderId: requestOrderId }
           : null);
-        setIsPaymentUnpaid(outcome.state === "unpaid");
+        setIsPaymentUnpaid(canMarkUnpaid);
+        const confirmationDelayed = outcome.state === "confirming" && res.confirmation_delayed === true;
+        if (["confirming", "refund_pending"].includes(outcome.state) &&
+            (stored.support_required || Boolean(stored.confirmation_delayed) !== confirmationDelayed)) {
+          setPendingPayment({ ...stored, support_required: false, confirmation_delayed: confirmationDelayed, message: outcome.message }, requestUserId);
+          setError("");
+        }
 
         if (outcome.state === "confirmed") {
           clearPendingPayment(requestUserId);
@@ -217,7 +224,36 @@ export function usePendingPayment({
           setIsConfirmingOrder(outcome.state === "confirming");
           setPendingStatusFeedback(outcome.message);
           if (outcome.state === "unpaid") {
-            return;
+            if (!canMarkUnpaid || !stored.gatewayDismissed || res.can_cancel !== true) return;
+            const cancelled = await cancelPaymentOrder(requestOrderId);
+            if (!isCurrentAttempt()) return;
+            if (isCheckoutCancellationConfirmed(cancelled)) {
+              await refreshCart().catch(() => {});
+              if (!isCurrentAttempt()) return;
+              clearPendingPayment(requestUserId);
+              const nextKey = retireCheckoutIdempotencyKey(requestUserId);
+              if (idempotencyKeyRef) idempotencyKeyRef.current = nextKey;
+              activeOrderRef.current = null;
+              setIsPersistentPending(false);
+              setIsPaymentUnpaid(false);
+              setCancelPermission(null);
+              setPendingStatusFeedback("");
+              setUnconfirmedQuote?.(null);
+              setError("Checkout cancelled. You can edit your cart.");
+              return;
+            }
+            if (cancelled?.support_required) {
+              setCancelPermission(null);
+              setIsPaymentUnpaid(false);
+              setPendingStatusFeedback("");
+              setPendingPayment({ ...stored, support_required: true, message: PAYMENT_DELAYED_MESSAGE }, requestUserId);
+              setError(PAYMENT_DELAYED_MESSAGE);
+              setIsPersistentPending(true);
+              return;
+            }
+            setCancelPermission(null);
+            setIsPaymentUnpaid(false);
+            setPendingStatusFeedback("Couldn’t confirm cancellation. Check payment status again.");
           }
         }
       } catch (err) {
@@ -262,14 +298,15 @@ export function usePendingPayment({
       setIsPersistentPending(delay === undefined);
       if (delay !== undefined) scheduleCheck("scheduled", delay);
     },
-    [navigate, refreshCart, user?.id, isAuthenticated, checkoutExpiredUserId, handleSessionExpired, activeOrderRef, activeUserRef, idempotencyKeyRef, setError, setPaymentRecoveryError]
+    [navigate, refreshCart, user?.id, isAuthenticated, checkoutExpiredUserId, handleSessionExpired, activeOrderRef, activeUserRef, idempotencyKeyRef, setError, setPaymentRecoveryError, setUnconfirmedQuote]
   );
 
   const cancelPendingCheckout = async (onRetryReady) => {
     const requestUserId = user?.id;
     if (!isAuthenticated || !requestUserId || String(activeUserRef.current) !== String(requestUserId)) return;
-    const requestOrderId = getPendingPayment(requestUserId)?.razorpay_order_id;
-    if (!requestOrderId || cancelRequestRef.current || statusRequestRef.current ||
+    const pending = getPendingPayment(requestUserId);
+    const requestOrderId = pending?.razorpay_order_id;
+    if (!requestOrderId || pending.support_required || cancelRequestRef.current || statusRequestRef.current ||
         cancelPermission?.userId !== String(requestUserId) || cancelPermission?.orderId !== requestOrderId ||
         (activeOrderRef.current && activeOrderRef.current !== requestOrderId)) return;
 
@@ -300,8 +337,11 @@ export function usePendingPayment({
       }
 
       if (!isCheckoutCancellationConfirmed(result)) {
-        const message = getFriendlyErrorMessage(result, "Could not confirm cancellation. Check payment status before trying again.");
+        const message = result?.support_required ? PAYMENT_DELAYED_MESSAGE
+          : getFriendlyErrorMessage(result, "Could not confirm cancellation. Check payment status before trying again.");
         if (result?.support_required) {
+          setCancelPermission(null);
+          setIsPaymentUnpaid(false);
           const pending = getPendingPayment(requestUserId);
           setPendingPayment({ ...pending, support_required: true, message }, requestUserId);
         }
@@ -377,7 +417,8 @@ export function usePendingPayment({
     };
   }, [user?.id, isAuthenticated]);
 
-  const pendingOrderId = user?.id ? getPendingPayment(user.id)?.razorpay_order_id : null;
+  const pendingCheckout = user?.id ? getPendingPayment(user.id) : null;
+  const pendingOrderId = pendingCheckout?.razorpay_order_id;
   const manualCheckStatus = manualCheck?.identity === `${user?.id}:${pendingOrderId}` ? manualCheck.phase : null;
 
   return {
@@ -390,10 +431,10 @@ export function usePendingPayment({
     pendingStatusFeedback,
     paymentRecoveryError: recoveryError?.orderId === pendingOrderId ? recoveryError?.message || "" : "",
     setPaymentRecoveryError,
-    isPaymentUnpaid,
+    isPaymentUnpaid: isPaymentUnpaid && !pendingCheckout?.support_required,
     isConfirmingOrder,
     isRefundPending,
-    canCancelPending: Boolean(!isConfirmingOrder && !isRefundPending && cancelPermission && String(user?.id) === cancelPermission.userId && pendingOrderId === cancelPermission.orderId),
+    canCancelPending: Boolean(!pendingCheckout?.support_required && !isConfirmingOrder && !isRefundPending && cancelPermission && String(user?.id) === cancelPermission.userId && pendingOrderId === cancelPermission.orderId),
     verifyPendingOrder,
     handleRetryPayment,
     handleCancelUnpaidCheckout,

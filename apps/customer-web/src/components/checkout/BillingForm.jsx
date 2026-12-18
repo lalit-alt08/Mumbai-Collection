@@ -458,6 +458,10 @@ function BillingForm({
         setError,
         setPaymentRecoveryError,
         setIsPersistentPending,
+        onRecoveryNeeded: () => {
+          clearTimeout(pollTimerRef.current);
+          pollTimerRef.current = setTimeout(() => verifyPendingOrder("resume"), 2000);
+        },
         refreshCart,
         navigate,
       });

@@ -26,6 +26,31 @@ export const alertStaffAnomaly = async ({ type, severity = "critical", rzpOrderI
 /** Checks whether at least one operational alerting channel is configured. */
 export const checkAlertChannelsConfigured = () => configuredAlertChannels().length > 0;
 
+const AUTOMATIC_REFUND_REASONS = {
+  ITEM_OUT_OF_STOCK: "An item sold out during payment",
+  FINALIZATION_TIMEOUT: "The order could not be confirmed before the recovery deadline",
+  AMOUNT_MISMATCH: "The captured amount or currency did not match the checkout",
+};
+
+export function getAutomaticRefundReason(errorReason) {
+  const reason = String(errorReason || "");
+  return Object.keys(AUTOMATIC_REFUND_REASONS).find((code) =>
+    reason === code || reason.endsWith(` | Automatic refund reason: ${code}`));
+}
+
+export const alertRefundLifecycle = ({ stage, rzpOrderId, rzpPaymentId, refundId, amount, reason }) => {
+  const processed = stage === "processed";
+  return alertStaffAnomaly({
+    type: processed ? "FULL_REFUND_PROCESSED" : "AUTO_REFUND_INITIATED",
+    severity: "info",
+    rzpOrderId,
+    rzpPaymentId,
+    dedupKey: `${rzpOrderId}:refund:${stage}`,
+    message: `${processed ? "Full refund processed" : "Automatic refund initiated"}${reason ? `. ${AUTOMATIC_REFUND_REASONS[reason]}` : ""}.`,
+    details: { refund_id: refundId, captured_amount_paise: amount, reason },
+  });
+};
+
 /** Dispatches a daily operational summary including the orphan webhook events count. */
 export const sendDailyHealthAlert = async () => {
   const { fetchOrphanWebhookEvents } = await import("./paymentIntentService.js");

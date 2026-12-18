@@ -22,13 +22,22 @@ export function createPaymentStatusSchedule() {
 export const isCheckoutCancellationConfirmed = (result) =>
   result?.success === true && result?.cancelled === true && !result?.support_required;
 
+export const PAYMENT_DELAYED_MESSAGE = "Your payment is taking longer to resolve. Please do not pay again. Contact support with your checkout reference.";
+
+export function paymentSupportLink(reference) {
+  const message = reference
+    ? `Hi, could you help me check my payment? My checkout reference is ${reference}.`
+    : "Hi, could you help me check a payment on Mumbai Collection?";
+  return `https://wa.me/918793601567?text=${encodeURIComponent(message)}`;
+}
+
 export function describePaymentStatus(result) {
   const outcome = (state, fallback) => ({ state, message: result?.message || fallback });
   if (result?.support_required || result?._flagged || result?.orderStatus === "on-hold") {
-    return outcome("review", "This payment needs store review. Please do not pay again.");
+    return { state: "review", message: PAYMENT_DELAYED_MESSAGE };
   }
   if (result?.refunded || result?.refund_status === "completed") {
-    return outcome("refunded", "Your payment was refunded.");
+    return outcome("refunded", "Your full refund has been processed. Your bank may take additional time to credit it.");
   }
   if (result?.refund_status === "pending") {
     return outcome("refund_pending", "Refund pending. We’re checking its status with Razorpay.");

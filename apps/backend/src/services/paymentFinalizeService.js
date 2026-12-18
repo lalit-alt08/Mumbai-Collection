@@ -16,7 +16,8 @@ import {
   refundRazorpayPayment,
   isRefundFullySettled,
 } from "./razorpayService.js";
-import { alertStaffAnomaly } from "./alertService.js";
+import { alertRefundLifecycle, alertStaffAnomaly, getAutomaticRefundReason } from "./alertService.js";
+import { PAYMENT_DELAYED, REFUND_PROCESSED, refundRecoveryStatus } from "./paymentRecoveryStatus.js";
 import { ensureOrderCreatedNotification } from "./orderNotificationService.js";
 import { invalidateOrderDetailCache } from "./orderDetailCache.js";
 import {
@@ -149,6 +150,7 @@ export const finalizePaymentAndCreateOrder = async ({
   rzpSignature = null,
   expectedCustomerId = null,
   source = "browser",
+  retryPaused = false,
   req = null,
 }) => {
   if (!rzpOrderId || !rzpPaymentId) {
@@ -250,7 +252,7 @@ export const finalizePaymentAndCreateOrder = async ({
           refund_status: "completed",
           order_id: existing.id,
           orderStatus: existingStatus,
-          message: "Your payment was refunded.",
+          message: "This order is marked as refunded. Contact support if you need help with the refund.",
         };
       }
       if (["cancelled", "failed"].includes(existingStatus)) {
@@ -305,12 +307,16 @@ export const finalizePaymentAndCreateOrder = async ({
         }
         await invalidateOrderDetailCache(existingOrder.id);
         if (freshIntent && freshIntent.status !== "refunded") {
-          await updatePaymentIntentStatus({
+          const settled = await updatePaymentIntentStatus({
             rzpOrderId,
             fromStatus: freshIntent.status,
             toStatus: "refunded",
             rzpPaymentId,
             wcOrderId: existingOrder.id,
+          });
+          if (settled) await alertRefundLifecycle({
+            stage: "processed", rzpOrderId, rzpPaymentId, amount: rzpPayment.amount,
+            reason: getAutomaticRefundReason(freshIntent.error_reason),
           });
         }
         if (reservationId) await releaseCheckoutStock(reservationId);
@@ -322,7 +328,7 @@ export const finalizePaymentAndCreateOrder = async ({
           refund_status: "completed",
           order_id: existingOrder.id,
           orderStatus: "refunded",
-          message: "Your payment was refunded.",
+          message: REFUND_PROCESSED,
           _idempotent: true,
         };
       }
@@ -364,7 +370,7 @@ export const finalizePaymentAndCreateOrder = async ({
         support_required: true,
         order_id: existingOrder.id,
         orderStatus: "on-hold",
-        message: "A refund exists for this payment. Support must review it before the order can be completed.",
+        message: PAYMENT_DELAYED,
       };
     }
 
@@ -377,7 +383,9 @@ export const finalizePaymentAndCreateOrder = async ({
         refund_status: "completed",
         order_id: existingOrder.id,
         orderStatus: "refunded",
-        message: "Your payment was refunded.",
+        message: freshIntent?.status === "refunded"
+          ? REFUND_PROCESSED
+          : "This order is marked as refunded. Contact support if you need help with the refund.",
         _idempotent: true,
       };
     }
@@ -397,13 +405,9 @@ export const finalizePaymentAndCreateOrder = async ({
       return {
         success: false,
         status: 200,
-        terminal: freshIntent.status === "refund_escalated",
-        support_required: freshIntent.status === "refund_escalated",
-        refunded: false,
-        refund_status: "pending",
+        ...refundRecoveryStatus(freshIntent),
         order_id: existingOrder.id,
         orderStatus: existingStatus,
-        message: "Your refund is being processed and will reflect in 5-7 business days.",
         _idempotent: true,
       };
     }
@@ -417,7 +421,7 @@ export const finalizePaymentAndCreateOrder = async ({
         order_id: existingOrder.id,
         order_number: existingOrder.number || existingOrder.id,
         orderStatus: "on-hold",
-        message: "Order is on hold for store verification.",
+        message: PAYMENT_DELAYED,
         _flagged: true,
         _idempotent: true,
       };
@@ -465,7 +469,7 @@ export const finalizePaymentAndCreateOrder = async ({
         order_id: existingOrder.id,
         order_number: existingOrder.number || existingOrder.id,
         orderStatus: "on-hold",
-        message: "Payment captured, but an amount discrepancy was detected. Your order has been placed on hold for support review.",
+        message: PAYMENT_DELAYED,
         _flagged: true,
         _idempotent: true,
       };
@@ -533,6 +537,9 @@ export const finalizePaymentAndCreateOrder = async ({
 
     // 5. Retrieve Stored Payment Intent
     const intent = await paymentIntentService.getPaymentIntent(rzpOrderId, { fresh: true });
+    if (retryPaused && source === "admin_recovery" && intent?.wc_order_id && intent.status !== "order_created") {
+      return { success: false, status: 503, message: "Could not verify the linked order. Recovery has paused." };
+    }
     if (intent && intent.status === "order_created" && intent.wc_order_id) {
       logger.info(
         { wc_order_id: intent.wc_order_id, rzpOrderId, source },
@@ -631,23 +638,31 @@ export const finalizePaymentAndCreateOrder = async ({
       String(rzpPayment.currency || "").toUpperCase() !== "INR";
 
     // Refund decisions are irreversible for fulfillment, including pending refunds.
-    if (["reconciliation_escalated", "test_archived"].includes(intent.status)) {
+    const retryGatewayFailure = retryPaused && source === "admin_recovery" &&
+      intent.status === "reconciliation_escalated" &&
+      /^GATEWAY_LOOKUP_FAILURES:\d+/.test(intent.error_reason || "");
+    if (intent.status === "test_archived" || (intent.status === "reconciliation_escalated" && !retryGatewayFailure)) {
       return {
         success: false,
         status: 200,
         terminal: true,
         support_required: true,
-        message: "This payment requires staff review. Please do not pay again; contact support with your checkout reference.",
+        message: PAYMENT_DELAYED,
       };
     }
     if (["refund_pending", "refund_failed", "refund_escalated", "refunded", "amount_mismatch"].includes(intent.status)) {
       return {
         success: false,
         status: 200,
-        terminal: true,
-        refunded: intent.status === "refunded",
-        refund_status: intent.status,
-        message: intent.status === "refunded" ? "Your payment was refunded." : "Your payment requires refund/support review. Please do not pay again.",
+        ...(["refunded", "amount_mismatch"].includes(intent.status)
+          ? {
+            terminal: true,
+            refunded: intent.status === "refunded",
+            support_required: intent.status === "amount_mismatch",
+            ...(intent.status === "refunded" ? { refund_status: "completed" } : {}),
+            message: intent.status === "refunded" ? REFUND_PROCESSED : PAYMENT_DELAYED,
+          }
+          : { ...refundRecoveryStatus(intent), terminal: true }),
       };
     }
     if (Number(rzpPayment.amount_refunded || 0) > 0 || rzpPayment.refund_status) {
@@ -663,7 +678,8 @@ export const finalizePaymentAndCreateOrder = async ({
         status: 200,
         terminal: true,
         refunded: false,
-        message: "A refund exists for this payment. Support must review it before the order can be completed.",
+        support_required: true,
+        message: PAYMENT_DELAYED,
       };
     }
 
@@ -674,6 +690,7 @@ export const finalizePaymentAndCreateOrder = async ({
         toStatus: "paid",
         rzpPaymentId,
         capturedAmountPaise: rzpPayment.amount,
+        ...(retryGatewayFailure ? { errorReason: "Payment recovery resumed by administrator" } : {}),
       });
       if (!tracked) return { success: false, status: 503, message: "Payment recovery is being recorded. Please do not pay again." };
       intent.status = "paid";
@@ -743,9 +760,10 @@ export const finalizePaymentAndCreateOrder = async ({
     }
 
     if (!stockValid) {
+      const refundReason = paymentMismatch ? "AMOUNT_MISMATCH" : retryExpired ? "FINALIZATION_TIMEOUT" : "ITEM_OUT_OF_STOCK";
       logger.error(
-        { rzpOrderId, rzpPaymentId },
-        "[Payment Finalize] Deterministic failure: Stock depleted during payment. Initiating refund."
+        { rzpOrderId, rzpPaymentId, refundReason },
+        "[Payment Finalize] Checkout cannot be fulfilled. Initiating refund."
       );
 
       // Transition to refund_pending FIRST via compare-and-set
@@ -754,7 +772,7 @@ export const finalizePaymentAndCreateOrder = async ({
         fromStatus: intent.status,
         toStatus: "refund_pending",
         rzpPaymentId,
-        errorReason: paymentMismatch ? "AMOUNT_MISMATCH" : retryExpired ? "FINALIZATION_TIMEOUT" : "ITEM_OUT_OF_STOCK",
+        errorReason: refundReason,
       });
 
       if (!refundTracked) return { success: false, status: 503, message: "Payment recovery is pending. Please do not pay again." };
@@ -768,13 +786,14 @@ export const finalizePaymentAndCreateOrder = async ({
           paymentId: rzpPaymentId,
           amountInPaise: rzpPayment.amount,
           notes: {
-            reason: "Automatic full-refund recovery",
+            reason: refundReason,
             rzp_order_id: rzpOrderId,
           },
         });
         if (refund?.already_refunded) {
           alreadyRefundedGateway = true;
         }
+        if (refund?.status === "failed") throw new Error("Gateway rejected the refund");
         if (refund?.id) {
           refundId = refund.id;
           let paymentData = null;
@@ -786,11 +805,17 @@ export const finalizePaymentAndCreateOrder = async ({
           if (isRefundFullySettled(refund, rzpPayment.amount, paymentData)) {
             refundConfirmed = true;
           } else {
+            await updatePaymentIntentStatus({
+              rzpOrderId, fromStatus: "refund_pending", toStatus: "refund_pending", refundId, nextRetrySeconds: 120,
+            });
             logger.warn(
               { rzpOrderId, rzpPaymentId, refundId: refund.id, refundStatus: refund.status },
               "[Payment Finalize] Refund returned pending/partial — remaining in refund_pending for reconciler"
             );
           }
+          if (!alreadyRefundedGateway) await alertRefundLifecycle({
+            stage: "initiated", rzpOrderId, rzpPaymentId, refundId, amount: rzpPayment.amount, reason: refundReason,
+          });
         }
       } catch (refundErr) {
         logger.error(
@@ -800,13 +825,18 @@ export const finalizePaymentAndCreateOrder = async ({
         await updatePaymentIntentStatus({
           rzpOrderId,
           toStatus: "refund_failed",
-          errorReason: `Refund API error: ${refundErr.message}`,
+          errorReason: `Refund API error: ${refundErr.message} | Automatic refund reason: ${refundReason}`,
+        });
+        await alertStaffAnomaly({
+          type: "AUTO_REFUND_SUBMISSION_FAILED", severity: "warning", rzpOrderId, rzpPaymentId,
+          message: "Automatic refund submission could not be confirmed. Recovery will check the gateway before retrying.",
+          details: { reason: refundReason },
         });
       }
 
       if (refundConfirmed) {
         // Transition to refunded ONLY after confirmation
-        await updatePaymentIntentStatus({
+        const settled = await updatePaymentIntentStatus({
           rzpOrderId,
           fromStatus: "refund_pending",
           toStatus: "refunded",
@@ -814,13 +844,8 @@ export const finalizePaymentAndCreateOrder = async ({
           capturedAmountPaise: rzpPayment.amount,
         });
 
-        await alertStaffAnomaly({
-          type: "AUTO_REFUND_STOCK_DEPLETED",
-          severity: "warning",
-          rzpOrderId,
-          rzpPaymentId,
-          message: `Auto-refunded ₹${formatPaiseAsRupees(rzpPayment.amount)} due to stock depletion`,
-          details: { refund_id: refundId },
+        if (settled) await alertRefundLifecycle({
+          stage: "processed", rzpOrderId, rzpPaymentId, refundId, amount: rzpPayment.amount, reason: refundReason,
         });
         await releaseCheckoutStock(reservationId);
       }
@@ -828,11 +853,11 @@ export const finalizePaymentAndCreateOrder = async ({
       return {
         success: false,
         status: 422,
-        code: "ITEM_OUT_OF_STOCK",
+        code: refundReason,
         terminal: true,
         refunded: refundConfirmed,
         refund_status: refundConfirmed ? "completed" : "pending",
-        message: refundConfirmed ? "Your payment has been refunded." : "Your order could not be completed. Refund recovery is pending; please do not pay again.",
+        message: refundConfirmed ? REFUND_PROCESSED : refundRecoveryStatus({ status: "refund_pending", refund_id: refundId }).message,
         refund_id: refundId,
         ...(alreadyRefundedGateway ? { _alreadyRefunded: true } : {}),
       };
@@ -1026,7 +1051,7 @@ export const finalizePaymentAndCreateOrder = async ({
         order_id: createdOrder.id,
         order_number: createdOrder.number || createdOrder.id,
         orderStatus: "on-hold",
-        message: "Payment captured, but an amount discrepancy was detected. Your order has been placed on hold for support review.",
+        message: PAYMENT_DELAYED,
         _flagged: true,
       };
     }

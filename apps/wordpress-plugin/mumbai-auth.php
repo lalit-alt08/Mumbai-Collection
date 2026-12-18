@@ -387,6 +387,11 @@ add_action('rest_api_init', function () {
         'callback'            => 'mumbai_payment_intent_reconciliation_list',
         'permission_callback' => 'mumbai_internal_server_permission',
     ]);
+    register_rest_route('mumbai-auth/v1', '/payment-intent/recovery-audit', [
+        'methods'             => 'POST',
+        'callback'            => 'mumbai_payment_intent_recovery_audit',
+        'permission_callback' => 'mumbai_internal_server_permission',
+    ]);
     register_rest_route('mumbai-auth/v1', '/stock/reserve', [
         'methods'             => 'POST',
         'callback'            => 'mumbai_reserve_checkout_stock',
@@ -12075,7 +12080,10 @@ function mumbai_payment_intent_update_status(WP_REST_Request $request) {
         $set_clauses[] = 'first_paid_at = COALESCE(first_paid_at, %s)';
         $params[] = $now;
     }
-    if ($to_status === 'refund_pending' && $from_status && !in_array($from_status, ['refund_pending', 'refund_failed', 'refund_escalated'], true)) {
+    if ($to_status === 'refund_pending' && $from_status && (
+        !in_array($from_status, ['refund_pending', 'refund_failed', 'refund_escalated'], true) ||
+        ($request->get_param('resume_refund_checks') === true && !$inc_attempts)
+    )) {
         $set_clauses[] = 'attempts = 0';
     }
     if ($next_retry_sec !== null && is_numeric($next_retry_sec) && (int) $next_retry_sec > 0) {
@@ -12140,6 +12148,29 @@ function mumbai_reconciliation_set_watermark(WP_REST_Request $request) {
     return rest_ensure_response(['success' => true, 'watermark' => $watermark]);
 }
 
+function mumbai_payment_recovery_history_key($order_id) {
+    return 'mumbai_payment_recovery_' . hash('sha256', $order_id);
+}
+
+function mumbai_payment_intent_recovery_audit(WP_REST_Request $request) {
+    $order_id = (string) $request->get_param('rzp_order_id');
+    $admin_id = absint($request->get_param('admin_id'));
+    if (!$admin_id || !user_can($admin_id, 'manage_options') || !preg_match('/^order_[a-zA-Z0-9]{1,64}$/D', $order_id)) {
+        return new WP_Error('invalid_recovery_action', 'Invalid recovery action.', ['status' => 403]);
+    }
+    $key = mumbai_payment_recovery_history_key($order_id);
+    $history = (array) get_option($key, []);
+    array_unshift($history, [
+        'attempt_id' => wp_generate_uuid4(),
+        'admin_id' => $admin_id,
+        'attempted_at' => gmdate('Y-m-d H:i:s'),
+    ]);
+    if (!update_option($key, array_slice($history, 0, 10), false)) {
+        return new WP_Error('recovery_audit_failed', 'Could not record the recovery attempt.', ['status' => 503]);
+    }
+    return rest_ensure_response(['success' => true]);
+}
+
 function mumbai_payment_intent_reconciliation_list(WP_REST_Request $request) {
     global $wpdb;
     mumbai_run_durable_payments_migration();
@@ -12169,7 +12200,11 @@ function mumbai_payment_intent_reconciliation_list(WP_REST_Request $request) {
         : gmdate('Y-m-d H:i:s', time() + 60);
     $status_group = sanitize_text_field($request->get_param('status_group') ?? '');
 
-    if ($status_group === 'urgent') {
+    if ($status_group === 'exceptions') {
+        $params = [];
+        $where = "status IN ('paid', 'refund_pending', 'refund_failed', 'quarantined', 'orphan_payment',
+            'reconciliation_escalated', 'refund_escalated', 'amount_mismatch')";
+    } elseif ($status_group === 'urgent') {
         $params = [$cutoff];
         $where = "status IN ('paid', 'refund_pending', 'refund_failed', 'quarantined', 'orphan_payment') AND updated_at < %s AND (next_retry_at IS NULL OR next_retry_at <= UTC_TIMESTAMP())";
     } elseif ($status_group === 'unpaid') {
@@ -12188,7 +12223,10 @@ function mumbai_payment_intent_reconciliation_list(WP_REST_Request $request) {
         $params[] = $cursor;
     }
 
-    $sql = "SELECT * FROM {$table} WHERE {$where}" . $watermark_where . " ORDER BY rzp_order_id ASC LIMIT %d";
+    $columns = $status_group === 'exceptions'
+        ? 'rzp_order_id, rzp_payment_id, wc_order_id, status, amount_in_paise, captured_amount_paise, error_reason, first_paid_at, created_at, next_retry_at, last_attempt_at'
+        : '*';
+    $sql = "SELECT {$columns} FROM {$table} WHERE {$where}" . $watermark_where . " ORDER BY rzp_order_id ASC LIMIT %d";
     $params[] = $limit;
 
     $rows = $wpdb->get_results($wpdb->prepare($sql, $params), ARRAY_A);
@@ -12196,6 +12234,25 @@ function mumbai_payment_intent_reconciliation_list(WP_REST_Request $request) {
         return new WP_Error('db_query_failed', 'Failed to query payment reconciliation list.', ['status' => 500]);
     }
     $count = count($rows);
+
+    if ($status_group === 'exceptions') {
+        if (function_exists('wp_prime_option_caches')) {
+            wp_prime_option_caches(array_map(static function ($row) {
+                return mumbai_payment_recovery_history_key($row['rzp_order_id']);
+            }, $rows));
+        }
+        foreach ($rows as &$row) {
+            $row['manual_recovery_history'] = get_option(mumbai_payment_recovery_history_key($row['rzp_order_id']), []);
+        }
+        unset($row);
+        return rest_ensure_response([
+            'success' => true,
+            'status_group' => 'exceptions',
+            'has_more' => ($count === $limit),
+            'next_cursor' => $count ? $rows[$count - 1]['rzp_order_id'] : '',
+            'intents' => $rows,
+        ]);
+    }
 
     $oldest_payment_age = $wpdb->get_var(
         "SELECT COALESCE(MAX(TIMESTAMPDIFF(SECOND, COALESCE(first_paid_at, created_at), UTC_TIMESTAMP())), 0)

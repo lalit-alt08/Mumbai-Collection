@@ -9,7 +9,8 @@ import {
   isRefundFullySettled,
 } from "./razorpayService.js";
 import paymentIntentService from "./paymentIntentService.js";
-import { alertStaffAnomaly } from "./alertService.js";
+import { alertRefundLifecycle, alertStaffAnomaly, getAutomaticRefundReason } from "./alertService.js";
+import { hasPaymentConfirmationDelay } from "./paymentRecoveryStatus.js";
 import api from "../config/woocommerce.js";
 import { invalidateOrderDetailCache } from "./orderDetailCache.js";
 import { publishOrderEvent } from "./orderNotificationService.js";
@@ -22,6 +23,15 @@ const MAX_RECOVERY_ATTEMPTS = 3;
 const MAX_UNPAID_PAGES_PER_RUN = 3;
 const UNPAID_BACKOFF_SECONDS = [600, 1800, 7200, 21600, 43200];
 const RECOVERABLE_STATUSES = new Set(['created', 'cancelled', 'abandoned', 'paid', 'quarantined', 'orphan_payment', 'refund_pending', 'refund_failed']);
+const REFUND_RETRY_STATUSES = new Set(["refund_pending", "refund_failed"]);
+const isPausedRefundRetry = (intent) => intent?.status === "refund_escalated" &&
+  /^Refund recovery attempt \d+:/.test(intent.error_reason || "");
+
+export const canRetryPaymentRecovery = (intent) => Boolean(intent && (
+  ["paid", "quarantined", "orphan_payment"].includes(intent.status) ||
+  (intent.rzp_payment_id && (REFUND_RETRY_STATUSES.has(intent.status) || isPausedRefundRetry(intent))) ||
+  (intent.status === "reconciliation_escalated" && /^GATEWAY_LOOKUP_FAILURES:\d+/.test(intent.error_reason || ""))
+));
 const REFUND_WEBHOOK_EVENTS = new Set(["refund.processed", "refund.failed"]);
 const CAPTURE_WEBHOOK_EVENTS = new Set(["payment.captured", "order.paid"]);
 const TERMINAL_UNFULFILLED_WC_STATUSES = new Set(["refunded", "cancelled", "failed", "completed", "dispatched", "out-for-delivery"]);
@@ -74,11 +84,14 @@ const persistRecoveryFailure = async (id, intent, error, { increment = true } = 
   const escalated = attempts >= MAX_RECOVERY_ATTEMPTS;
   const toStatus = escalated ? (isRefund ? 'refund_escalated' : 'reconciliation_escalated') : (isRefund ? 'refund_failed' : intent.status);
   const reason = getErrorMessage(error);
+  const automaticReason = isRefund ? getAutomaticRefundReason(intent.error_reason) : null;
   const updated = await paymentIntentService.updatePaymentIntentStatus({
     rzpOrderId: id, fromStatus: intent.status, toStatus,
     incrementAttempts: increment,
     ...(!escalated && isRefund ? { nextRetrySeconds: 60 * Math.pow(2, attempts - 1) } : {}),
-    errorReason: isRefund ? `Refund recovery attempt ${attempts}: ${reason}` : `GATEWAY_LOOKUP_FAILURES:${attempts} | ${reason}`,
+    errorReason: isRefund
+      ? `Refund recovery attempt ${attempts}: ${reason}${automaticReason ? ` | Automatic refund reason: ${automaticReason}` : ""}`
+      : `GATEWAY_LOOKUP_FAILURES:${attempts} | ${reason}`,
   });
   if (!updated) throw new Error('Could not durably record reconciliation failure; state must be reviewed');
   if (escalated) await alertStaffAnomaly({
@@ -258,10 +271,14 @@ const reconcileUnfulfilledDashboardRefunds = async ({ lease, results }) => {
         }
         const intent = await paymentIntentService.getPaymentIntent(rzpOrderId, { fresh: true }).catch(() => null);
         if (intent && intent.status !== 'refunded') {
-          await paymentIntentService.updatePaymentIntentStatus({
+          const settled = await paymentIntentService.updatePaymentIntentStatus({
             rzpOrderId,
             fromStatus: intent.status,
             toStatus: 'refunded',
+          });
+          if (settled) await alertRefundLifecycle({
+            stage: "processed", rzpOrderId, rzpPaymentId: refundedPayment.id, amount: total,
+            reason: getAutomaticRefundReason(intent.error_reason),
           });
           const reservationId = intent.stock_reservation_id || intent.checkout_payload?.stock_reservation_id || rzpOrderId;
           await paymentIntentService.releaseCheckoutStock(reservationId).catch(() => {});
@@ -411,7 +428,7 @@ const replayOrphanWebhookLoop = async ({
 };
 
 // All fulfillment uses the same per-payment lock and financial guards as browser verification.
-export const runPaymentReconciliation = async ({ olderThanMinutes = 1 } = {}) => {
+export const runPaymentReconciliation = async ({ olderThanMinutes = 1, urgentOnly = false, manualRetry = null } = {}) => {
   const lease = await acquirePaymentLease(RECONCILIATION_LOCK_ID, 'reconciler', 2000);
   if (!lease) return { skipped: true, reason: 'locked' };
   const results = {
@@ -435,25 +452,29 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1 } = {}) =>
     let stage = 'gateway_lookup';
     try {
       // Stop already-exhausted records before any fallible gateway request.
-      if (recoveryAttempts(row) >= MAX_RECOVERY_ATTEMPTS) {
+      if (!manualRetry && recoveryAttempts(row) >= MAX_RECOVERY_ATTEMPTS) {
         const recovery = await recordRecoveryFailure(id, new Error('Automatic recovery retry limit reached'), { increment: false });
         if (recovery.escalated) results.escalated++;
         return;
       }
-      if (['refund_pending', 'refund_failed'].includes(row.status)) {
+      if (REFUND_RETRY_STATUSES.has(row.status) || (manualRetry && isPausedRefundRetry(row))) {
         stage = 'refund_recovery';
         const refundLease = await acquirePaymentLease(id, 'refund-retry');
         if (!refundLease) return;
         try {
           const intent = await paymentIntentService.getPaymentIntent(id, { fresh: true });
-          if (!intent || !['refund_pending', 'refund_failed'].includes(intent.status)) return;
-          if (Number(intent.attempts || 0) >= MAX_RECOVERY_ATTEMPTS) {
+          if (!intent || (!REFUND_RETRY_STATUSES.has(intent.status) && !(manualRetry && isPausedRefundRetry(intent)))) return;
+          if (!manualRetry && Number(intent.attempts || 0) >= MAX_RECOVERY_ATTEMPTS) {
             const recovery = await persistRecoveryFailure(id, intent, new Error('Refund retry limit reached'), { increment: false });
             if (recovery.escalated) results.escalated++;
             return;
           }
           const payment = await fetchRazorpayPayment(intent.rzp_payment_id || row.rzp_payment_id);
+          if ((manualRetry || payment.order_id) && payment.order_id !== id) {
+            throw new Error("Gateway payment belongs to a different checkout");
+          }
           const total = Number(payment.amount);
+          const refundReason = getAutomaticRefundReason(intent.error_reason);
           if (!Number.isSafeInteger(total) || total <= 0) throw new Error('Gateway payment amount is invalid; refund requires review');
           if (payment.refund_status === 'full' || (total > 0 && Number(payment.amount_refunded || 0) >= total)) {
             // Ensure existing WooCommerce order is moved to refunded before marking intent settled
@@ -466,21 +487,42 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1 } = {}) =>
             }
             const updated = await paymentIntentService.updatePaymentIntentStatus({ rzpOrderId: id, fromStatus: intent.status, toStatus: 'refunded' });
             if (!updated) throw new Error('Could not durably record confirmed refund settlement');
+            await alertRefundLifecycle({
+              stage: "processed", rzpOrderId: id, rzpPaymentId: payment.id, refundId: intent.refund_id,
+              amount: total, reason: refundReason,
+            });
             await paymentIntentService.releaseCheckoutStock(intent.stock_reservation_id || intent.checkout_payload?.stock_reservation_id || id);
             results.refundsConfirmed++;
             return;
           }
           // A known order must be reviewed before automatic refund recovery.
           const order = await paymentIntentService.findWcOrderByRazorpayOrderId(id);
-          if (order) {
+          if (order || intent.wc_order_id) {
+            if (manualRetry && intent.status === "refund_escalated") {
+              throw new Error("An existing order requires a separate refund decision");
+            }
             const updated = await paymentIntentService.updatePaymentIntentStatus({ rzpOrderId: id, fromStatus: intent.status, toStatus: 'refund_escalated', errorReason: 'Order exists: refund requires review' });
             if (!updated) throw new Error('Could not record refund escalation');
             results.escalated++;
             await alertStaffAnomaly({ type: 'RECONCILER_REFUND_ESCALATION', severity: 'critical', rzpOrderId: id, message: 'Refund requires staff review.' });
             return;
           }
+          const refundedAmount = Number(payment.amount_refunded || 0);
+          if ((payment.status && payment.status !== "captured") ||
+              !Number.isSafeInteger(refundedAmount) || refundedAmount < 0) {
+            throw new Error("Gateway could not verify a refundable captured balance");
+          }
           await refundLease.refresh();
-          const refund = await refundRazorpayPayment({ paymentId: payment.id, amountInPaise: total - Number(payment.amount_refunded || 0), notes: { rzp_order_id: id, reason: 'Auto-refund: Item out of stock during payment capture' } });
+          const refund = await refundRazorpayPayment({
+            paymentId: payment.id,
+            amountInPaise: total - refundedAmount,
+            notes: { rzp_order_id: id, reason: refundReason || "Automatic full-refund recovery" },
+          });
+          if (refund.status === "failed") throw new Error("Gateway rejected the refund");
+          if (!refund.already_refunded && !intent.refund_id && refund.id) await alertRefundLifecycle({
+            stage: "initiated", rzpOrderId: id, rzpPaymentId: payment.id, refundId: refund.id,
+            amount: total, reason: refundReason,
+          });
           const latest = await fetchRazorpayPayment(payment.id);
           const full = isRefundFullySettled(refund, total, latest);
           const updated = await paymentIntentService.updatePaymentIntentStatus({
@@ -489,9 +531,15 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1 } = {}) =>
             toStatus: full ? 'refunded' : 'refund_pending',
             refundId: refund.id,
             ...(!full ? { nextRetrySeconds: 120 } : {}),
+            ...(manualRetry && !full && Number(intent.attempts || 0) >= MAX_RECOVERY_ATTEMPTS
+              ? { resumeRefundChecks: true } : {}),
           });
           if (!updated) throw new Error('Could not durably record gateway refund result; do not submit a duplicate refund');
           if (full) {
+            await alertRefundLifecycle({
+              stage: "processed", rzpOrderId: id, rzpPaymentId: payment.id, refundId: refund.id,
+              amount: total, reason: refundReason,
+            });
             await paymentIntentService.releaseCheckoutStock(intent.stock_reservation_id || intent.checkout_payload?.stock_reservation_id || id);
             results.refundsExecuted++;
           }
@@ -502,7 +550,11 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1 } = {}) =>
         const payment = items.find(p => p.status === 'captured');
         if (payment) {
           stage = 'finalization';
-          const result = await finalizePaymentAndCreateOrder({ rzpOrderId: id, rzpPaymentId: payment.id, source: 'reconciler' });
+          const result = await finalizePaymentAndCreateOrder({
+            rzpOrderId: id, rzpPaymentId: payment.id,
+            source: manualRetry ? "admin_recovery" : "reconciler",
+            ...(manualRetry ? { retryPaused: true } : {}),
+          });
           if (result.success) {
             if (result._intentPendingSync) {
               results.errorCount++;
@@ -517,8 +569,17 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1 } = {}) =>
           } else if (result.refunded && (result._idempotent || result._alreadyRefunded)) {
             results.refundsConfirmed++;
           } else if (!result.terminal && result.status !== 409) {
-            throw new Error(result.message || 'Captured payment remains pending fulfillment');
+            if (result.refund_status !== "pending") {
+              if (hasPaymentConfirmationDelay(row.first_paid_at)) await alertStaffAnomaly({
+                type: "ORDER_CONFIRMATION_DELAYED", severity: "warning", rzpOrderId: id, rzpPaymentId: payment.id,
+                message: "Payment was captured and the order is taking longer than five minutes to confirm.",
+                dedupMs: 60 * 60 * 1000,
+              });
+              throw new Error(result.message || 'Captured payment remains pending fulfillment');
+            }
           }
+        } else if (manualRetry) {
+          throw new Error("The gateway did not confirm a captured payment for this checkout");
         } else if (['created', 'cancelled', 'abandoned'].includes(row.status) && Object.prototype.hasOwnProperty.call(row, 'next_retry_at')) {
           const hasAuthorized = items.some((p) => p.status === 'authorized');
           const prevPolls = Number(String(row.error_reason || '').match(/^UNPAID_POLLS:(\d+)/)?.[1] || 0);
@@ -552,9 +613,16 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1 } = {}) =>
   };
 
   try {
+    if (manualRetry) {
+      const intent = await paymentIntentService.getPaymentIntent(manualRetry.rzpOrderId, { fresh: true });
+      if (!canRetryPaymentRecovery(intent)) return { skipped: true, reason: "not_retryable" };
+      await paymentIntentService.recordManualPaymentRecovery(manualRetry);
+      await processIntentRow(intent);
+      return results;
+    }
     // Pass 1: Exhaust all urgent paid/refund/quarantined recovery queues before polling unpaid checkouts.
     let urgentCursor = '';
-    while (true) {
+    for (let page = 0; !urgentOnly || page < 3; page++) {
       await lease.refresh();
       const batch = await paymentIntentService.fetchReconciliationList({
         limit: 50,
@@ -569,6 +637,7 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1 } = {}) =>
       if (!batch.nextCursor || batch.nextCursor === urgentCursor) throw new Error('Reconciliation cursor did not advance');
       urgentCursor = batch.nextCursor;
     }
+    if (urgentOnly) return results;
 
     // Pass 2: Bounded sweep of unpaid checkouts with exponential backoff so abandoned traffic cannot starve refunds.
     let unpaidCursor = '';

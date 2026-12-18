@@ -18,7 +18,7 @@ test('Payment lifecycle recovery regressions (mock gateways; no money or HTTP se
   t.beforeEach(() => {
     Object.assign(service, originals);
     serverCache.clear();
-    intent = { customer_id: 7, status: 'created', amount_in_paise: 54000, created_at: Date.now(),
+    intent = { rzp_order_id: 'order_lifecycle', customer_id: 7, status: 'created', amount_in_paise: 54000, created_at: Date.now(),
       stock_reservation_id: 'stock-token-123', checkout_payload: { customer_id: 7, line_items: [{ product_id: 9, quantity: 2 }] } };
     order=null; creations=0; refunds=0; released=0; batches=[]; locks=new Map();
     service.acquireLock=async (key, owner) => { if (locks.has(key) && locks.get(key)!==owner) return false; locks.set(key,owner); return true; };
@@ -35,6 +35,7 @@ test('Payment lifecycle recovery regressions (mock gateways; no money or HTTP se
       if (p.rzpPaymentId) intent.rzp_payment_id=p.rzpPaymentId;
       if (p.incrementAttempts) intent.attempts=(intent.attempts||0)+1;
       if (p.errorReason) intent.error_reason=p.errorReason;
+      if (p.refundId) intent.refund_id=p.refundId;
       return true;
     };
     service.createPaidOrder=async () => { creations++; order={ id:88, customer_id:7, total:'540.00', status:'processing' }; return { data:order }; };
@@ -116,8 +117,71 @@ test('Payment lifecycle recovery regressions (mock gateways; no money or HTTP se
     intent.status='paid'; intent.rzp_payment_id='pay_lifecycle';
     intent.first_paid_at=new Date(Date.now()-20*60000).toISOString().slice(0,19).replace('T',' ');
     intent.updated_at=new Date().toISOString();
+    const alerts = [];
+    _setAnomalyHandlerForTesting(async (alert) => { alerts.push(alert); return { success: true }; });
     const result=await finalize();
     assert.equal(creations,0); assert.equal(refunds,1); assert.equal(result.refunded,false); assert.equal(intent.status,'refund_pending');
+    assert.equal(result.code, 'FINALIZATION_TIMEOUT');
+    assert.match(result.message, /refund has been initiated/i);
+    assert.equal(intent.refund_id, 'refund_lifecycle');
+    assert.equal(alerts.find((alert) => alert.type === 'AUTO_REFUND_INITIATED').details.reason, 'FINALIZATION_TIMEOUT');
+
+    gateway.payments.fetch = async () => ({
+      id: 'pay_lifecycle', order_id: 'order_lifecycle', amount: 54000, amount_refunded: 54000, refund_status: 'full',
+    });
+    await runPaymentReconciliation({ urgentOnly: true });
+    assert.equal(intent.status, 'refunded');
+    assert.equal(refunds, 1, 'recorded settlement never submits a second refund');
+    assert.equal(alerts.filter((alert) => alert.type === 'FULL_REFUND_PROCESSED').length, 1);
+    assert.deepEqual(batches.map((batch) => batch.statusGroup), ['urgent']);
+  });
+  await t.test('an unconfirmed refund submission reports pending without claiming initiation', async () => {
+    intent.status = 'paid';
+    intent.first_paid_at = new Date(Date.now() - 20 * 60000).toISOString().slice(0, 19).replace('T', ' ');
+    gateway.payments.refund = async () => { throw new Error('Gateway unavailable'); };
+    const result = await finalize();
+    assert.equal(intent.status, 'refund_failed');
+    assert.equal(result.refund_status, 'pending');
+    assert.doesNotMatch(result.message, /initiated|processed/);
+  });
+  await t.test('manual retry audits the attempt and preserves an existing order', async () => {
+    const attempts = [];
+    service.recordManualPaymentRecovery = async (action) => { attempts.push(action); };
+    intent.status = 'refund_escalated';
+    intent.rzp_payment_id = 'pay_lifecycle';
+    intent.error_reason = 'Refund recovery attempt 3: Gateway unreachable';
+    order = { id: 88, status: 'processing' };
+    const manualRetry = { rzpOrderId: 'order_lifecycle', adminId: 21 };
+    const result = await runPaymentReconciliation({ manualRetry });
+    assert.deepEqual(attempts, [manualRetry]);
+    assert.equal(result.errorCount, 1);
+    assert.equal(refunds, 0);
+    assert.equal(intent.status, 'refund_escalated');
+    assert.equal(batches.length, 0);
+
+    order = null;
+    const safeRetry = await runPaymentReconciliation({ manualRetry });
+    assert.equal(safeRetry.errorCount, 0);
+    assert.equal(refunds, 1);
+    assert.equal(intent.status, 'refund_pending');
+  });
+  await t.test('manual retry resumes a paused gateway lookup after fresh capture verification', async () => {
+    service.recordManualPaymentRecovery = async () => {};
+    intent.status = 'reconciliation_escalated';
+    intent.error_reason = 'GATEWAY_LOOKUP_FAILURES:3 | Gateway unreachable';
+    await runPaymentReconciliation({ manualRetry: { rzpOrderId: 'order_lifecycle', adminId: 21 } });
+    assert.equal(creations, 1);
+    assert.equal(intent.status, 'order_created');
+  });
+  await t.test('manual retry stops when the database link references an order the lookup cannot verify', async () => {
+    service.recordManualPaymentRecovery = async () => {};
+    intent.status = 'paid';
+    intent.wc_order_id = 88;
+    order = null;
+    const result = await runPaymentReconciliation({ manualRetry: { rzpOrderId: 'order_lifecycle', adminId: 21 } });
+    assert.equal(result.errorCount, 1);
+    assert.equal(creations, 0);
+    assert.equal(refunds, 0);
   });
   await t.test('a first recovered capture gets an order attempt even if gateway payment is older',async () => {
     gateway.payments.fetch=async () => ({ id:'pay_lifecycle',order_id:'order_lifecycle',status:'captured',amount:54000,currency:'INR',created_at:Math.floor(Date.now()/1000)-3600 });

@@ -44,6 +44,16 @@ export const getOverview = async (params = {}, config = {}) => {
   return res.data;
 };
 
+export const getPaymentExceptions = async (cursor, signal) => {
+  const res = await api.get("/payment-exceptions", { params: { cursor }, signal });
+  return res.data;
+};
+
+export const retryPaymentException = async (reference) => {
+  const res = await api.post(`/payment-exceptions/${encodeURIComponent(reference)}/retry`, null, { timeout: 45000 });
+  return res.data;
+};
+
 export const getProducts = async (params = {}, config = {}) => {
   const res = await api.get("/products", { params, ...config });
   return res.data;

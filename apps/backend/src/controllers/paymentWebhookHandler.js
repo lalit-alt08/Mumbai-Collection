@@ -12,7 +12,7 @@ import {
   verifyWebhookSignature,
   fetchRazorpayPayment,
 } from "../services/razorpayService.js";
-import { alertStaffAnomaly } from "../services/alertService.js";
+import { alertRefundLifecycle, alertStaffAnomaly, getAutomaticRefundReason } from "../services/alertService.js";
 import { acquirePaymentLease } from "../services/paymentLease.js";
 import { invalidateOrderDetailCache } from "../services/orderDetailCache.js";
 import { publishOrderEvent } from "../services/orderNotificationService.js";
@@ -136,6 +136,14 @@ export const processRefundWebhookEvent = async ({
       if (!settled && currentIntentStatus !== "refunded") {
         throw new Error("Could not transition payment intent to refunded");
       }
+      if (currentIntentStatus !== "refunded") await alertRefundLifecycle({
+        stage: "processed",
+        rzpOrderId: refundRzpOrderId,
+        rzpPaymentId: refundPaymentId,
+        refundId: refundEntity?.id,
+        amount: payment.amount,
+        reason: getAutomaticRefundReason(intent.error_reason),
+      });
     } else {
       // All-or-nothing owner-review exception: block unfulfilled dispatch on partial/failed refunds
       // without enrolling the remainder for automated refund.

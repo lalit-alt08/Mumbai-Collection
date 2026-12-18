@@ -5,6 +5,7 @@ import Header from "../components/layout/Header";
 import Footer from "../components/layout/Footer";
 import FloatingCartBar from "../components/layout/FloatingCartBar";
 import BottomNav from "../components/layout/BottomNav";
+import PendingCheckoutSheet from "../components/common/PendingCheckoutSheet";
 import NetworkBanner from "../components/common/NetworkBanner";
 import InstallPrompt from "../components/common/InstallPrompt";
 import DarkParticlesBackground from "../components/home/DarkParticlesBackground";
@@ -141,6 +142,7 @@ function MainLayout() {
       <FloatingCartBar hiddenForSearch={isSearchActive || path === "/search"} />
       <InstallPrompt />
       <BottomNav />
+      <PendingCheckoutSheet />
     </div>
   );
 }

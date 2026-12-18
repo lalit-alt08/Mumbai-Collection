@@ -370,6 +370,7 @@ const _updatePaymentIntentStatusImpl = async ({
   capturedAmountPaise = null,
   incrementAttempts = false,
   nextRetrySeconds = null,
+  resumeRefundChecks = false,
 }) => {
   if (!rzpOrderId || !toStatus) return false;
 
@@ -386,6 +387,7 @@ const _updatePaymentIntentStatusImpl = async ({
       error_reason: errorReason,
       captured_amount_paise: capturedAmountPaise,
       increment_attempts: incrementAttempts,
+      ...(resumeRefundChecks ? { resume_refund_checks: true } : {}),
       ...(Number.isFinite(Number(nextRetrySeconds)) && Number(nextRetrySeconds) > 0
         ? { next_retry_seconds: Number(nextRetrySeconds) }
         : {}),
@@ -505,6 +507,9 @@ const _fetchReconciliationListImpl = async ({
     });
     if (res.data?.success !== true || !Array.isArray(res.data.intents) || typeof res.data.has_more !== "boolean") {
       throw new Error("Invalid payment reconciliation list response");
+    }
+    if (statusGroup === "exceptions" && res.data.status_group !== "exceptions") {
+      throw new Error("WordPress does not support the payment exceptions list");
     }
     return {
       intents: res.data.intents,
@@ -789,6 +794,13 @@ export const updateWebhookEventStatus = wrapServiceExport("updateWebhookEventSta
 export const fetchOrphanWebhookEvents = wrapServiceExport("fetchOrphanWebhookEvents", _fetchOrphanWebhookEventsImpl);
 export const findWcOrderByRazorpayOrderId = wrapServiceExport("findWcOrderByRazorpayOrderId", _findWcOrderByRazorpayOrderIdImpl);
 export const fetchReconciliationList = wrapServiceExport("fetchReconciliationList", _fetchReconciliationListImpl);
+export const recordManualPaymentRecovery = wrapServiceExport("recordManualPaymentRecovery", async ({ rzpOrderId, adminId }) => {
+  const res = await wpClient.post("/wp-json/mumbai-auth/v1/payment-intent/recovery-audit", {
+    rzp_order_id: rzpOrderId,
+    admin_id: adminId,
+  });
+  if (res.data?.success !== true) throw new Error("Could not record the recovery attempt");
+});
 export const getReconciliationWatermark = wrapServiceExport("getReconciliationWatermark", _getReconciliationWatermarkImpl);
 export const setReconciliationWatermark = wrapServiceExport("setReconciliationWatermark", _setReconciliationWatermarkImpl);
 export const reserveCheckoutStock = wrapServiceExport("reserveCheckoutStock", _reserveCheckoutStockImpl);

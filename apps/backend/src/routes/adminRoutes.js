@@ -1,5 +1,6 @@
 import express from "express";
 import multer from "multer";
+import { getPaymentExceptions, retryPaymentException } from "../controllers/adminPaymentExceptionsController.js";
 
 import {
   getDashboardOverview,
@@ -127,6 +128,9 @@ router.get(
   staffAccountLimiter,
   getDashboardOverview
 );
+
+router.get("/payment-exceptions", ...requireStaff, staffAccountLimiter, getPaymentExceptions);
+router.post("/payment-exceptions/:reference/retry", ...requireStaff, staffAccountLimiter, staffBulkLimiter, retryPaymentException);
 
 // Products & Inventory Management
 router.get(

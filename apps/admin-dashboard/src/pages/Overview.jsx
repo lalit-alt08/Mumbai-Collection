@@ -1,4 +1,5 @@
 import LoadingSpinner from "../components/LoadingSpinner.jsx";
+import PaymentExceptions from "../components/PaymentExceptions.jsx";
 import { useEffect, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import {
@@ -301,6 +302,8 @@ function Overview() {
           </div>
         )}
       </div>
+
+      <PaymentExceptions />
 
       {/* Recent Orders Live Stream with Instant Status Changer */}
       <div className="rounded-2xl bg-white p-4 sm:p-6 shadow-sm border border-gray-100">

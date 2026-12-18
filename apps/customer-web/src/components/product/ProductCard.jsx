@@ -23,7 +23,7 @@ import {
 function ProductCard({ product }) {
   const navigate = useNavigate();
   const { cart, refreshCart, updateCart } = useCart();
-  const { locked, isLocked } = usePendingCartLock();
+  const { blockCartChange } = usePendingCartLock();
   const { isFavorited, toggleFavorite } = useFavorites();
   const [updatingCart, setUpdatingCart] = useState(false);
   const [stockOverride, setStockOverride] = useState(null);
@@ -185,18 +185,14 @@ function ProductCard({ product }) {
           </div>
 
           <div className="flex items-center justify-end flex-shrink-0">
-            {locked ? (
-              <button type="button" onClick={() => navigate("/cart")} className="rounded-full bg-[#22499F] px-3 py-2 text-xs font-semibold text-white">
-                Check payment
-              </button>
-            ) : isOutOfStock ? (
+            {isOutOfStock ? (
               cartItem ? (
                   <button
                     type="button"
                     disabled={updatingCart}
                     onClick={async (e) => {
                       e.stopPropagation();
-                      if (isLocked()) { navigate("/cart"); return; }
+                      if (blockCartChange()) return;
                       if (updatingCart) return;
                       try {
                         setUpdatingCart(true);
@@ -232,7 +228,7 @@ function ProductCard({ product }) {
                 <button
                   disabled={updatingCart}
                   onClick={async () => {
-                    if (isLocked()) { navigate("/cart"); return; }
+                    if (blockCartChange()) return;
                     if (updatingCart) return;
                     if (product?.type === "variable") {
                       navigate(`/product/${product.id}`);
@@ -282,7 +278,7 @@ function ProductCard({ product }) {
               <div className="flex h-[32px] sm:h-[34px] items-center rounded-full bg-[#22499F] text-[#FFFFFF] shadow-[0_4px_14px_rgba(66,214,232,0.3)]">
                   <button
                     onClick={async () => {
-                      if (isLocked()) { navigate("/cart"); return; }
+                      if (blockCartChange()) return;
                       if (updatingCart) return;
                       try {
                         setUpdatingCart(true);
@@ -316,7 +312,7 @@ function ProductCard({ product }) {
 
                   <button
                     onClick={async () => {
-                      if (isLocked()) { navigate("/cart"); return; }
+                      if (blockCartChange()) return;
                       if (updatingCart || isMaxReached) return;
                       try {
                         setUpdatingCart(true);
