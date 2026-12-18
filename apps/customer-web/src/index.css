@@ -842,13 +842,79 @@ html[data-store-theme="dark"] .store-glass-nav {
   --glass-active-fill: rgb(255 191 128 / 15%);
 }
 
+/* The lens and the icons share one position, measured in tab widths. */
+@property --glass-position {
+  /* Non-tab routes have no selection to slide from. */
+  syntax: "<number> | none";
+  inherits: true;
+  initial-value: none;
+}
+
+@property --glass-tail {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+.store-glass-track {
+  grid-template-columns: repeat(var(--glass-count), minmax(0, 1fr));
+  --glass-position: var(--glass-target);
+  --glass-slide: 360ms cubic-bezier(.25, .8, .32, 1.04);
+}
+
+.store-glass-lens {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(100% / var(--glass-count));
+  pointer-events: none;
+  border-radius: 9999px;
+  transform: translateX(calc(100% * var(--glass-target)));
+  --glass-tail: var(--glass-target);
+}
+
+.store-glass-lens::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid var(--glass-edge);
+  background-color: var(--glass-active-fill);
+  background-image: linear-gradient(155deg, var(--glass-sheen), transparent 55%);
+  box-shadow: inset 0 1px 1px var(--glass-highlight), 0 2px 5px rgb(15 23 42 / 12%);
+}
+
 .store-glass-nav-link {
   color: var(--glass-label);
 }
 
 .store-glass-nav-link[aria-current="page"] {
   color: var(--glass-active);
-  background-color: var(--glass-active-fill);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .store-glass-track {
+    transition: --glass-position var(--glass-slide);
+  }
+
+  .store-glass-lens {
+    transition: transform var(--glass-slide), --glass-tail 420ms cubic-bezier(.36, .7, .35, 1);
+  }
+
+  /* A slightly slower trailing edge stretches the lens only while it moves. */
+  .store-glass-lens::before {
+    --lag: min(.2, abs(var(--glass-position) - var(--glass-tail)));
+    scale: calc(1 + var(--lag)) calc(1 + var(--lag) * .55);
+  }
+
+  @supports (color: color-mix(in srgb, red, blue)) and (scale: calc(abs(-1))) {
+    .store-glass-track:has(> .store-glass-lens) .store-glass-nav-link {
+      --focus: max(0, 1 - abs(var(--glass-position) - var(--glass-slot)) * 1.5);
+      color: color-mix(in srgb, var(--glass-active) calc(var(--focus) * 100%), var(--glass-label));
+    }
+
+    .store-glass-nav-link svg { scale: calc(1 + var(--focus, 0) * .13); }
+    .store-glass-nav-link > span { scale: calc(1 + var(--focus, 0) * .035); }
+  }
 }
 
 .store-glass-cart {

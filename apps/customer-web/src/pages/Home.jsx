@@ -510,7 +510,7 @@ function Home() {
               </div>
               <Link
                 to="/categories"
-                className="inline-flex items-center gap-2 rounded-xl bg-[#22499F] px-5 py-2.5 text-sm sm:text-base font-extrabold text-[#FFFFFF] transition hover:bg-[#22499F] active:scale-95 shadow-md shadow-[#22499F]/20 shrink-0"
+                className="inline-flex items-center gap-2 rounded-full bg-[#22499F] px-5 py-2.5 text-sm sm:text-base font-extrabold text-[#FFFFFF] transition hover:bg-[#22499F] active:scale-95 shadow-md shadow-[#22499F]/20 shrink-0"
               >
                 <span>All Categories</span>
                 <ChevronRight size={16} />

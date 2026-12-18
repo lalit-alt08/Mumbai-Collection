@@ -120,6 +120,7 @@ function BottomNav() {
       isActive: path.startsWith("/orders") || path.startsWith("/account/orders"),
     },
   ];
+  const activeIndex = navItems.findIndex((item) => item.isActive);
 
   return (
     <nav
@@ -130,15 +131,22 @@ function BottomNav() {
         touchAction: "manipulation",
       }}
     >
-      <div className="flex h-[54px] items-center justify-around select-none">
-        {navItems.map((item) => {
+      <div
+        className="store-glass-track relative grid h-[54px] select-none"
+        style={{
+          "--glass-count": navItems.length,
+          "--glass-target": activeIndex < 0 ? "none" : activeIndex,
+        }}
+      >
+        {activeIndex >= 0 && <span aria-hidden="true" className="store-glass-lens" />}
+        {navItems.map((item, index) => {
           const Icon = item.icon;
           const active = item.isActive;
 
           return (
             <HapticTapTarget
               key={item.id}
-              className="flex flex-1 self-stretch"
+              className="relative flex min-w-0 self-stretch"
               radius="9999px"
               enabled={!active}
             >
@@ -155,18 +163,14 @@ function BottomNav() {
                     triggerHaptic("selection");
                   }
                 }}
-                style={{ touchAction: "manipulation" }}
-                className="store-glass-nav-link group flex flex-1 flex-col items-center justify-center rounded-full py-1 transition-transform duration-150 active:scale-95 select-none"
+                style={{ touchAction: "manipulation", "--glass-slot": index }}
+                className="store-glass-nav-link flex flex-1 flex-col items-center justify-center rounded-full py-1 transition-transform duration-150 active:scale-95 select-none"
               >
-                <div
-                  className={`relative flex h-6 w-6 items-center justify-center transition-transform duration-200 ${
-                    active ? "scale-105" : "group-hover:scale-105"
-                  }`}
-                >
+                <div className="relative flex h-6 w-6 items-center justify-center">
                   <Icon
                     size={21}
                     strokeWidth={active ? 2.5 : 2.0}
-                    className={`transition-colors shrink-0 ${
+                    className={`shrink-0 ${
                       active ? "fill-current/15" : ""
                     }`}
                   />
@@ -178,7 +182,7 @@ function BottomNav() {
                 </div>
 
                 <span
-                  className={`mt-1 text-[12px] tracking-tight leading-none text-center transition-colors ${
+                  className={`mt-1 text-[12px] max-[360px]:text-[11px] tracking-tight leading-none text-center ${
                     active ? "font-extrabold" : "font-semibold"
                   }`}
                 >
