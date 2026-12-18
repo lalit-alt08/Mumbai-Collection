@@ -810,6 +810,7 @@ html.is-apple-standalone :is(.fixed, .sticky):not(.store-glass-surface) {
 }
 
 .store-glass-nav {
+  --glass-nav-inset: calc(8px + env(safe-area-inset-bottom, 0px));
   --glass-solid: #f6f9f7;
   --glass-tint: rgb(248 251 249 / 76%);
   --glass-edge: rgb(255 255 255 / 82%);
@@ -818,6 +819,16 @@ html.is-apple-standalone :is(.fixed, .sticky):not(.store-glass-surface) {
   --glass-label: #435269;
   --glass-active: #22499f;
   --glass-active-fill: rgb(34 73 159 / 12%);
+  bottom: var(--glass-nav-inset);
+  transition: translate 300ms ease-in-out, opacity 180ms ease-out, visibility 300ms;
+}
+
+.store-glass-nav[inert] {
+  /* Clear the bottom inset and the shadow as the capsule leaves the screen. */
+  translate: 0 calc(100% + var(--glass-nav-inset) + 24px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 html[data-store-theme="dark"] .store-glass-nav {

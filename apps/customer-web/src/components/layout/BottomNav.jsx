@@ -124,11 +124,9 @@ function BottomNav() {
   return (
     <nav
       aria-label="Mobile Navigation"
-      className={`store-glass-surface store-glass-nav fixed inset-x-2.5 z-40 mx-auto max-w-lg rounded-full p-[3px] transition-transform duration-300 ease-in-out lg:hidden ${
-        isVisible ? "translate-y-0" : "translate-y-[120%]"
-      }`}
+      inert={!isVisible}
+      className="store-glass-surface store-glass-nav fixed inset-x-2.5 z-40 mx-auto max-w-lg rounded-full p-[3px] lg:hidden"
       style={{
-        bottom: "calc(8px + env(safe-area-inset-bottom, 0px))",
         touchAction: "manipulation",
       }}
     >
