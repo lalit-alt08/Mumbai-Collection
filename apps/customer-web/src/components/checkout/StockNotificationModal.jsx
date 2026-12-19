@@ -46,7 +46,8 @@ function StockNotificationModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="stock-alert-title"
-      className="fixed inset-0 z-[120] flex items-center justify-center p-4 sm:p-6"
+      aria-describedby="stock-alert-description"
+      className="stock-notice fixed inset-0 z-[120] flex items-center justify-center p-4 sm:p-6"
     >
       {/* Backdrop */}
       <div
@@ -57,21 +58,21 @@ function StockNotificationModal({
       />
 
       {/* Modal Dialog Card */}
-      <div className="relative z-10 w-full max-w-[480px] overflow-hidden rounded-[24px] sm:rounded-[28px] border border-[#E2E8F0] bg-[#FFFFFF] p-5 sm:p-7 shadow-[0_25px_65px_rgba(0,0,0,0.6)] animate-[scaleUp_0.2s_ease-out] flex flex-col max-h-[90vh]">
+      <div className="stock-notice-panel relative z-10 w-full max-w-[480px] overflow-hidden rounded-[32px] sm:rounded-[36px] p-5 sm:p-7 animate-[scaleUp_0.2s_ease-out] flex flex-col max-h-[90vh]">
         {/* Header with Warning Icon */}
         <div className="flex items-start gap-3.5 mb-4">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-950/60 text-rose-300 border border-rose-800/60 shadow-xs">
+          <div className="cart-stock-alert-icon flex h-11 w-11 shrink-0 items-center justify-center rounded-full border shadow-xs">
             <PackageX size={22} strokeWidth={2.2} />
           </div>
 
           <div className="flex-1 min-w-0 pt-0.5">
             <h3
               id="stock-alert-title"
-              className="text-[17px] sm:text-[19px] font-black leading-tight text-[#1E293B]"
+              className="stock-notice-title text-[17px] sm:text-[19px] font-black leading-tight"
             >
               Availability Changed
             </h3>
-            <p className="mt-1 text-xs sm:text-[13px] text-[#64748B] leading-snug">
+            <p id="stock-alert-description" className="stock-notice-copy mt-1 text-[13px] sm:text-sm leading-relaxed">
               {hasRemainingItems
                 ? "Some quantities exceed what is available. Reduce them to continue with the rest of your order:"
                 : "Please review the available quantity for this item:"}
@@ -80,7 +81,7 @@ function StockNotificationModal({
         </div>
 
         {/* Scrollable list of unavailable items */}
-        <div className="my-2 max-h-[240px] overflow-y-auto space-y-2.5 pr-1">
+        <div className="my-2 min-h-0 max-h-[240px] overflow-y-auto space-y-2.5 pr-1">
           {items.map((item, idx) => {
             const rawTitle = typeof item === "string" ? item : item?.name || `Product #${item?.id || idx + 1}`;
             const cleanTitle = cleanProductTitle(rawTitle);
@@ -101,10 +102,10 @@ function StockNotificationModal({
             return (
               <div
                 key={item.key || item.id || idx}
-                className="flex items-center gap-3 rounded-2xl border border-rose-800/60 bg-rose-950/30 p-2.5 sm:p-3 transition-colors"
+                className="cart-stock-alert flex items-center gap-3 rounded-[32px] sm:rounded-full border p-3 sm:p-3.5 transition-colors"
               >
                 {/* Thumbnail */}
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#E2E8F0]/60 bg-[#F0F8E8] p-1">
+                <div className="stock-notice-thumbnail flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center overflow-hidden rounded-full border p-1">
                   <img
                     src={imageUrl}
                     alt={cleanTitle}
@@ -120,14 +121,14 @@ function StockNotificationModal({
 
                 {/* Details */}
                 <div className="flex-1 min-w-0">
-                  <h4 className="line-clamp-2 text-xs sm:text-[13px] font-bold text-[#1E293B] leading-snug">
+                  <h4 className="stock-notice-title line-clamp-2 text-[13px] sm:text-sm font-bold leading-snug">
                     {cleanTitle}
                   </h4>
                   <div className="mt-1 flex items-center gap-2 flex-wrap">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-rose-950/60 border border-rose-800/60 px-2 py-0.5 text-[10px] font-extrabold text-rose-300">
+                    <span className="store-out-of-stock inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-extrabold">
                       {available > 0 ? "Limited Stock" : "Sold Out"}
                     </span>
-                    <span className="text-[11px] text-[#64748B] font-medium">
+                    <span className="cart-stock-alert-copy text-xs font-medium leading-relaxed">
                       Qty in cart: {requested}
                       {available > 0 ? ` (Only ${available} available)` : ""}
                     </span>
@@ -139,13 +140,13 @@ function StockNotificationModal({
         </div>
 
         {/* Action Buttons */}
-        <div className="mt-5 flex flex-col gap-2.5 pt-2 border-t border-[#E2E8F0]/70">
+        <div className="stock-notice-actions mt-5 flex flex-col gap-2.5 pt-3.5 border-t">
           {hasRemainingItems ? (
             <button
               type="button"
               disabled={removing}
               onClick={onRemoveAndContinue}
-              className="flex h-[46px] sm:h-[48px] w-full items-center justify-center gap-2 rounded-xl sm:rounded-2xl bg-[#22499F] px-4 text-xs sm:text-sm font-black text-[#FFFFFF] shadow-[0_4px_16px_rgba(66,214,232,0.3)] transition-all hover:bg-[#1B3B82] hover:text-[#FFFFFF] active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+              className="stock-notice-action stock-notice-primary flex min-h-12 w-full items-center justify-center gap-2 rounded-full border px-4 py-3 text-[13px] sm:text-sm font-extrabold leading-snug transition-colors active:scale-[0.98]"
             >
               {removing ? (
                 <>
@@ -154,7 +155,7 @@ function StockNotificationModal({
                 </>
               ) : (
                 <>
-                  <Trash2 size={16} />
+                  <Trash2 size={16} className="shrink-0" />
                   Continue with available items
                 </>
               )}
@@ -165,11 +166,11 @@ function StockNotificationModal({
             type="button"
             disabled={removing}
             onClick={onReturnToCart}
-            className={`flex h-[44px] w-full items-center justify-center gap-2 rounded-xl sm:rounded-2xl border border-[#E2E8F0] bg-transparent px-4 text-xs sm:text-sm font-bold text-[#64748B] transition-all hover:bg-[#FFFFFF] active:scale-[0.98] cursor-pointer ${
-              !hasRemainingItems ? "bg-[#22499F] text-[#FFFFFF] font-black border-transparent hover:bg-[#1B3B82] hover:text-[#FFFFFF]" : ""
+            className={`stock-notice-action flex min-h-12 w-full items-center justify-center gap-2 rounded-full border px-4 py-3 text-[13px] sm:text-sm font-extrabold leading-snug transition-colors active:scale-[0.98] ${
+              hasRemainingItems ? "stock-notice-secondary" : "stock-notice-primary"
             }`}
           >
-            <ArrowLeft size={16} />
+            <ArrowLeft size={16} className="shrink-0" />
             {hasRemainingItems ? "Return to Cart" : "Return to Cart to Update"}
           </button>
         </div>
