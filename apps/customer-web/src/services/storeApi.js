@@ -300,7 +300,7 @@ storeClient.interceptors.response.use(
             retireCheckoutIdempotencyKey(customer_id);
             return storeClient(config);
           }
-          checkStatus = ["CHECKOUT_ALREADY_PAID", "PAYMENT_ALREADY_CAPTURED"].includes(result?.code);
+          checkStatus = ["CHECKOUT_ALREADY_PAID", "PAYMENT_ALREADY_CAPTURED", "PAYMENT_PROCESSING"].includes(result?.code);
         }
         if (itemEdit && config._recoverPendingCheckout) {
           pendingEditBlock = {

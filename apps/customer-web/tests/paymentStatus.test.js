@@ -4,6 +4,7 @@ import {
   createPaymentStatusSchedule,
   describePaymentStatus,
   isCheckoutCancellationConfirmed,
+  PAYMENT_PROCESSING_MESSAGE,
 } from "../src/utils/paymentStatus.js";
 
 test("only a confirmed unpaid attempt offers a payment retry", () => {
@@ -25,7 +26,7 @@ test("only a confirmed unpaid attempt offers a payment retry", () => {
     const outcome = describePaymentStatus(result);
     assert.equal(outcome.state, state);
     assert.equal(outcome.message.includes("try paying again"), state === "unpaid");
-    if (state === "processing") assert.equal(outcome.message, "");
+    if (state === "processing") assert.equal(outcome.message, PAYMENT_PROCESSING_MESSAGE);
   }
 });
 
@@ -60,7 +61,7 @@ test("returning to checkout observes the cooldown and keeps the remaining retry 
   schedule.recordCheck();
   assert.equal(schedule.retryDelay(), 4000);
 
-  for (const delay of [8000, 15000, 30000, 30000, 30000, 30000, 30000]) {
+  for (const delay of [8000, 15000, ...Array(20).fill(30000)]) {
     assert.equal(schedule.canCheckAutomatically(), true);
     schedule.recordCheck();
     assert.equal(schedule.retryDelay(), delay);
@@ -69,4 +70,11 @@ test("returning to checkout observes the cooldown and keeps the remaining retry 
   assert.equal(schedule.retryDelay(), undefined);
   now += 60_000;
   assert.equal(schedule.canCheckAutomatically(), false);
+  for (let restart = 0; restart < 2; restart++) {
+    const cooldown = schedule.resumeDelay();
+    assert.equal(schedule.restartIfExhausted(), true);
+    assert.equal(schedule.resumeDelay(), cooldown, "restarting preserves the last check time");
+    while (schedule.canCheckAutomatically()) schedule.recordCheck();
+  }
+  assert.equal(schedule.restartIfExhausted(), false, "automatic restarts are bounded");
 });

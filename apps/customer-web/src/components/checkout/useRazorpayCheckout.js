@@ -238,7 +238,7 @@ export function createRazorpayHandler({
                 if (checkRes?.confirming || checkRes?.captured || checkRes?.authorized || checkRes?.processing) {
                   setIsPersistentPending(true);
                   setPaymentRecoveryError(
-                    checkRes.confirming || checkRes.captured ? "Payment received · Confirming your order" : "",
+                    describePaymentStatus(checkRes).message,
                     requestOrderId
                   );
                   return;

@@ -436,7 +436,7 @@ const replayOrphanWebhookLoop = async ({
 };
 
 // All fulfillment uses the same per-payment lock and financial guards as browser verification.
-export const runPaymentReconciliation = async ({ olderThanMinutes = 1, urgentOnly = false, manualRetry = null } = {}) => {
+export const runPaymentReconciliation = async ({ olderThanMinutes = 1, urgentOnly = false, includeUnpaid = false, manualRetry = null } = {}) => {
   const lease = await acquirePaymentLease(RECONCILIATION_LOCK_ID, 'reconciler', 2000);
   if (!lease) return { skipped: true, reason: 'locked' };
   const results = {
@@ -704,17 +704,22 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1, urgentOnl
             await checkoutLease.release();
           }
         } else if (['created', 'cancelled', 'abandoned'].includes(row.status) && Object.prototype.hasOwnProperty.call(row, 'next_retry_at')) {
-          const hasAuthorized = items.some((p) => p.status === 'authorized');
+          const activeAttempt = items.some((payment) => payment?.status !== 'failed');
           const prevPolls = Number(String(row.error_reason || '').match(/^UNPAID_POLLS:(\d+)/)?.[1] || 0);
-          const nextRetrySeconds = hasAuthorized
+          const preExpiry = row.status === 'created' && !isExpiredCreated(row);
+          const createdAt = typeof row.created_at === 'number'
+            ? row.created_at : Date.parse(String(row.created_at).replace(' ', 'T') + 'Z');
+          const secondsToExpiry = Math.ceil((createdAt + 15 * 60 * 1000 - Date.now()) / 1000);
+          const backoff = UNPAID_BACKOFF_SECONDS[Math.min(prevPolls, UNPAID_BACKOFF_SECONDS.length - 1)];
+          const nextRetrySeconds = activeAttempt || (preExpiry && !Number.isFinite(secondsToExpiry))
             ? 120
-            : UNPAID_BACKOFF_SECONDS[Math.min(prevPolls, UNPAID_BACKOFF_SECONDS.length - 1)];
+            : preExpiry ? Math.max(60, Math.min(backoff, secondsToExpiry)) : backoff;
           await paymentIntentService.updatePaymentIntentStatus({
             rzpOrderId: id,
             fromStatus: row.status,
             toStatus: row.status,
             nextRetrySeconds,
-            ...(hasAuthorized ? {} : { errorReason: `UNPAID_POLLS:${prevPolls + 1}` }),
+            ...(activeAttempt || preExpiry ? {} : { errorReason: `UNPAID_POLLS:${prevPolls + 1}` }),
           }).catch(() => {});
         }
       }
@@ -760,7 +765,7 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1, urgentOnl
       if (!batch.nextCursor || batch.nextCursor === urgentCursor) throw new Error('Reconciliation cursor did not advance');
       urgentCursor = batch.nextCursor;
     }
-    if (urgentOnly) return results;
+    if (urgentOnly && !includeUnpaid) return results;
 
     // Pass 2: Bounded sweep of unpaid checkouts with exponential backoff so abandoned traffic cannot starve refunds.
     let unpaidCursor = '';
@@ -779,6 +784,8 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1, urgentOnl
       if (!batch.nextCursor || batch.nextCursor === unpaidCursor) throw new Error('Reconciliation cursor did not advance');
       unpaidCursor = batch.nextCursor;
     }
+
+    if (urgentOnly) return results;
 
     // Pass 3: Sweep unfulfilled orders created earlier (order_created) for dashboard full or partial Razorpay refunds.
     await reconcileUnfulfilledDashboardRefunds({ lease, results });

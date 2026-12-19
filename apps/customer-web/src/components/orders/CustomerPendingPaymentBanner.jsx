@@ -1,7 +1,7 @@
 import LoadingSpinner from "../LoadingSpinner.jsx";
 import { Clock } from "lucide-react";
 import { Link } from "react-router-dom";
-import { PAYMENT_DELAYED_MESSAGE, paymentSupportLink } from "../../utils/paymentStatus.js";
+import { PAYMENT_DELAYED_MESSAGE, PAYMENT_PROCESSING_MESSAGE, paymentSupportLink } from "../../utils/paymentStatus.js";
 
 const PAYMENT_LABELS = {
   verifying: ["Verifying payment", "VERIFYING", "verifying"],
@@ -30,6 +30,7 @@ export function CustomerPendingPaymentBanner({
   const isPaymentUnpaid = !isSupport && paymentState === "unpaid";
   const labelState = checkingPending ? "verifying" : isSupport ? "review" : paymentState;
   const [title, label, style] = PAYMENT_LABELS[labelState] || PAYMENT_LABELS.pending;
+  const feedback = pendingFeedback || (paymentState === "processing" ? PAYMENT_PROCESSING_MESSAGE : "");
 
   return (
     <div className="mb-6 rounded-[24px] border border-[#E2E8F0] bg-[#FFFFFF] p-5 sm:p-6 shadow-[0_8px_30px_rgba(0,0,0,0.3)]">
@@ -53,8 +54,8 @@ export function CustomerPendingPaymentBanner({
                 </span>
               )}
             </div>
-            {(isSupport || pendingFeedback) && (
-              <p className="mt-1 text-xs text-[#64748B] leading-relaxed">{isSupport ? PAYMENT_DELAYED_MESSAGE : pendingFeedback}</p>
+            {(isSupport || feedback) && (
+              <p className="mt-1 text-xs text-[#64748B] leading-relaxed">{isSupport ? PAYMENT_DELAYED_MESSAGE : feedback}</p>
             )}
             {(isSupport || pendingPayment.confirmation_delayed) && reference && (
               <p className="mt-1 break-all text-xs text-[#64748B]">Checkout reference {reference}</p>

@@ -635,7 +635,7 @@ test("Pillar 3 & All-or-Nothing Payment Hardening Verification Suite", async (t)
       if (statusGroup === "urgent") return { intents: [], hasMore: false };
       const idx = cursor ? Number(cursor.split("_")[1]) + 1 : 0;
       return {
-        intents: [{ rzp_order_id: `order_unpaid_${idx}`, status: "created", attempts: 0, next_retry_at: null, error_reason: null }],
+        intents: [{ rzp_order_id: `order_unpaid_${idx}`, status: "cancelled", attempts: 0, next_retry_at: null, error_reason: null }],
         hasMore: true,
         nextCursor: `cursor_${idx}`,
       };

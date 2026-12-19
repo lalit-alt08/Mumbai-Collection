@@ -40,7 +40,7 @@ export function CheckoutBottomBar({
     ? "Completing your order confirmation. Please do not pay again."
     : canCancelPending && !recoveryOnly
     ? "Cancel this checkout to edit your cart."
-    : "";
+    : pendingStatusFeedback || "";
 
   const handleAddressCapsuleClick = () => {
     if (requiresSignIn) {

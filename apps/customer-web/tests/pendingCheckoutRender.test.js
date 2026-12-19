@@ -58,7 +58,13 @@ test("pending checkout renders while checking and when idle", async () => {
     }));
     assert.match(processingOrder, /Payment pending/);
     assert.match(processingOrder, /Check payment/);
-    assert.doesNotMatch(processingOrder, /<p\b|Bank processing|Cancel checkout|Try Paying/);
+    assert.match(processingOrder, /Waiting for payment confirmation/);
+    assert.doesNotMatch(processingOrder, /Cancel checkout|Try Paying/);
+    const processingCart = renderToStaticMarkup(React.createElement(CheckoutBottomBar, {
+      ...props, pendingStatusFeedback: "Waiting for payment confirmation. This can take a few minutes. Please don’t pay again.",
+    }));
+    assert.match(processingCart, /Waiting for payment confirmation/);
+    assert.doesNotMatch(processingCart, /Cancel checkout|Try Paying Again/);
   } finally {
     await server.close();
   }

@@ -1,4 +1,5 @@
 export const PAYMENT_DELAYED = "Your payment is taking longer to resolve. Please do not pay again. Contact support with your checkout reference.";
+export const PAYMENT_PROCESSING = "Waiting for payment confirmation. This can take a few minutes. Please don’t pay again.";
 export const REFUND_PROCESSED = "Your full refund has been processed. Your bank may take additional time to credit it.";
 
 export function hasPaymentConfirmationDelay(firstPaidAt) {

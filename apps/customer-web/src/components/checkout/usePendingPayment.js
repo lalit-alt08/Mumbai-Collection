@@ -1,7 +1,7 @@
 import { getFriendlyErrorMessage } from "../../utils/errorMessage.js";
 import { useState, useRef, useEffect, useEffectEvent, useCallback } from "react";
 import { checkPaymentStatus, cancelPaymentOrder } from "../../services/paymentService.js";
-import { canPollPaymentStatus, createPaymentStatusSchedule, describePaymentStatus, isCheckoutCancellationConfirmed, PAYMENT_DELAYED_MESSAGE } from "../../utils/paymentStatus.js";
+import { canPollPaymentStatus, createPaymentStatusSchedule, describePaymentStatus, isCheckoutCancellationConfirmed, PAYMENT_DELAYED_MESSAGE, PAYMENT_PROCESSING_MESSAGE } from "../../utils/paymentStatus.js";
 import {
   PENDING_CART_EDIT_BLOCKED,
   PENDING_PAYMENT_STATUS_REQUESTED,
@@ -118,10 +118,6 @@ export function usePendingPayment({
       if (pollScheduleRef.current?.identity !== identity) {
         pollScheduleRef.current = { identity, schedule: createPaymentStatusSchedule() };
       }
-      if (trigger === "recovery" && !pollScheduleRef.current.schedule.canCheckAutomatically() &&
-          pollScheduleRef.current.schedule.resumeDelay() === 0) {
-        pollScheduleRef.current.schedule = createPaymentStatusSchedule();
-      }
       const { schedule } = pollScheduleRef.current;
       if (!["manual", "recovery"].includes(trigger) && !schedule.canCheckAutomatically()) return;
 
@@ -154,6 +150,7 @@ export function usePendingPayment({
         isSameCheckout() &&
         activeOrderRef?.current === requestOrderId;
 
+      let continueRecovery = false;
       // Query payment finalization state by Razorpay order ID FIRST
       try {
         setCheckingPendingStatus(true);
@@ -161,6 +158,8 @@ export function usePendingPayment({
         if (!isCurrentAttempt()) return;
         setSessionExpiredPending(false);
         const outcome = describePaymentStatus(res);
+        continueRecovery = ["processing", "confirming", "refund_pending", "unknown"].includes(outcome.state) &&
+          (!stored.support_required || ["confirming", "refund_pending"].includes(outcome.state));
         if (outcome.state !== "unknown") {
           setPaymentRecoveryError("", requestOrderId);
         }
@@ -264,6 +263,7 @@ export function usePendingPayment({
             }
             setCancelPermission(null);
             setIsPaymentUnpaid(false);
+            continueRecovery = true;
             setPendingStatusFeedback("Couldn’t confirm cancellation. Check payment status again.");
           }
         }
@@ -280,10 +280,15 @@ export function usePendingPayment({
         }
         setPaymentRecoveryError(PAYMENT_STATUS_CHECK_ERROR, requestOrderId);
         setPendingStatusFeedback(PAYMENT_STATUS_CHECK_ERROR);
+        continueRecovery = !stored.support_required && (!err?.response?.status || err.response.status >= 500);
       } finally {
         if (requestSequence === statusRequestSequenceRef.current) {
           statusRequestRef.current = null;
-          if (recoveryRequestedRef.current === identity && isCurrentAttempt()) {
+          if (["manual", "recovery"].includes(trigger) && continueRecovery && isCurrentAttempt()) {
+            schedule.restartIfExhausted();
+          }
+          if (!continueRecovery) recoveryRequestedRef.current = null;
+          if (recoveryRequestedRef.current === identity && continueRecovery && isCurrentAttempt()) {
             scheduleCheck("recovery", schedule.resumeDelay());
           }
           if (String(activeUserRef?.current) === String(requestUserId)) {
@@ -334,6 +339,7 @@ export function usePendingPayment({
       getPendingPayment(requestUserId)?.razorpay_order_id === requestOrderId;
 
     let confirmedCancellation = false;
+    let resumeRecovery = false;
     try {
       stopPolling(pollTimerRef);
       setCancelPermission(null);
@@ -351,7 +357,12 @@ export function usePendingPayment({
       }
 
       if (!isCheckoutCancellationConfirmed(result)) {
+        resumeRecovery = !result?.support_required && (
+          ["PAYMENT_PROCESSING", "CHECKOUT_ALREADY_PAID", "PAYMENT_ALREADY_CAPTURED"].includes(result?.code) ||
+          !result?.status || result.status >= 500
+        );
         const message = result?.support_required ? PAYMENT_DELAYED_MESSAGE
+          : result?.code === "PAYMENT_PROCESSING" ? PAYMENT_PROCESSING_MESSAGE
           : getFriendlyErrorMessage(result, "Could not confirm cancellation. Check payment status before trying again.");
         if (result?.support_required) {
           setCancelPermission(null);
@@ -386,10 +397,16 @@ export function usePendingPayment({
       setIsPersistentPending(true);
       setPendingStatusFeedback(message);
       setPaymentRecoveryError(message, requestOrderId);
+      resumeRecovery = !pending.support_required && (!error?.response?.status || error.response.status >= 500);
     } finally {
       if (cancelRequestRef.current === request) {
+        const shouldResume = resumeRecovery && isCurrentAttempt() && canPollPaymentStatus();
         cancelRequestRef.current = null;
         setCancellingPending(false);
+        if (shouldResume) {
+          stopPolling(pollTimerRef);
+          pollTimerRef.current = setTimeout(() => void verifyPendingOrder("recovery"), 4000);
+        }
       }
     }
     if (confirmedCancellation) onRetryReady?.();

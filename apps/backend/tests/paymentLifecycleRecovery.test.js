@@ -9,6 +9,8 @@ import { _setAnomalyHandlerForTesting } from '../src/services/alertService.js';
 import storeHours from '../src/services/storeHoursService.js';
 import api from '../src/config/woocommerce.js';
 import { serverCache } from '../src/utils/memoryCache.js';
+import { startBackgroundWorkers, stopBackgroundWorkers } from '../src/server.js';
+import { stopAlertWorker } from '../src/services/alertOutbox.js';
 
 test('Payment lifecycle recovery regressions (mock gateways; no money or HTTP server)', async t => {
   const originals = { ...service };
@@ -71,6 +73,86 @@ test('Payment lifecycle recovery regressions (mock gateways; no money or HTTP se
       intent.status=status;
       const result=await finalize();
       assert.equal(result.terminal,true); assert.equal(creations,0); assert.equal(refunds,0);
+    }
+  });
+  await t.test("frequent unpaid sweeps retain urgent priority and skip broad WooCommerce scans", async () => {
+    const queries = [];
+    const updates = [];
+    intent.created_at = Date.now() - 11 * 60 * 1000;
+    service.fetchReconciliationList = async ({ statusGroup }) => {
+      queries.push(statusGroup);
+      return { intents: statusGroup === 'unpaid' ? [{ ...intent, next_retry_at: null }] : [], hasMore: false };
+    };
+    service.fetchUnfulfilledRazorpayOrders = async () => assert.fail('Broad scans must be skipped');
+    service.fetchOrphanWebhookEvents = async () => assert.fail('Orphan scans must be skipped');
+    const update = service.updatePaymentIntentStatus;
+    service.updatePaymentIntentStatus = async p => { updates.push(p); return update(p); };
+    gateway.orders.fetchPayments = async () => ({ items: [] });
+    await runPaymentReconciliation({ urgentOnly: true });
+    assert.deepEqual(queries, ['urgent']);
+    queries.length = 0;
+    await runPaymentReconciliation({ urgentOnly: true, includeUnpaid: true });
+    assert.deepEqual(queries, ['urgent', 'unpaid']);
+    assert.ok(updates[0].nextRetrySeconds >= 239 && updates[0].nextRetrySeconds <= 240);
+    assert.equal(updates[0].errorReason, undefined, 'pre-expiry checks do not grow abandoned backoff');
+    assert.equal(intent.status, 'created');
+    intent.created_at = Date.now() - 16 * 60 * 1000;
+    await runPaymentReconciliation({ urgentOnly: true, includeUnpaid: true });
+    assert.equal(intent.status, 'cancelled');
+    assert.equal(released, 1);
+  });
+  await t.test("the worker runs urgent, unpaid and broad sweeps on their separate cadences", async context => {
+    const intervals = [];
+    const queries = [];
+    let broadScans = 0;
+    let now = Date.now();
+    const start = now;
+    context.mock.method(Date, 'now', () => now);
+    context.mock.method(globalThis, 'setInterval', (callback, milliseconds) => {
+      const timer = { callback, milliseconds, unref() {} };
+      intervals.push(timer);
+      return timer;
+    });
+    context.mock.method(globalThis, 'setTimeout', () => ({ unref() {} }));
+    context.mock.method(globalThis, 'clearInterval', () => {});
+    context.mock.method(globalThis, 'clearTimeout', () => {});
+    service.fetchReconciliationList = async ({ statusGroup }) => {
+      queries.push(statusGroup);
+      return { intents: [], hasMore: false };
+    };
+    service.fetchUnfulfilledRazorpayOrders = async () => { broadScans++; return []; };
+    try {
+      startBackgroundWorkers();
+      const periodic = intervals.find(timer => timer.milliseconds === 120000);
+      assert.ok(periodic);
+      for (const minute of [2, 4, 6, 8, 10]) {
+        queries.length = 0;
+        now = start + minute * 60000;
+        await periodic.callback();
+        assert.deepEqual(queries, [2, 6].includes(minute) ? ['urgent'] : ['urgent', 'unpaid']);
+        if (minute < 10) assert.equal(broadScans, 0);
+      }
+      assert.equal(broadScans, 1);
+    } finally {
+      stopBackgroundWorkers();
+      await stopAlertWorker();
+      context.mock.restoreAll();
+    }
+  });
+  await t.test("a created or authorised gateway attempt retains short checks after checkout expiry", async () => {
+    intent.created_at = Date.now() - 20 * 60 * 1000;
+    const updates = [];
+    service.fetchReconciliationList = async ({ statusGroup }) => ({
+      intents: statusGroup === 'unpaid' ? [{ ...intent, next_retry_at: null, error_reason: 'UNPAID_POLLS:4' }] : [], hasMore: false,
+    });
+    service.updatePaymentIntentStatus = async p => { updates.push(p); return true; };
+    for (const status of ['created', 'authorized']) {
+      gateway.orders.fetchPayments = async () => ({ items: [{ status }] });
+      await runPaymentReconciliation({ urgentOnly: true, includeUnpaid: true });
+      assert.equal(updates.at(-1).nextRetrySeconds, 120);
+      assert.equal(updates.at(-1).errorReason, undefined);
+      assert.equal(intent.status, 'created');
+      assert.equal(released, 0);
     }
   });
   await t.test("admin recovery closes a confirmed unpaid checkout and preserves an authorised one", async () => {

@@ -112,6 +112,7 @@ export const bootstrap = async () => {
 // Run the urgent queue every two minutes and include the broader sweep every tenth minute.
 const RECONCILIATION_INTERVAL_MS = 10 * 60 * 1000;
 const URGENT_RECONCILIATION_INTERVAL_MS = 2 * 60 * 1000;
+const UNPAID_RECONCILIATION_INTERVAL_MS = 4 * 60 * 1000;
 const DAILY_ALERT_INTERVAL_MS = 60 * 60 * 1000; // Calendar-day delivery deduplication survives restarts.
 let initialBootTimer = null;
 let reconcilerTimer = null;
@@ -191,6 +192,7 @@ export const startBackgroundWorkers = () => {
 
   // Periodic reconciler
   let lastFullSweep = Date.now();
+  let lastUnpaidSweep = lastFullSweep;
   let reconciliationRunning = false;
   reconcilerTimer = setInterval(async () => {
     if (reconciliationRunning) return;
@@ -198,8 +200,12 @@ export const startBackgroundWorkers = () => {
     try {
       const now = Date.now();
       const urgentOnly = now - lastFullSweep < RECONCILIATION_INTERVAL_MS - 1000;
-      const result = await createReconcilerIntervalCallback(() => runPaymentReconciliation({ urgentOnly }), { urgentOnly })();
-      if (!urgentOnly && result && !result.skipped) lastFullSweep = now;
+      const includeUnpaid = urgentOnly && now - lastUnpaidSweep >= UNPAID_RECONCILIATION_INTERVAL_MS - 1000;
+      const result = await createReconcilerIntervalCallback(() => runPaymentReconciliation({ urgentOnly, includeUnpaid }), { urgentOnly })();
+      if (result && !result.skipped) {
+        if (!urgentOnly) lastFullSweep = now;
+        if (!urgentOnly || includeUnpaid) lastUnpaidSweep = now;
+      }
     } finally {
       reconciliationRunning = false;
     }

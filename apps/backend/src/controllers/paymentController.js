@@ -44,7 +44,7 @@ import {
   assertInrCartMinorUnits,
 } from "../utils/paymentCheckoutUtils.js";
 import { finalizePaymentAndCreateOrder } from "../services/paymentFinalizeService.js";
-import { hasPaymentConfirmationDelay, PAYMENT_DELAYED, REFUND_PROCESSED, refundRecoveryStatus } from "../services/paymentRecoveryStatus.js";
+import { hasPaymentConfirmationDelay, PAYMENT_DELAYED, PAYMENT_PROCESSING, REFUND_PROCESSED, refundRecoveryStatus } from "../services/paymentRecoveryStatus.js";
 import { handleWebhook } from "./paymentWebhookHandler.js";
 import { reconcileOrder } from "./paymentReconciliationHandler.js";
 
@@ -779,7 +779,7 @@ const readPaymentStatus = async (req, razorpay_order_id, userId) => {
     can_cancel: !processing && Boolean(intent?.customer_id || intent?.user_id),
     payment_unpaid: !processing,
     message: processing
-      ? "Payment is processing with your bank."
+      ? PAYMENT_PROCESSING
       : "No payment received. You can try paying again.",
   });
 };

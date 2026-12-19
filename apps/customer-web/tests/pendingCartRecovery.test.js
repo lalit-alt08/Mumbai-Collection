@@ -85,7 +85,7 @@ test("a rejected shopper edit recovers only a confirmed unpaid checkout and repl
         cancellation = async () => result;
         await assert.rejects(api.addToCart(10, 1, [], { recoverPendingCheckout: true }), error => error.pendingCartLockHandled === true);
         assert.equal(storage.getPendingPayment(7).razorpay_order_id, "order_old");
-        assert.equal(lastReminder.checkStatus, ["CHECKOUT_ALREADY_PAID", "PAYMENT_ALREADY_CAPTURED"].includes(result.code));
+        assert.equal(lastReminder.checkStatus, ["CHECKOUT_ALREADY_PAID", "PAYMENT_ALREADY_CAPTURED", "PAYMENT_PROCESSING"].includes(result.code));
       }
       assert.equal(applied, 0);
       assert.equal(cancellations, 6);

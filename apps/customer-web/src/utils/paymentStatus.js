@@ -1,17 +1,27 @@
 export const canPollPaymentStatus = () =>
   globalThis.document?.hidden !== true && globalThis.navigator?.onLine !== false;
 
-const RETRY_DELAYS_MS = [2000, 4000, 8000, 15000, 30000, 30000, 30000, 30000, 30000];
+const RETRY_DELAYS_MS = [2000, 4000, 8000, 15000, ...Array(20).fill(30000)];
 const RESUME_COOLDOWN_MS = 4000;
+const MAX_AUTOMATIC_RESTARTS = 2;
+export const PAYMENT_PROCESSING_MESSAGE = "Waiting for payment confirmation. This can take a few minutes. Please don’t pay again.";
 
 export function createPaymentStatusSchedule() {
   let checks = 0;
   let lastCheckAt = -Infinity;
+  let restarts = 0;
 
   return {
     canCheckAutomatically: () => checks <= RETRY_DELAYS_MS.length,
     retryDelay: () => RETRY_DELAYS_MS[checks - 1],
     resumeDelay: () => Math.max(0, RESUME_COOLDOWN_MS - (Date.now() - lastCheckAt)),
+    restartIfExhausted() {
+      if (checks <= RETRY_DELAYS_MS.length || restarts >= MAX_AUTOMATIC_RESTARTS) return false;
+      restarts += 1;
+      // The explicit status check is the first check of the new bounded window.
+      checks = 1;
+      return true;
+    },
     recordCheck() {
       checks += 1;
       lastCheckAt = Date.now();
@@ -50,7 +60,7 @@ export function describePaymentStatus(result) {
     return outcome("confirming", "Payment received · Confirming your order");
   }
   if (result?.processing || result?.authorized) {
-    return { state: "processing", message: "" };
+    return { state: "processing", message: PAYMENT_PROCESSING_MESSAGE };
   }
   if (result?.payment_unpaid === true || (result?.can_cancel === true && result?.paid === false)) {
     return {
