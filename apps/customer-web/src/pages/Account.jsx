@@ -231,7 +231,7 @@ function Account() {
                 <div className="flex items-center gap-2 min-w-0">
                   <Phone size={13.5} className="shrink-0 text-[#22499F]" strokeWidth={2.2} />
                   {rawPhone ? (
-                    <span className="text-[13.5px] sm:text-[14px] font-semibold text-[#64748B] tracking-[0.01em] truncate leading-tight antialiased">
+                    <span className="profile-contact-value text-[13.5px] sm:text-[14px] font-semibold text-[#64748B] tracking-[0.01em] truncate leading-tight antialiased">
                       {formattedPhone}
                     </span>
                   ) : isProfileFetching ? (
@@ -251,7 +251,7 @@ function Account() {
                 {displayEmail && (
                   <div className="flex items-center gap-2 min-w-0">
                     <Mail size={13.5} className="shrink-0 text-[#64748B]" strokeWidth={2.2} />
-                    <span className="text-[12.5px] sm:text-[13px] font-medium text-[#CBD5E1] tracking-[0.005em] truncate leading-tight antialiased">
+                    <span className="profile-contact-value text-[12.5px] sm:text-[13px] font-medium text-[#CBD5E1] tracking-[0.005em] truncate leading-tight antialiased">
                       {displayEmail}
                     </span>
                   </div>

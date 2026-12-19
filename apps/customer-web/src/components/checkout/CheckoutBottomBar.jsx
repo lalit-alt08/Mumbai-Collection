@@ -148,7 +148,7 @@ export function CheckoutBottomBar({
                         : "Payment pending"}
                     </p>
                     {pendingDescription && (
-                      <p className="checkout-pending-desc text-[10px] leading-tight mt-0.5 break-words">
+                      <p className="checkout-pending-desc mt-1 break-words text-xs font-medium leading-normal sm:text-[13px]">
                         {pendingDescription}
                       </p>
                     )}

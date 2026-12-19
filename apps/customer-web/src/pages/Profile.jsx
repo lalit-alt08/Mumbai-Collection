@@ -933,7 +933,7 @@ function Profile() {
                     Primary Mobile
                   </span>
                 </div>
-                <span className={`text-right text-[15px] sm:text-base font-semibold font-mono whitespace-nowrap ${(profile?.phone || user?.phone) ? "text-[#1E293B]" : "text-[#64748B]"}`}>
+                <span className={`profile-contact-value text-right text-[15px] sm:text-base font-semibold font-mono whitespace-nowrap ${(profile?.phone || user?.phone) ? "text-[#1E293B]" : "text-[#64748B]"}`}>
                   {(profile?.phone || user?.phone)
                     ? formatPhoneNumber(profile?.phone || user?.phone)
                     : "Not provided"}
@@ -950,7 +950,7 @@ function Profile() {
                     Email
                   </span>
                 </div>
-                <span className="text-right text-sm sm:text-[15px] font-semibold text-[#1E293B] break-all max-w-[58%] sm:max-w-none">
+                <span className="profile-contact-value text-right text-sm sm:text-[15px] font-semibold text-[#1E293B] break-all max-w-[58%] sm:max-w-none">
                   {profile?.email || user?.email || "Not available"}
                 </span>
               </div>
@@ -984,7 +984,7 @@ function Profile() {
               <button
                 type="button"
                 onClick={() => setShowDeleteModal(true)}
-                className="account-delete-button shrink-0 flex min-h-11 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs sm:text-sm font-bold transition active:scale-95 cursor-pointer"
+                className="account-delete-button shrink-0 flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs sm:text-sm font-bold transition active:scale-95 cursor-pointer"
               >
                 <Trash2 size={13} />
                 <span>Delete</span>

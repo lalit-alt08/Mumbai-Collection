@@ -140,7 +140,7 @@ export function CustomerOrderCard({
             <button
               type="button"
               onClick={() => onToggleExpand(order.id)}
-              className={`col-span-1 inline-flex items-center justify-center gap-1.5 h-10 rounded-xl border px-3 sm:px-4 text-xs font-bold transition-all select-none cursor-pointer whitespace-nowrap active:scale-[0.98] ${
+              className={`col-span-1 inline-flex items-center justify-center gap-1.5 h-10 rounded-full border px-3 sm:px-4 text-xs font-bold transition-all select-none cursor-pointer whitespace-nowrap active:scale-[0.98] ${
                 isExpanded
                   ? "order-invoice-toggle-expanded shadow-xs"
                   : "border-[#E2E8F0] bg-[#FFFFFF] text-[#475569] hover:bg-[#F0F8E8] hover:text-[#22499F] hover:border-[#22499F]/50"
@@ -160,7 +160,7 @@ export function CustomerOrderCard({
                 type="button"
                 onClick={() => onCheckPending(razorpayOrderId)}
                 disabled={paymentActionBusy || checkingPayment}
-                className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1.5 h-10 rounded-xl bg-[#22499F] px-3.5 sm:px-4 text-xs font-black text-[#FFFFFF] transition-all select-none whitespace-nowrap hover:bg-[#1B3B82] active:scale-[0.98] disabled:opacity-50 cursor-pointer shadow-xs"
+                className="col-span-2 sm:col-auto inline-flex items-center justify-center gap-1.5 h-10 rounded-full bg-[#22499F] px-3.5 sm:px-4 text-xs font-black text-[#FFFFFF] transition-all select-none whitespace-nowrap hover:bg-[#1B3B82] active:scale-[0.98] disabled:opacity-50 cursor-pointer shadow-xs"
               >
                 <Clock size={14} className="shrink-0" />
                 <span>{checkingPayment ? "Checking..." : "Check payment"}</span>
@@ -170,7 +170,7 @@ export function CustomerOrderCard({
             {isLive ? (
               <Link
                 to={`/orders/${order.id}/track`}
-                className="col-span-1 inline-flex items-center justify-center gap-1.5 h-10 rounded-xl bg-[#22499F] px-3.5 sm:px-4 text-xs font-black text-[#FFFFFF] transition-all select-none whitespace-nowrap hover:bg-[#1B3B82] active:scale-[0.98] shadow-sm shadow-[#22499F]/20"
+                className="col-span-1 inline-flex items-center justify-center gap-1.5 h-10 rounded-full bg-[#22499F] px-3.5 sm:px-4 text-xs font-black text-[#FFFFFF] transition-all select-none whitespace-nowrap hover:bg-[#1B3B82] active:scale-[0.98] shadow-sm shadow-[#22499F]/20"
               >
                 <Truck size={14} className="shrink-0" />
                 <span>Track Order</span>
@@ -178,7 +178,7 @@ export function CustomerOrderCard({
             ) : (
               <Link
                 to={`/orders/${order.id}/track`}
-                className="order-delivered-details-btn col-span-1 inline-flex items-center justify-center gap-1.5 h-10 rounded-xl border border-[#22499F]/35 bg-[#FFFFFF] px-3.5 sm:px-4 text-xs font-bold text-[#22499F] transition-all select-none whitespace-nowrap active:scale-[0.98]"
+                className="order-delivered-details-btn col-span-1 inline-flex items-center justify-center gap-1.5 h-10 rounded-full border border-[#22499F]/35 bg-[#FFFFFF] px-3.5 sm:px-4 text-xs font-bold text-[#22499F] transition-all select-none whitespace-nowrap active:scale-[0.98]"
               >
                 <Package size={14} className="shrink-0 text-[#22499F]" />
                 <span>Order Details</span>

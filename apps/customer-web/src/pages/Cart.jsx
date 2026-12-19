@@ -1105,12 +1105,6 @@ function Cart() {
             </div>
           )}
 
-          {cartEditsLocked && (
-            <p role="status" className="checkout-pending-bar rounded-2xl p-3 text-sm font-semibold">
-              We’ll check your previous payment before updating your cart.
-            </p>
-          )}
-
           {/* Out of Stock Notice Banner */}
           {hasOutOfStockItems && !cartEditsLocked && (
             <div className="cart-stock-alert rounded-[22px] p-4 shadow-sm flex flex-col items-start gap-3 animate-in fade-in duration-200 sm:flex-row sm:items-center sm:justify-between">

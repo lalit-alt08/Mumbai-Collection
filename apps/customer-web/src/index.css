@@ -333,7 +333,7 @@ html[data-store-theme="dark"] .filter-reset-pill:hover {
   color: #1E293B;
 }
 .checkout-pending-bar .checkout-pending-desc {
-  color: #64748B;
+  color: #475569;
 }
 .checkout-pending-bar .checkout-pending-icon {
   color: #22499F;
@@ -491,7 +491,7 @@ html[data-store-theme="dark"] .checkout-pending-bar .checkout-pending-title {
   color: #FAF8F4;
 }
 html[data-store-theme="dark"] .checkout-pending-bar .checkout-pending-desc {
-  color: #94A3B8;
+  color: #D1DAE4;
 }
 html[data-store-theme="dark"] .checkout-pending-bar .checkout-pending-icon {
   color: #FF942F;
@@ -983,9 +983,21 @@ html[data-store-theme="dark"] .pending-checkout-sheet {
 }
 .pending-checkout-sheet__primary { color: var(--sheet-button-ink); background: var(--sheet-accent); border: 1.5px solid var(--sheet-accent); box-shadow: inset 0 1px 1px var(--sheet-highlight), 0 3px 8px rgb(15 23 42 / 15%); }
 .pending-checkout-sheet__secondary { color: var(--sheet-ink); background: var(--sheet-soft); border: 1.5px solid var(--sheet-edge); box-shadow: inset 0 1px 1px var(--sheet-highlight); }
-.pending-checkout-sheet__close { display: grid; place-items: center; position: absolute; right: 8px; top: 8px; width: 44px; height: 44px; color: var(--sheet-muted); background: transparent; border-radius: 50%; }
+.pending-checkout-sheet__close { display: grid; place-items: center; position: absolute; right: 8px; top: 8px; width: 44px; height: 44px; color: var(--sheet-muted); background: transparent; border: 0; border-radius: 50%; box-shadow: none; outline: none; }
 .pending-checkout-sheet button:focus-visible { outline: 2px solid var(--sheet-accent); outline-offset: 3px; }
+.pending-checkout-sheet .pending-checkout-sheet__close:focus-visible { outline: none; background: var(--sheet-soft); color: var(--sheet-accent); }
 .pending-checkout-sheet button:active { transform: scale(.98); }
+
+/* Keep browser-detected phone and email links consistent with profile text. */
+.profile-contact-value,
+.profile-contact-value a {
+  text-decoration: none !important;
+}
+.profile-contact-value a {
+  color: inherit !important;
+  -webkit-text-fill-color: inherit !important;
+  font: inherit !important;
+}
 @media (hover: hover) {
   .pending-checkout-sheet__close:hover, .pending-checkout-sheet__secondary:hover { background: var(--sheet-highlight); }
 }
