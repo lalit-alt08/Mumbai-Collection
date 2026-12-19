@@ -29,7 +29,6 @@ import {
 import { useNoIndex } from "../hooks/useNoIndex";
 import { triggerHaptic } from "../utils/haptics";
 import { setStorefrontTheme, useStorefrontTheme, useStorefrontThemePreference } from "../utils/storefrontTheme.js";
-import SoundEffectsSetting from "../components/common/SoundEffectsSetting.jsx";
 
 function Account() {
   useNoIndex();
@@ -332,8 +331,6 @@ function Account() {
               </button>
             </div>
           </section>
-
-          <SoundEffectsSetting />
 
           <div className="account-menu overflow-hidden rounded-[22px] border border-[#E2E8F0]/80 bg-[#FFFFFF] shadow-lg divide-y divide-[#E2E8F0]/60">
             {/* 1. Personal Profile */}
