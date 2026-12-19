@@ -1016,11 +1016,6 @@ function Cart() {
                 </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-[13.5px] sm:text-[14.5px] font-black text-[#1E293B] leading-tight">
-                      {storeHours.next_opening?.label
-                        ? `Store Closed — Ordering Open for ${storeHours.next_opening.label.split(" at ")[0]}`
-                        : "Store Closed — Scheduled ordering unavailable"}
-                    </h3>
                     <span className="rounded-full bg-[#22499F]/15 border border-[#22499F]/40 px-2.5 py-0.5 text-[10.5px] font-black text-[#22499F]">
                       Fulfillment at next opening
                     </span>
