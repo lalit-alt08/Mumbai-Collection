@@ -103,7 +103,7 @@ function Header({ isSearchActive, onSearchActiveChange }) {
           <div className="min-h-0 overflow-visible">
             {/* ================= CENTERED BRAND LOGO ABOVE SEARCH BAR ================= */}
             {!isSearchPage && (
-              <div className="mb-2 sm:mb-2.5 flex min-h-[42px] sm:min-h-[48px] md:min-h-[54px] items-center justify-center">
+              <div className="mb-2 sm:mb-2.5 flex min-h-[36px] sm:min-h-[42px] md:min-h-[48px] items-center justify-center">
                 <Link
                   to="/"
                   onClick={() => triggerHaptic("light")}
@@ -111,12 +111,12 @@ function Header({ isSearchActive, onSearchActiveChange }) {
                   className="inline-flex max-w-[92%] sm:max-w-[86%] items-center justify-center shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#22499F]/50 rounded-lg"
                 >
                   <img
-                    src={theme === "dark" ? "/logo-dark.png?v=20261219" : "/logo-light.png?v=20261219"}
+                    src={theme === "dark" ? "/logo-dark.png?v=20261219-2" : "/logo-light.png?v=20261219-2"}
                     alt="Mumbai Collection"
-                    width={theme === "dark" ? 932 : 938}
-                    height={theme === "dark" ? 131 : 93}
+                    width={944}
+                    height={96}
                     decoding="async"
-                    className="w-[290px] sm:w-[340px] md:w-[385px] max-w-full h-auto max-h-11 sm:max-h-12 md:max-h-14 object-contain select-none"
+                    className="w-[300px] sm:w-[350px] md:w-[400px] max-w-full h-auto max-h-11 sm:max-h-12 md:max-h-14 object-contain select-none"
                   />
                 </Link>
               </div>
