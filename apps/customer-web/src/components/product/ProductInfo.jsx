@@ -5,7 +5,7 @@ import {
   removeCartItem,
 } from "../../services/storeApi";
 import { useCart } from "../../context/CartContext";
-import { Star, Minus, Plus, ShieldCheck, PackageX, AlertTriangle, CheckCircle2, ShieldAlert, ShoppingCart } from "lucide-react";
+import { Star, Minus, Plus, ShieldX, PackageX, AlertTriangle, CheckCircle2, ShieldAlert, ShoppingCart } from "lucide-react";
 import { useEffect, useState } from "react";
 import ProductWhatsAppSupport from "./ProductWhatsAppSupport";
 import { triggerHaptic } from "../../utils/haptics";
@@ -331,8 +331,8 @@ function ProductInfo({ product }) {
           <span className="text-[13px] font-extrabold leading-snug text-[#1E293B] group-hover:text-[#22499F] transition-colors">No Return or Exchange</span>
         </Link>
         <div className="flex min-h-[112px] flex-col items-center justify-center gap-2.5 rounded-2xl border border-[#C9D2DF] bg-[#FFFFFF] p-4 text-center shadow-[0_4px_12px_rgba(30,41,59,0.12)]">
-          <ShieldCheck size={25} className="text-[#22499F]" strokeWidth={1.9} />
-          <span className="text-[13px] font-extrabold leading-snug text-[#1E293B]">Warranty</span>
+          <ShieldX size={25} className="text-[#22499F]" strokeWidth={1.9} />
+          <span className="text-[13px] font-extrabold leading-snug text-[#1E293B]">No Warranty</span>
         </div>
       </div>
 
