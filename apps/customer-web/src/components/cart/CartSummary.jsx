@@ -72,7 +72,10 @@ function CartSummary({
         </Link>
         <div className="cart-service-pill flex min-h-12 items-center justify-center gap-2 rounded-full border border-[#C9D2DF] bg-[#FFFFFF] px-3 py-2 text-center text-[#1E293B] shadow-sm">
           <Truck size={20} className="shrink-0 text-[#22499F]" strokeWidth={1.9} />
-          <span className="min-w-0 text-xs font-bold leading-snug sm:text-sm">Delivery within 24 hours</span>
+          <span className="min-w-0 text-xs font-bold leading-snug sm:text-sm">
+            Delivery within{" "}
+            <span className="block whitespace-nowrap">24 hours</span>
+          </span>
         </div>
       </div>
 
