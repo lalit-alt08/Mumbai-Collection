@@ -1,7 +1,7 @@
 import axios from "axios";
 import API_URL from "../config/api.js";
 import safeStorage from "../utils/safeStorage.js";
-import { getPendingPayment, setPendingPayment } from "../utils/checkoutIdempotency.js";
+import { getPendingPayment, setPendingPayment, PENDING_CART_EDIT_BLOCKED } from "../utils/checkoutIdempotency.js";
 import {
   shouldRetryReadRequest,
   getReadRetryDelayMs,
@@ -257,6 +257,10 @@ storeClient.interceptors.response.use(
           typeof razorpay_order_id === "string" && /^order_[a-zA-Z0-9]+$/.test(razorpay_order_id) &&
           getPendingPayment(customer_id)?.razorpay_order_id !== razorpay_order_id) {
         setPendingPayment({ razorpay_order_id, timestamp: Date.now() }, customer_id);
+        error.pendingCartLockHandled = true;
+        window.dispatchEvent(new CustomEvent(PENDING_CART_EDIT_BLOCKED, {
+          detail: { customerId: customer_id, orderId: razorpay_order_id },
+        }));
       }
     }
     const isNonceError =

@@ -95,6 +95,7 @@ export function clearCheckoutIdempotencyKey(userId = null) {
 }
 
 const pendingKey = (userId) => userId ? `${PENDING_PAYMENT_STORAGE_KEY}_${String(userId)}` : PENDING_PAYMENT_STORAGE_KEY;
+export const PENDING_CART_EDIT_BLOCKED = "mumbai-pending-cart-edit-blocked";
 const PENDING_PAYMENT_CHANGED = "mumbai-pending-payment-changed";
 
 export function subscribeToPendingPayment(onChange) {

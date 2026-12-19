@@ -180,6 +180,7 @@ export function parseCartStockError(error) {
 }
 
 export function getCartFailureMessage(error) {
+  if (error?.pendingCartLockHandled) return "";
   const stockInfo = parseCartStockError(error);
   if (stockInfo.isStockError) {
     if (stockInfo.remaining === 0 || stockInfo.isOutOfStock) {

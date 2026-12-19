@@ -502,6 +502,7 @@ export const finalizePaymentAndCreateOrder = async ({
       intentSynced = await updatePaymentIntentStatus({
         rzpOrderId,
         toStatus: "order_created",
+        nextRetrySeconds: 120,
         rzpPaymentId,
         wcOrderId: existingOrder.id,
         capturedAmountPaise: capturedPaise,
@@ -1119,6 +1120,7 @@ export const finalizePaymentAndCreateOrder = async ({
     const intentMarkedCreated = await updatePaymentIntentStatus({
       rzpOrderId,
       toStatus: "order_created",
+      nextRetrySeconds: 120,
       rzpPaymentId,
       wcOrderId: createdOrder.id,
       capturedAmountPaise: rzpPayment.amount,

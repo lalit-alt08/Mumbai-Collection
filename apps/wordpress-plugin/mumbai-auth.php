@@ -12052,6 +12052,7 @@ function mumbai_payment_intent_get(WP_REST_Request $request) {
         if (empty($intent['created_at'])) $intent['created_at'] = $row['created_at'];
         $intent['updated_at'] = $row['updated_at'];
         $intent['first_paid_at'] = $row['first_paid_at'] ?? null;
+        $intent['next_retry_at'] = $row['next_retry_at'] ?? null;
     }
 
     if ($wpdb->last_error) return new WP_Error('intent_lookup_failed', 'Could not read payment state.', ['status' => 503]);
@@ -12256,11 +12257,11 @@ function mumbai_payment_intent_reconciliation_list(WP_REST_Request $request) {
         $where = "status IN ('paid', 'refund_pending', 'refund_failed', 'quarantined', 'orphan_payment') AND updated_at < %s AND (next_retry_at IS NULL OR next_retry_at <= UTC_TIMESTAMP())";
     } elseif ($status_group === 'unpaid') {
         $params = [$created_cutoff];
-        $where = "status IN ('created', 'cancelled', 'abandoned') AND created_at < %s AND created_at >= UTC_TIMESTAMP() - INTERVAL 7 DAY AND (next_retry_at IS NULL OR next_retry_at <= UTC_TIMESTAMP())";
+        $where = "(status = 'created' OR (status IN ('cancelled', 'abandoned') AND created_at >= UTC_TIMESTAMP() - INTERVAL 7 DAY) OR (status = 'order_created' AND next_retry_at IS NOT NULL)) AND created_at < %s AND (next_retry_at IS NULL OR next_retry_at <= UTC_TIMESTAMP())";
     } else {
         $params = [$cutoff, $created_cutoff];
         $where = "((status IN ('paid', 'refund_pending', 'refund_failed', 'quarantined', 'orphan_payment') AND updated_at < %s)
-            OR (status IN ('created', 'cancelled', 'abandoned') AND created_at < %s AND created_at >= UTC_TIMESTAMP() - INTERVAL 7 DAY))
+            OR ((status = 'created' OR (status IN ('cancelled', 'abandoned') AND created_at >= UTC_TIMESTAMP() - INTERVAL 7 DAY) OR (status = 'order_created' AND next_retry_at IS NOT NULL)) AND created_at < %s))
             AND (next_retry_at IS NULL OR next_retry_at <= UTC_TIMESTAMP())";
     }
 

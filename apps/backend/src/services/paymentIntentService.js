@@ -371,7 +371,10 @@ const _clearCustomerWcCartImpl = async (userId, cartSnapshot, rzpOrderId) => {
     if (response.data?.success !== true) {
       throw new Error("WordPress did not confirm cart cleanup");
     }
-    return true;
+    // Both cleared and intentionally preserved carts finish this cleanup job.
+    return await _updatePaymentIntentStatusImpl({
+      rzpOrderId, fromStatus: "order_created", toStatus: "order_created",
+    });
   } catch (err) {
     logger.warn(
       { userId, err: err.message },

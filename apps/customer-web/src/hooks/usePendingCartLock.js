@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { useAuth } from "../context/AuthContext";
-import { getPendingPayment, subscribeToPendingPayment } from "../utils/checkoutIdempotency";
+import { getPendingPayment, subscribeToPendingPayment, PENDING_CART_EDIT_BLOCKED } from "../utils/checkoutIdempotency";
 
-export const PENDING_CART_EDIT_BLOCKED = "mumbai-pending-cart-edit-blocked";
+export { PENDING_CART_EDIT_BLOCKED };
 
 export function usePendingCartLock() {
   const { user, checkoutExpiredUserId } = useAuth();
@@ -14,6 +14,10 @@ export function usePendingCartLock() {
   return {
     locked,
     lockIdentity: pendingOrderId ? `${userId || "legacy"}:${pendingOrderId}` : null,
+    getLockIdentity: () => {
+      const id = getPendingOrderId();
+      return id ? `${userId || "legacy"}:${id}` : null;
+    },
     isLocked: () => Boolean(getPendingOrderId()),
     blockCartChange: () => {
       if (!getPendingOrderId()) return false;

@@ -91,6 +91,59 @@ test('Payment lifecycle recovery regressions (mock gateways; no money or HTTP se
     assert.equal(intent.status, "cancelled");
     assert.equal(released, 1);
   });
+  await t.test("background recovery closes an old unpaid checkout only after checking again under lease", async () => {
+    intent.created_at = Date.now() - 9 * 86400000;
+    service.fetchReconciliationList = async ({ statusGroup }) => ({
+      intents: statusGroup === "unpaid" ? [{ ...intent }] : [], hasMore: false,
+    });
+    service.fetchUnfulfilledRazorpayOrders = async () => [];
+    gateway.orders.fetch = async () => ({ id: intent.rzp_order_id, status: "attempted", amount_paid: 0 });
+    let reads = 0;
+    gateway.orders.fetchPayments = async () => ({ items: ++reads === 2 ? [{ status: "authorized" }] : [] });
+    await runPaymentReconciliation();
+    assert.equal(intent.status, "created");
+    assert.equal(released, 0);
+    await runPaymentReconciliation();
+    assert.equal(intent.status, "cancelled");
+    assert.equal(released, 1);
+  });
+  await t.test("amount mismatch retry requires a full gateway refund and matching refunded store order", async () => {
+    Object.assign(intent, { status: "amount_mismatch", wc_order_id: 88, rzp_payment_id: "pay_lifecycle", captured_amount_paise: 54000 });
+    order = { id: 88, customer_id: 7, status: "refunded" };
+    const manualRetry = { rzpOrderId: intent.rzp_order_id, adminId: 21 };
+    service.recordManualPaymentRecovery = async () => {};
+    gateway.orders.fetchPayments = async () => ({ items: [{ id: intent.rzp_payment_id, status: "refunded" }] });
+    const payment = { id: intent.rzp_payment_id, order_id: intent.rzp_order_id, status: "refunded", amount: 54000, amount_refunded: 100 };
+    gateway.payments.fetch = async () => payment;
+    await runPaymentReconciliation({ manualRetry });
+    assert.equal(intent.status, "amount_mismatch");
+    payment.amount_refunded = 54000;
+    await runPaymentReconciliation({ manualRetry });
+    assert.equal(intent.status, "refunded");
+    assert.equal(refunds, 0);
+    assert.equal(creations, 0);
+  });
+  await t.test("completed order cleanup retries only cart work after an upstream failure", async () => {
+    Object.assign(intent, { status: "order_created", wc_order_id: 88, next_retry_at: "2026-01-01 00:00:00", cart_snapshot: [{ key: "pen", quantity: 1 }] });
+    service.fetchReconciliationList = async ({ statusGroup }) => ({
+      intents: statusGroup === "unpaid" ? [{ ...intent, user_id: 7 }] : [], hasMore: false,
+    });
+    service.fetchUnfulfilledRazorpayOrders = async () => [];
+    let clears = 0;
+    service.clearCustomerWcCart = async (userId, snapshot, id) => {
+      assert.equal(locks.has("cart:7"), true);
+      assert.equal(userId, 7);
+      assert.deepEqual(snapshot, intent.cart_snapshot);
+      assert.equal(id, intent.rzp_order_id);
+      return ++clears > 1;
+    };
+    await runPaymentReconciliation();
+    await runPaymentReconciliation();
+    assert.equal(clears, 2);
+    assert.equal(intent.status, "order_created");
+    assert.equal(refunds, 0);
+    assert.equal(creations, 0);
+  });
   await t.test("a linked order lookup failure blocks automatic order creation and refunds", async () => {
     intent.status = "paid";
     intent.wc_order_id = 88;

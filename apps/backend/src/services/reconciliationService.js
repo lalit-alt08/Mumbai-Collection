@@ -1,6 +1,6 @@
 import { finalizePaymentAndCreateOrder } from "../controllers/paymentController.js";
 import { processRefundWebhookEvent } from "../controllers/paymentWebhookHandler.js";
-import { acquirePaymentLease } from "./paymentLease.js";
+import { acquireCustomerCartLease, acquirePaymentLease } from "./paymentLease.js";
 import { logger, getErrorMessage, sanitizeError } from "../utils/logger.js";
 import {
   refundRazorpayPayment,
@@ -28,8 +28,15 @@ const REFUND_RETRY_STATUSES = new Set(["refund_pending", "refund_failed"]);
 const isPausedRefundRetry = (intent) => intent?.status === "refund_escalated" &&
   /^Refund recovery attempt \d+:/.test(intent.error_reason || "");
 
+const isExpiredCreated = (intent) => {
+  const raw = intent?.created_at;
+  const created = typeof raw === "number" ? raw : Date.parse(String(raw).replace(" ", "T") + "Z");
+  return intent?.status === "created" && Date.now() - created >= 15 * 60 * 1000;
+};
+
 export const canRetryPaymentRecovery = (intent) => Boolean(intent && (
   ["paid", "quarantined", "orphan_payment"].includes(intent.status) ||
+  (intent.status === "amount_mismatch" && intent.wc_order_id && intent.rzp_payment_id) ||
   (intent.rzp_payment_id && (REFUND_RETRY_STATUSES.has(intent.status) || isPausedRefundRetry(intent))) ||
   (intent.status === "reconciliation_escalated" && /^GATEWAY_LOOKUP_FAILURES:\d+/.test(intent.error_reason || ""))
 ));
@@ -452,6 +459,57 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1, urgentOnl
     results.processed++;
     let stage = 'gateway_lookup';
     try {
+      if (row.status === "order_created") {
+        stage = "cart_cleanup";
+        const cartLease = await acquireCustomerCartLease(row.user_id);
+        if (!cartLease) return;
+        try {
+          const intent = await paymentIntentService.getPaymentIntent(id, { fresh: true });
+          if (intent?.status !== "order_created" || !intent.wc_order_id || !intent.next_retry_at) return;
+          const snapshot = intent.cart_snapshot;
+          // Missing legacy snapshots cannot establish ownership of today's cart.
+          if (!Array.isArray(snapshot) || !snapshot.length) {
+            await paymentIntentService.updatePaymentIntentStatus({ rzpOrderId: id, fromStatus: row.status, toStatus: row.status });
+            return;
+          }
+          await cartLease.refresh();
+          if (!await paymentIntentService.clearCustomerWcCart(row.user_id, snapshot, id)) {
+            await paymentIntentService.updatePaymentIntentStatus({
+              rzpOrderId: id, fromStatus: row.status, toStatus: row.status, nextRetrySeconds: 600,
+            });
+            throw new Error("Cart cleanup will be retried");
+          }
+        } finally { await cartLease.release(); }
+        return;
+      }
+      if (manualRetry && row.status === "amount_mismatch") {
+        const lease = await acquirePaymentLease(id, "verify-mismatch");
+        if (!lease) throw new Error("Payment recovery is already running");
+        try {
+          const intent = await paymentIntentService.getPaymentIntent(id, { fresh: true });
+          if (intent?.status !== "amount_mismatch" || !canRetryPaymentRecovery(intent)) return;
+          const order = await paymentIntentService.findWcOrderByRazorpayOrderId(id);
+          const attempts = await fetchRazorpayOrderPayments(id);
+          const relevant = attempts?.items?.filter(attempt => attempt?.status !== "failed");
+          const payment = await fetchRazorpayPayment(intent.rzp_payment_id);
+          if (relevant?.length !== 1 || relevant[0]?.id !== intent.rzp_payment_id ||
+              relevant[0].status !== "refunded" || !intent.customer_id || Number(order?.customer_id) !== Number(intent.customer_id) ||
+              Number(order?.id) !== Number(intent.wc_order_id) || order.status !== "refunded" ||
+              payment?.order_id !== id || payment.id !== intent.rzp_payment_id || payment.status !== "refunded" ||
+              !Number.isSafeInteger(payment.amount) || payment.amount <= 0 ||
+              Number(intent.captured_amount_paise) !== payment.amount || payment.amount_refunded !== payment.amount) {
+            throw new Error("A full gateway refund and matching refunded store order are required");
+          }
+          await lease.refresh();
+          if (!await paymentIntentService.updatePaymentIntentStatus({
+            rzpOrderId: id, fromStatus: "amount_mismatch", toStatus: "refunded",
+          })) throw new Error("Refund confirmation could not be saved");
+          if (intent.customer_id) serverCache.invalidatePrefix(`customer:orders:${intent.customer_id}:`);
+          await invalidateOrderDetailCache(order.id);
+          results.refundsConfirmed++;
+        } finally { await lease.release(); }
+        return;
+      }
       // Stop already-exhausted records before any fallible gateway request.
       if (!manualRetry && recoveryAttempts(row) >= MAX_RECOVERY_ATTEMPTS) {
         const recovery = await recordRecoveryFailure(id, new Error('Automatic recovery retry limit reached'), { increment: false });
@@ -607,13 +665,20 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1, urgentOnl
           } finally {
             await refundLease.release();
           }
-        } else if (manualRetry) {
+        } else if (manualRetry || (isExpiredCreated(row) && Array.isArray(payments?.items) &&
+            items.every(payment => payment?.status === "failed"))) {
           const checkoutLease = await acquirePaymentLease(id, "cancel");
-          if (!checkoutLease) throw new Error("Checkout recovery is already running");
+          if (!checkoutLease) {
+            if (manualRetry) throw new Error("Checkout recovery is already running");
+            return;
+          }
           try {
             const intent = await paymentIntentService.getPaymentIntent(id, { fresh: true });
-            if (intent?.status !== "reconciliation_escalated" || !canRetryPaymentRecovery(intent) ||
-                intent.wc_order_id || intent.rzp_payment_id || intent.first_paid_at ||
+            const eligible = manualRetry
+              ? intent?.status === "reconciliation_escalated" && canRetryPaymentRecovery(intent)
+              : isExpiredCreated(intent);
+            if (!eligible) return;
+            if (intent.wc_order_id || intent.rzp_payment_id || intent.first_paid_at ||
                 Number(intent.captured_amount_paise || 0) !== 0 ||
                 await paymentIntentService.findWcOrderByRazorpayOrderId(id)) {
               throw new Error("This checkout could not be safely closed");
@@ -621,7 +686,7 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1, urgentOnl
             const order = await fetchRazorpayOrder(id);
             const latest = await fetchRazorpayOrderPayments(id);
             if (order?.id !== id || !["created", "attempted"].includes(order.status) ||
-                order.amount_paid == null || Number(order.amount_paid) !== 0 ||
+                (order.amount_paid !== 0 && order.amount_paid !== "0") ||
                 !Array.isArray(latest?.items) || latest.items.some(payment => payment?.status !== "failed")) {
               throw new Error("The gateway did not confirm that this checkout is unpaid");
             }
@@ -630,7 +695,7 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1, urgentOnl
               rzpOrderId: id,
               fromStatus: intent.status,
               toStatus: "cancelled",
-              errorReason: "Checkout confirmed unpaid during administrator recovery.",
+              errorReason: manualRetry ? "Checkout confirmed unpaid during administrator recovery." : "Expired checkout confirmed unpaid.",
             });
             if (!cancelled) throw new Error("The checkout changed during recovery");
             const reservation = intent.stock_reservation_id || intent.checkout_payload?.stock_reservation_id;
@@ -655,7 +720,7 @@ export const runPaymentReconciliation = async ({ olderThanMinutes = 1, urgentOnl
       }
     } catch (err) {
       let escalated = false;
-      if (stage !== 'finalization') {
+      if (stage !== 'finalization' && stage !== 'cart_cleanup') {
         try {
           const recovery = await recordRecoveryFailure(id, err);
           escalated = Boolean(recovery.escalated);

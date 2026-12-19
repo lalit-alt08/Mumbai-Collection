@@ -54,20 +54,23 @@ export function PendingCheckoutDialog({ onClose, onCart }) {
 }
 
 export default function PendingCheckoutSheet() {
-  const { lockIdentity, isLocked } = usePendingCartLock();
-  const { key } = useLocation();
+  const { lockIdentity, getLockIdentity } = usePendingCartLock();
+  const { key, pathname } = useLocation();
   const navigate = useNavigate();
   const [request, setRequest] = useState(null);
 
-  useEffect(() => { setRequest(null); }, [lockIdentity, key]);
+  useEffect(() => {
+    setRequest(current => current?.lockIdentity === lockIdentity && current.key === key ? current : null);
+  }, [lockIdentity, key]);
 
   useEffect(() => {
     const show = () => {
-      if (isLocked()) setRequest({ lockIdentity, key });
+      const identity = getLockIdentity();
+      if (identity && pathname !== "/cart") setRequest({ lockIdentity: identity, key });
     };
     window.addEventListener(PENDING_CART_EDIT_BLOCKED, show);
     return () => window.removeEventListener(PENDING_CART_EDIT_BLOCKED, show);
-  }, [lockIdentity, key, isLocked]);
+  }, [key, pathname, getLockIdentity]);
 
   if (!lockIdentity || request?.lockIdentity !== lockIdentity || request?.key !== key) return null;
   return <PendingCheckoutDialog

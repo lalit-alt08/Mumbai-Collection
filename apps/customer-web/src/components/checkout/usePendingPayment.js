@@ -3,6 +3,7 @@ import { useState, useRef, useEffect, useEffectEvent, useCallback } from "react"
 import { checkPaymentStatus, cancelPaymentOrder } from "../../services/paymentService.js";
 import { canPollPaymentStatus, createPaymentStatusSchedule, describePaymentStatus, isCheckoutCancellationConfirmed, PAYMENT_DELAYED_MESSAGE } from "../../utils/paymentStatus.js";
 import {
+  PENDING_CART_EDIT_BLOCKED,
   getPendingPayment,
   setPendingPayment,
   clearPendingPayment,
@@ -401,6 +402,13 @@ export function usePendingPayment({
       else stopPolling(pollTimerRef);
     };
 
+    const verifyDiscoveredCheckout = ({ detail }) => {
+      if (detail && isAuthenticated && String(detail.customerId) === String(user?.id) &&
+          getPendingPayment(user.id)?.razorpay_order_id === detail.orderId && canPollPaymentStatus()) {
+        void verifyOnLifecycle("resume");
+      }
+    };
+    window.addEventListener(PENDING_CART_EDIT_BLOCKED, verifyDiscoveredCheckout);
     if (canPollPaymentStatus()) void verifyOnLifecycle("mount");
     document.addEventListener("visibilitychange", resumeOrPause);
     window.addEventListener("online", resumeOrPause);
@@ -412,6 +420,7 @@ export function usePendingPayment({
       cancelRequestRef.current = null;
       clearManualCheck(manualCheckRef);
       stopPolling(pollTimerRef);
+      window.removeEventListener(PENDING_CART_EDIT_BLOCKED, verifyDiscoveredCheckout);
       document.removeEventListener("visibilitychange", resumeOrPause);
       window.removeEventListener("online", resumeOrPause);
       window.removeEventListener("offline", resumeOrPause);

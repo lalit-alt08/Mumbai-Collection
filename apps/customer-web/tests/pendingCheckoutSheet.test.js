@@ -73,8 +73,13 @@ test("blocked cart edits open one shared sheet, with dismissal, cart navigation 
     assert.equal(window.document.querySelector("dialog"), null, "resolved checkout closes the sheet");
     await click("ADD");
     assert.equal(mutations, 1, "unlocked edits proceed normally");
-    await act(async () => storage.setPendingPayment({ razorpay_order_id: "second" }, 7));
-    await click("ADD");
+    await act(async () => {
+      storage.setPendingPayment({ razorpay_order_id: "second" }, 7);
+      window.dispatchEvent(new window.CustomEvent(storage.PENDING_CART_EDIT_BLOCKED, {
+        detail: { customerId: 7, orderId: "second" },
+      }));
+    });
+    assert.equal(window.document.querySelectorAll("dialog[open]").length, 1, "first server conflict opens the sheet");
     await click("Go to cart ");
     assert.equal(host.querySelector("output").textContent, "/cart");
     assert.equal(window.document.querySelector("dialog"), null);
