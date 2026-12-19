@@ -83,6 +83,18 @@ test("blocked cart edits open one shared sheet, with dismissal, cart navigation 
     await click("Go to cart ");
     assert.equal(host.querySelector("output").textContent, "/cart");
     assert.equal(window.document.querySelector("dialog"), null);
+    await act(async () => window.dispatchEvent(new window.CustomEvent(storage.PENDING_CART_EDIT_BLOCKED, {
+      detail: { customerId: 7, orderId: "second", recoveryChecked: true },
+    })));
+    assert.equal(window.document.querySelectorAll("dialog[open]").length, 1, "an unresolved item edit in Cart shows visible feedback");
+    assert.match(window.document.querySelector("dialog").textContent, /Please don’t pay again/);
+    assert.equal([...window.document.querySelectorAll("button")].some(button => button.textContent === "Go to cart "), false);
+    let statusChecks = 0;
+    window.addEventListener(storage.PENDING_PAYMENT_STATUS_REQUESTED, () => statusChecks++);
+    await click("Check payment status");
+    assert.equal(statusChecks, 1);
+    assert.equal(host.querySelector("output").textContent, "/cart");
+    assert.equal(window.document.querySelector("dialog"), null);
   } finally {
     if (root) await act(async () => root.unmount());
     await server.close();

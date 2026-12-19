@@ -46,7 +46,7 @@ test('Payment lifecycle recovery regressions (mock gateways; no money or HTTP se
       fetch:async () => ({ id:'pay_lifecycle', order_id:'order_lifecycle', status:'captured', amount:54000, currency:'INR', amount_refunded:0 }),
       fetchMultipleRefund:async () => ({ items:[] }),
       refund:async () => { refunds++; return { id:'refund_lifecycle', amount:54000, status:'pending' }; },
-    }, orders:{ fetch:async () => ({ status:'created',amount_paid:0 }), fetchPayments:async () => ({ items:[{ id:'pay_lifecycle',status:'captured' }] }) } };
+    }, orders:{ fetch:async () => ({ id: 'order_lifecycle', status:'created',amount_paid:0 }), fetchPayments:async () => ({ items:[{ id:'pay_lifecycle',status:'captured' }] }) } };
     _setRazorpayInstanceForTesting(gateway);
     _setWpClientForTesting({ post:async () => ({ data:{ success:true,updated:true } }) });
     _setAnomalyHandlerForTesting(async () => ({ success:true, queued:true }));
@@ -207,6 +207,39 @@ test('Payment lifecycle recovery regressions (mock gateways; no money or HTTP se
     const res=response();
     await cancelPaymentOrder({ body:{ razorpay_order_id:'order_lifecycle' },user:{ id:7 } },res);
     assert.equal(res.statusCode,503); assert.equal(intent.status,'created'); assert.equal(released,0);
+  });
+  await t.test("first-tap cancellation requires explicit zero payment and no matching store order", async () => {
+    const cancel = async () => {
+      const res = response();
+      await cancelPaymentOrder({ body: { razorpay_order_id: intent.rzp_order_id }, user: { id: 7 } }, res);
+      return res;
+    };
+    gateway.orders.fetchPayments = async () => ({ items: [] });
+    for (const invalid of [null, {}, { id: 'order_other', status: 'created', amount_paid: 0 },
+      { id: intent.rzp_order_id, status: 'created' },
+      { id: intent.rzp_order_id, status: 'paid', amount_paid: 54000 }]) {
+      gateway.orders.fetch = async () => invalid;
+      assert.equal((await cancel()).statusCode, 409);
+      assert.equal(intent.status, 'created');
+      assert.equal(released, 0);
+    }
+    gateway.orders.fetch = async () => ({ id: intent.rzp_order_id, status: 'attempted', amount_paid: 0 });
+    order = { id: 88, status: 'on-hold', customer_id: 7 };
+    assert.equal((await cancel()).statusCode, 409);
+    assert.equal(released, 0);
+    order = null;
+    const originalLookup = service.findWcOrderByRazorpayOrderId;
+    service.findWcOrderByRazorpayOrderId = async () => { throw new Error('WooCommerce unavailable'); };
+    assert.equal((await cancel()).statusCode, 503);
+    assert.equal(intent.status, 'created');
+    service.findWcOrderByRazorpayOrderId = originalLookup;
+    gateway.orders.fetchPayments = async () => ({ items: [{ status: 'authorized' }] });
+    assert.equal((await cancel()).statusCode, 409);
+    assert.equal(intent.status, 'created');
+    gateway.orders.fetchPayments = async () => ({ items: [{ status: 'failed' }] });
+    assert.equal((await cancel()).body.cancelled, true);
+    assert.equal(intent.status, 'cancelled');
+    assert.equal(released, 1);
   });
   await t.test('late capture after cancellation is finalized by reconciliation',async () => {
     intent.status='cancelled';

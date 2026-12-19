@@ -85,7 +85,7 @@ test("Checkout Recovery and Unified Quote Verification Suite", async (t) => {
 
     _setWpClientForTesting({
       post: async () => ({ data: { success: true, updated: true, acquired: true } }),
-      get: async () => ({ data: {} }),
+      get: async () => ({ data: { success: true, order: null } }),
     });
   });
 

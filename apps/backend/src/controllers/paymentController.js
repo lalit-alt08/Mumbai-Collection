@@ -874,8 +874,17 @@ const cancelUnpaidCheckout = async (req, razorpay_order_id, userId) => {
       }, 409);
     }
 
+    // A missing intent link cannot prove that WooCommerce has no order.
+    if (intent.wc_order_id || intent.rzp_payment_id || intent.first_paid_at ||
+        Number(intent.captured_amount_paise || 0) !== 0) {
+      return statusResult({ success: false, code: "CHECKOUT_ALREADY_PAID", message: "We’re confirming your payment. Please don’t pay again." }, 409);
+    }
+
     // 3. Upstream Gateway Guard: Confirm payment hasn't already been captured on Razorpay
     try {
+      if (await paymentIntentService.findWcOrderByRazorpayOrderId(razorpay_order_id)) {
+        return statusResult({ success: false, code: "CHECKOUT_ALREADY_PAID", message: "We’re confirming your payment. Please don’t pay again." }, 409);
+      }
       const rzpOrder = await fetchRazorpayOrder(razorpay_order_id);
       if (rzpOrder && (rzpOrder.status === "paid" || (rzpOrder.amount_paid && rzpOrder.amount_paid > 0))) {
         logger.warn(
@@ -888,6 +897,10 @@ const cancelUnpaidCheckout = async (req, razorpay_order_id, userId) => {
           message: "Payment has already been processed by the gateway. This session cannot be cancelled.",
         }, 409);
       }
+      if (rzpOrder?.id !== razorpay_order_id || !["created", "attempted"].includes(rzpOrder.status) ||
+          (rzpOrder.amount_paid !== 0 && rzpOrder.amount_paid !== "0")) {
+        return statusResult({ success: false, code: "PAYMENT_PROCESSING", message: "We’re checking your payment. Please don’t pay again." }, 409);
+      }
       const payments = await fetchRazorpayOrderPayments(razorpay_order_id);
       if (!Array.isArray(payments?.items)) throw new Error("Invalid Razorpay payment list");
       if (payments.items.some((payment) => payment?.status !== "failed")) {
@@ -898,7 +911,7 @@ const cancelUnpaidCheckout = async (req, razorpay_order_id, userId) => {
         }, 409);
       }
     } catch (rzpErr) {
-      logger.warn({ rzpOrderId: razorpay_order_id, err: rzpErr.message }, "[Payment Cancel] Gateway unavailable; retaining payment recovery");
+      logger.warn({ rzpOrderId: razorpay_order_id, err: rzpErr.message }, "[Payment Cancel] Payment verification unavailable; retaining payment recovery");
       return statusResult({
         success: false,
         message: "Payment status is uncertain. Please check again; do not pay again yet.",
@@ -906,6 +919,7 @@ const cancelUnpaidCheckout = async (req, razorpay_order_id, userId) => {
     }
 
     // 4. Safe Cancellation & Stock Release
+    await lease.refresh();
     if (intent.status === "created") {
       const cancelled = await updatePaymentIntentStatus({
         rzpOrderId: razorpay_order_id,

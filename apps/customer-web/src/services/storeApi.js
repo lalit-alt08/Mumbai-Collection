@@ -1,7 +1,15 @@
 import axios from "axios";
 import API_URL from "../config/api.js";
 import safeStorage from "../utils/safeStorage.js";
-import { getPendingPayment, setPendingPayment, PENDING_CART_EDIT_BLOCKED } from "../utils/checkoutIdempotency.js";
+import {
+  getPendingPayment,
+  setPendingPayment,
+  clearPendingPayment,
+  retireCheckoutIdempotencyKey,
+  PENDING_CART_EDIT_BLOCKED,
+} from "../utils/checkoutIdempotency.js";
+import { cancelPaymentOrder } from "./paymentService.js";
+import { isCheckoutCancellationConfirmed } from "../utils/paymentStatus.js";
 import {
   shouldRetryReadRequest,
   getReadRetryDelayMs,
@@ -12,6 +20,24 @@ const STORE_API = `${API_URL}/store`;
 let nonce = safeStorage.getItem("wc_nonce") || "";
 let cartToken = safeStorage.getItem("wc_cart_token") || "";
 let cartSessionEpoch = 0;
+const PENDING_EDIT_COOLDOWN_MS = 4000;
+let pendingEditBlock = null;
+
+const reportPendingEdit = (detail) => {
+  window.dispatchEvent(new CustomEvent(PENDING_CART_EDIT_BLOCKED, { detail }));
+};
+
+const checkPendingEditCooldown = (recoverPendingCheckout) => {
+  if (!recoverPendingCheckout || !pendingEditBlock) return;
+  const { epoch, customerId, orderId, until } = pendingEditBlock;
+  if (epoch !== cartSessionEpoch || getPendingPayment(customerId)?.razorpay_order_id !== orderId) {
+    pendingEditBlock = null;
+    return;
+  }
+  if (Date.now() >= until) return;
+  reportPendingEdit({ customerId, orderId, recoveryChecked: true });
+  throw Object.assign(new Error("Your previous payment is still being checked."), { pendingCartLockHandled: true });
+};
 
 const getHeader = (headers, key) => {
   if (!headers) return null;
@@ -42,6 +68,7 @@ const updateTokens = (response) => {
 
 export const invalidateCartRequests = () => {
   cartSessionEpoch += 1;
+  pendingEditBlock = null;
 };
 
 const sessionTrackingMap = new Map();
@@ -254,13 +281,38 @@ storeClient.interceptors.response.use(
     if (statusCode === 409 && errorCode === "PENDING_CHECKOUT") {
       const { customer_id, razorpay_order_id } = error.response.data;
       if (Number.isSafeInteger(Number(customer_id)) && Number(customer_id) > 0 &&
-          typeof razorpay_order_id === "string" && /^order_[a-zA-Z0-9]+$/.test(razorpay_order_id) &&
-          getPendingPayment(customer_id)?.razorpay_order_id !== razorpay_order_id) {
-        setPendingPayment({ razorpay_order_id, timestamp: Date.now() }, customer_id);
+          typeof razorpay_order_id === "string" && /^order_[a-zA-Z0-9]+$/.test(razorpay_order_id)) {
+        if (getPendingPayment(customer_id)?.razorpay_order_id !== razorpay_order_id) {
+          setPendingPayment({ razorpay_order_id, timestamp: Date.now() }, customer_id);
+        }
+        // This exact response is returned before the store applies a cart write.
+        // Only explicit item edits may close an unpaid checkout and replay once.
+        const itemEdit = config.method === "post" &&
+          /^\/cart\/(add-item|update-item|remove-item)$/.test(config.url || "");
+        let checkStatus = false;
+        if (itemEdit && config._recoverPendingCheckout && !config._pendingCheckoutRetried) {
+          config._pendingCheckoutRetried = true;
+          const result = await cancelPaymentOrder(razorpay_order_id);
+          if (config._cartSessionEpoch !== cartSessionEpoch) throw new axios.CanceledError("Cart session changed");
+          const currentId = getPendingPayment(customer_id)?.razorpay_order_id;
+          if (isCheckoutCancellationConfirmed(result) && (!currentId || currentId === razorpay_order_id)) {
+            if (currentId) clearPendingPayment(customer_id);
+            retireCheckoutIdempotencyKey(customer_id);
+            return storeClient(config);
+          }
+          checkStatus = ["CHECKOUT_ALREADY_PAID", "PAYMENT_ALREADY_CAPTURED"].includes(result?.code);
+        }
+        if (itemEdit && config._recoverPendingCheckout) {
+          pendingEditBlock = {
+            epoch: cartSessionEpoch, customerId: customer_id, orderId: razorpay_order_id,
+            until: Date.now() + PENDING_EDIT_COOLDOWN_MS,
+          };
+        }
         error.pendingCartLockHandled = true;
-        window.dispatchEvent(new CustomEvent(PENDING_CART_EDIT_BLOCKED, {
-          detail: { customerId: customer_id, orderId: razorpay_order_id },
-        }));
+        reportPendingEdit({
+          customerId: customer_id, orderId: razorpay_order_id,
+          recoveryChecked: Boolean(config._pendingCheckoutRetried), checkStatus,
+        });
       }
     }
     const isNonceError =
@@ -322,8 +374,9 @@ export const getStoreProductById = async (id) => {
   return response.data;
 };
 
-export const addToCart = (id, quantity = 1, variation = []) => {
+export const addToCart = (id, quantity = 1, variation = [], { recoverPendingCheckout = false } = {}) => {
   return serializeCartWrite(async (queuedEpoch) => {
+    checkPendingEditCooldown(recoverPendingCheckout);
     const payload = {
       id,
       quantity,
@@ -333,13 +386,15 @@ export const addToCart = (id, quantity = 1, variation = []) => {
     }
     const response = await storeClient.post("/cart/add-item", payload, {
       _cartSessionEpoch: queuedEpoch,
+      _recoverPendingCheckout: recoverPendingCheckout,
     });
     return response.data;
   });
 };
 
-export const updateCartItem = (key, quantity) => {
+export const updateCartItem = (key, quantity, { recoverPendingCheckout = false } = {}) => {
   return serializeCartWrite(async (queuedEpoch) => {
+    checkPendingEditCooldown(recoverPendingCheckout);
     const response = await storeClient.post(
       "/cart/update-item",
       {
@@ -348,14 +403,16 @@ export const updateCartItem = (key, quantity) => {
       },
       {
         _cartSessionEpoch: queuedEpoch,
+        _recoverPendingCheckout: recoverPendingCheckout,
       }
     );
     return response.data;
   });
 };
 
-export const removeCartItem = (key) => {
+export const removeCartItem = (key, { recoverPendingCheckout = false } = {}) => {
   return serializeCartWrite(async (queuedEpoch) => {
+    checkPendingEditCooldown(recoverPendingCheckout);
     const response = await storeClient.post(
       "/cart/remove-item",
       {
@@ -363,6 +420,7 @@ export const removeCartItem = (key) => {
       },
       {
         _cartSessionEpoch: queuedEpoch,
+        _recoverPendingCheckout: recoverPendingCheckout,
       }
     );
     return response.data;

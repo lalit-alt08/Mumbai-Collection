@@ -596,22 +596,23 @@ function Cart() {
   };
 
   const handleDecreaseQuantity = async (item) => {
-    if (getPendingOrderId()) return;
+    if (getPendingOrderId() && !isAuthenticated) return;
     if (!user?.id && checkoutExpiredUserId) { updateRecoveryQuantity(item.key, item.quantity - 1); return; }
     if (updatingKey) return;
     try {
       setUpdatingKey(item.key);
       let updated;
       if (item.quantity <= 1) {
-        updated = await removeCartItem(item.key);
+        updated = await removeCartItem(item.key, { recoverPendingCheckout: true });
       } else {
-        updated = await updateCartItem(item.key, item.quantity - 1);
+        updated = await updateCartItem(item.key, item.quantity - 1, { recoverPendingCheckout: true });
       }
       if (updated) {
         triggerHaptic("light");
         updateCart(updated);
       }
     } catch (err) {
+      if (err.pendingCartLockHandled) return;
       await refreshCart().catch(() => {});
       showActionError(getFriendlyErrorMessage(err, "Could not confirm your cart update. Please check your cart before retrying."));
     } finally {
@@ -620,17 +621,18 @@ function Cart() {
   };
 
   const handleIncreaseQuantity = async (item) => {
-    if (getPendingOrderId()) return;
+    if (getPendingOrderId() && !isAuthenticated) return;
     if (!user?.id && checkoutExpiredUserId) { updateRecoveryQuantity(item.key, item.quantity + 1); return; }
     if (updatingKey) return;
     try {
       setUpdatingKey(item.key);
-      const updated = await updateCartItem(item.key, item.quantity + 1);
+      const updated = await updateCartItem(item.key, item.quantity + 1, { recoverPendingCheckout: true });
       if (updated) {
         triggerHaptic("light");
         updateCart(updated);
       }
     } catch (err) {
+      if (err.pendingCartLockHandled) return;
       await refreshCart().catch(() => {});
       showActionError(getFriendlyErrorMessage(err, "Could not confirm your cart update. Please check your cart before retrying."));
     } finally {
@@ -639,17 +641,18 @@ function Cart() {
   };
 
   const handleResolveStock = async (item, quantity) => {
-    if (getPendingOrderId()) return;
+    if (getPendingOrderId() && !isAuthenticated) return;
     if (!user?.id && checkoutExpiredUserId) { updateRecoveryQuantity(item.key, quantity); return; }
     if (updatingKey) return;
     try {
       setUpdatingKey(item.key);
       const updated = quantity > 0
-        ? await updateCartItem(item.key, quantity)
-        : await removeCartItem(item.key);
+        ? await updateCartItem(item.key, quantity, { recoverPendingCheckout: true })
+        : await removeCartItem(item.key, { recoverPendingCheckout: true });
       if (updated) updateCart(updated);
       else await refreshCart();
     } catch (err) {
+      if (err.pendingCartLockHandled) return;
       await refreshCart().catch(() => {});
       showActionError(getFriendlyErrorMessage(err, "Could not confirm your cart update. Please check your cart before retrying."));
     } finally {
@@ -1104,7 +1107,7 @@ function Cart() {
 
           {cartEditsLocked && (
             <p role="status" className="checkout-pending-bar rounded-2xl p-3 text-sm font-semibold">
-              Cart changes are paused until your previous checkout is resolved.
+              We’ll check your previous payment before updating your cart.
             </p>
           )}
 
@@ -1162,7 +1165,7 @@ function Cart() {
                     }}
                     updatingKey={updatingKey}
                     grouped={(cart?.items?.length || 0) > 1}
-                    editsLocked={cartEditsLocked}
+                    editsLocked={cartEditsLocked && !isAuthenticated}
                     onDecrease={handleDecreaseQuantity}
                     onIncrease={handleIncreaseQuantity}
                     onResolveStock={handleResolveStock}

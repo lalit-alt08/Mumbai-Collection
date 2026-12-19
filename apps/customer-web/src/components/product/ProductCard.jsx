@@ -10,7 +10,6 @@ import {
 import { useCart } from "../../context/CartContext";
 import { triggerHaptic } from "../../utils/haptics";
 import { useFavorites } from "../../context/FavoritesContext";
-import { usePendingCartLock } from "../../hooks/usePendingCartLock";
 import { getCatalogImageUrl, PRODUCT_PLACEHOLDER_URL } from "../../utils/imageUtils";
 import {
   cleanProductTitle,
@@ -23,7 +22,6 @@ import {
 function ProductCard({ product }) {
   const navigate = useNavigate();
   const { cart, refreshCart, updateCart } = useCart();
-  const { blockCartChange } = usePendingCartLock();
   const { isFavorited, toggleFavorite } = useFavorites();
   const [updatingCart, setUpdatingCart] = useState(false);
   const [stockOverride, setStockOverride] = useState(null);
@@ -192,16 +190,16 @@ function ProductCard({ product }) {
                     disabled={updatingCart}
                     onClick={async (e) => {
                       e.stopPropagation();
-                      if (blockCartChange()) return;
                       if (updatingCart) return;
                       try {
                         setUpdatingCart(true);
-                        const updatedCart = await removeCartItem(cartItem.key);
+                        const updatedCart = await removeCartItem(cartItem.key, { recoverPendingCheckout: true });
                         if (updatedCart) {
                           triggerHaptic("light");
                           updateCart(updatedCart);
                         }
                       } catch (error) {
+                        if (error.pendingCartLockHandled) return;
                         setCartError(getCartFailureMessage(error));
                         await refreshStock();
                         await refreshCart().catch(() => {});
@@ -228,7 +226,6 @@ function ProductCard({ product }) {
                 <button
                   disabled={updatingCart}
                   onClick={async () => {
-                    if (blockCartChange()) return;
                     if (updatingCart) return;
                     if (product?.type === "variable") {
                       navigate(`/product/${product.id}`);
@@ -237,12 +234,13 @@ function ProductCard({ product }) {
                     setCartError("");
                     try {
                       setUpdatingCart(true);
-                      const updatedCart = await addToWooCart(product.id);
+                      const updatedCart = await addToWooCart(product.id, 1, [], { recoverPendingCheckout: true });
                       if (updatedCart) {
                         triggerHaptic("medium");
                         updateCart(updatedCart);
                       }
                     } catch (error) {
+                      if (error.pendingCartLockHandled) return;
                       const stockInfo = parseCartStockError(error);
                       if (stockInfo.isStockError) {
                         const remaining = stockInfo.remaining ?? 0;
@@ -278,21 +276,21 @@ function ProductCard({ product }) {
               <div className="flex h-[32px] sm:h-[34px] items-center rounded-full bg-[#22499F] text-[#FFFFFF] shadow-[0_4px_14px_rgba(66,214,232,0.3)]">
                   <button
                     onClick={async () => {
-                      if (blockCartChange()) return;
                       if (updatingCart) return;
                       try {
                         setUpdatingCart(true);
                         let updatedCart;
                         if (cartItem.quantity <= 1) {
-                          updatedCart = await removeCartItem(cartItem.key);
+                          updatedCart = await removeCartItem(cartItem.key, { recoverPendingCheckout: true });
                         } else {
-                          updatedCart = await updateCartItem(cartItem.key, cartItem.quantity - 1);
+                          updatedCart = await updateCartItem(cartItem.key, cartItem.quantity - 1, { recoverPendingCheckout: true });
                         }
                         if (updatedCart) {
                           triggerHaptic("light");
                           updateCart(updatedCart);
                         }
                       } catch (error) {
+                        if (error.pendingCartLockHandled) return;
                         setCartError(getCartFailureMessage(error));
                         await refreshStock();
                         await refreshCart().catch(() => {});
@@ -312,16 +310,16 @@ function ProductCard({ product }) {
 
                   <button
                     onClick={async () => {
-                      if (blockCartChange()) return;
                       if (updatingCart || isMaxReached) return;
                       try {
                         setUpdatingCart(true);
-                        const updatedCart = await updateCartItem(cartItem.key, cartItem.quantity + 1);
+                        const updatedCart = await updateCartItem(cartItem.key, cartItem.quantity + 1, { recoverPendingCheckout: true });
                         if (updatedCart) {
                           triggerHaptic("light");
                           updateCart(updatedCart);
                         }
                       } catch (error) {
+                        if (error.pendingCartLockHandled) return;
                         const stockInfo = parseCartStockError(error);
                         if (stockInfo.isStockError) {
                           const remaining = stockInfo.remaining ?? 0;

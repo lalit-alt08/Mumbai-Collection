@@ -3,8 +3,9 @@ import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, ShoppingBag, X } from "lucide-react";
 import { PENDING_CART_EDIT_BLOCKED, usePendingCartLock } from "../../hooks/usePendingCartLock";
+import { PENDING_PAYMENT_STATUS_REQUESTED } from "../../utils/checkoutIdempotency";
 
-export function PendingCheckoutDialog({ onClose, onCart }) {
+export function PendingCheckoutDialog({ onClose, onCart, onCheck }) {
   const dialogRef = useRef(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -40,12 +41,12 @@ export function PendingCheckoutDialog({ onClose, onCart }) {
         </button>
         <div className="pending-checkout-sheet__icon" aria-hidden="true"><ShoppingBag size={25} strokeWidth={1.8} /></div>
         <h2 id={titleId}>Your previous checkout is still open</h2>
-        <p id={descriptionId}>Check or cancel it before changing your cart.</p>
+        <p id={descriptionId}>We’re checking your payment. Please don’t pay again.</p>
         <div className="pending-checkout-sheet__actions">
-          <button type="button" className="pending-checkout-sheet__primary" onClick={onCart}>
-            Go to cart <ArrowRight size={18} aria-hidden="true" />
+          <button type="button" className="pending-checkout-sheet__primary" onClick={onCheck || onCart}>
+            {onCheck ? "Check payment status" : <>Go to cart <ArrowRight size={18} aria-hidden="true" /></>}
           </button>
-          <button type="button" className="pending-checkout-sheet__secondary" onClick={onClose}>Continue browsing</button>
+          <button type="button" className="pending-checkout-sheet__secondary" onClick={onClose}>{onCheck ? "Close" : "Continue browsing"}</button>
         </div>
       </section>
     </dialog>,
@@ -64,9 +65,9 @@ export default function PendingCheckoutSheet() {
   }, [lockIdentity, key]);
 
   useEffect(() => {
-    const show = () => {
+    const show = (event) => {
       const identity = getLockIdentity();
-      if (identity && pathname !== "/cart") setRequest({ lockIdentity: identity, key });
+      if (identity && (pathname !== "/cart" || event.detail?.recoveryChecked)) setRequest({ lockIdentity: identity, key });
     };
     window.addEventListener(PENDING_CART_EDIT_BLOCKED, show);
     return () => window.removeEventListener(PENDING_CART_EDIT_BLOCKED, show);
@@ -76,5 +77,9 @@ export default function PendingCheckoutSheet() {
   return <PendingCheckoutDialog
     onClose={() => setRequest(null)}
     onCart={() => { setRequest(null); navigate("/cart"); }}
+    onCheck={pathname === "/cart" ? () => {
+      setRequest(null);
+      window.dispatchEvent(new Event(PENDING_PAYMENT_STATUS_REQUESTED));
+    } : undefined}
   />;
 }

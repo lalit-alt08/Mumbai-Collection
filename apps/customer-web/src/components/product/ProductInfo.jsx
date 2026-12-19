@@ -5,7 +5,6 @@ import {
   removeCartItem,
 } from "../../services/storeApi";
 import { useCart } from "../../context/CartContext";
-import { usePendingCartLock } from "../../hooks/usePendingCartLock";
 import { Star, Minus, Plus, Truck, PackageX, AlertTriangle, CheckCircle2, ShieldAlert, ShoppingCart } from "lucide-react";
 import { useEffect, useState } from "react";
 import ProductWhatsAppSupport from "./ProductWhatsAppSupport";
@@ -23,7 +22,6 @@ import { getLiveProductStockByIds } from "../../services/productService";
 function ProductInfo({ product }) {
   const navigate = useNavigate();
   const { cart, refreshCart, updateCart } = useCart();
-  const { blockCartChange } = usePendingCartLock();
   const [loading, setLoading] = useState(false);
   const [stockOverride, setStockOverride] = useState(null);
   const [cartError, setCartError] = useState("");
@@ -64,7 +62,6 @@ function ProductInfo({ product }) {
   };
 
   const handleAddToCart = async () => {
-    if (blockCartChange()) return;
     if (isOutOfStock || isMaxReached) return;
     if (product?.type === "variable") {
       setCartError("This item has options that must be selected before adding to cart.");
@@ -73,12 +70,13 @@ function ProductInfo({ product }) {
     setCartError("");
     try {
       setLoading(true);
-      const updated = await addToWooCart(product.id);
+      const updated = await addToWooCart(product.id, 1, [], { recoverPendingCheckout: true });
       if (updated) {
         triggerHaptic("medium");
         updateCart(updated);
       }
     } catch (error) {
+      if (error.pendingCartLockHandled) return;
       const stockInfo = parseCartStockError(error);
       if (stockInfo.isStockError) {
         const remaining = stockInfo.remaining ?? 0;
@@ -108,7 +106,6 @@ function ProductInfo({ product }) {
   };
 
   const handleUpdateQuantity = async (newQuantity) => {
-    if (blockCartChange()) return;
     if (loading) return;
     setCartError("");
 
@@ -121,15 +118,16 @@ function ProductInfo({ product }) {
       setLoading(true);
       let updated;
       if (newQuantity <= 0) {
-        updated = await removeCartItem(cartItem.key);
+        updated = await removeCartItem(cartItem.key, { recoverPendingCheckout: true });
       } else {
-        updated = await updateCartItem(cartItem.key, newQuantity);
+        updated = await updateCartItem(cartItem.key, newQuantity, { recoverPendingCheckout: true });
       }
       if (updated) {
         triggerHaptic("light");
         updateCart(updated);
       }
     } catch (error) {
+      if (error.pendingCartLockHandled) return;
       const stockInfo = parseCartStockError(error);
       if (stockInfo.isStockError) {
         const remaining = stockInfo.remaining ?? 0;

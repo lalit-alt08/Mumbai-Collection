@@ -4,6 +4,7 @@ import { checkPaymentStatus, cancelPaymentOrder } from "../../services/paymentSe
 import { canPollPaymentStatus, createPaymentStatusSchedule, describePaymentStatus, isCheckoutCancellationConfirmed, PAYMENT_DELAYED_MESSAGE } from "../../utils/paymentStatus.js";
 import {
   PENDING_CART_EDIT_BLOCKED,
+  PENDING_PAYMENT_STATUS_REQUESTED,
   getPendingPayment,
   setPendingPayment,
   clearPendingPayment,
@@ -56,6 +57,7 @@ export function usePendingPayment({
   const statusRequestSequenceRef = useRef(0);
   const manualCheckRef = useRef(null);
   const cancelRequestRef = useRef(null);
+  const recoveryRequestedRef = useRef(null);
 
   const setPaymentRecoveryError = useCallback((message, orderId) => {
     setRecoveryError((current) => {
@@ -85,6 +87,7 @@ export function usePendingPayment({
         setIsPersistentPending(false);
         setIsConfirmingOrder(false);
         setIsRefundPending(false);
+        recoveryRequestedRef.current = null;
         if (activeOrderRef) activeOrderRef.current = null;
         return;
       }
@@ -101,6 +104,7 @@ export function usePendingPayment({
 
       const requestOrderId = stored.razorpay_order_id;
       const identity = `${requestUserId}:${requestOrderId}`;
+      if (trigger === "recovery") recoveryRequestedRef.current = identity;
       if (cancelRequestRef.current || (trigger !== "manual" && !canPollPaymentStatus())) return;
       if (trigger === "manual") {
         if (manualCheckRef.current?.identity === identity) return;
@@ -114,8 +118,12 @@ export function usePendingPayment({
       if (pollScheduleRef.current?.identity !== identity) {
         pollScheduleRef.current = { identity, schedule: createPaymentStatusSchedule() };
       }
+      if (trigger === "recovery" && !pollScheduleRef.current.schedule.canCheckAutomatically() &&
+          pollScheduleRef.current.schedule.resumeDelay() === 0) {
+        pollScheduleRef.current.schedule = createPaymentStatusSchedule();
+      }
       const { schedule } = pollScheduleRef.current;
-      if (trigger !== "manual" && !schedule.canCheckAutomatically()) return;
+      if (!["manual", "recovery"].includes(trigger) && !schedule.canCheckAutomatically()) return;
 
       const isSameCheckout = () =>
         pollScheduleRef.current?.schedule === schedule &&
@@ -130,15 +138,16 @@ export function usePendingPayment({
         }, delay);
       };
 
-      const resumeDelay = trigger === "resume" ? schedule.resumeDelay() : 0;
+      const resumeDelay = ["resume", "recovery"].includes(trigger) ? schedule.resumeDelay() : 0;
       if (resumeDelay > 0) {
-        scheduleCheck("resume", resumeDelay);
+        scheduleCheck(trigger, resumeDelay);
         return;
       }
       stopPolling(pollTimerRef);
       schedule.recordCheck();
       const requestSequence = ++statusRequestSequenceRef.current;
       statusRequestRef.current = identity;
+      recoveryRequestedRef.current = null;
       if (activeOrderRef) activeOrderRef.current = requestOrderId;
       const isCurrentAttempt = () =>
         requestSequence === statusRequestSequenceRef.current &&
@@ -274,6 +283,9 @@ export function usePendingPayment({
       } finally {
         if (requestSequence === statusRequestSequenceRef.current) {
           statusRequestRef.current = null;
+          if (recoveryRequestedRef.current === identity && isCurrentAttempt()) {
+            scheduleCheck("recovery", schedule.resumeDelay());
+          }
           if (String(activeUserRef?.current) === String(requestUserId)) {
             setCheckingPendingStatus(false);
             const manual = manualCheckRef.current;
@@ -294,7 +306,7 @@ export function usePendingPayment({
         }
       }
 
-      if (!isCurrentAttempt() || !canPollPaymentStatus()) return;
+      if (!isCurrentAttempt() || !canPollPaymentStatus() || recoveryRequestedRef.current === identity) return;
 
       const delay = schedule.retryDelay();
       setIsPersistentPending(delay === undefined);
@@ -403,12 +415,14 @@ export function usePendingPayment({
     };
 
     const verifyDiscoveredCheckout = ({ detail }) => {
-      if (detail && isAuthenticated && String(detail.customerId) === String(user?.id) &&
+      if (detail && (!detail.recoveryChecked || detail.checkStatus) && isAuthenticated && String(detail.customerId) === String(user?.id) &&
           getPendingPayment(user.id)?.razorpay_order_id === detail.orderId && canPollPaymentStatus()) {
-        void verifyOnLifecycle("resume");
+        void verifyOnLifecycle(detail.checkStatus ? "recovery" : "resume");
       }
     };
+    const requestStatusCheck = () => { void verifyOnLifecycle("recovery"); };
     window.addEventListener(PENDING_CART_EDIT_BLOCKED, verifyDiscoveredCheckout);
+    window.addEventListener(PENDING_PAYMENT_STATUS_REQUESTED, requestStatusCheck);
     if (canPollPaymentStatus()) void verifyOnLifecycle("mount");
     document.addEventListener("visibilitychange", resumeOrPause);
     window.addEventListener("online", resumeOrPause);
@@ -418,9 +432,11 @@ export function usePendingPayment({
       statusRequestSequenceRef.current += 1;
       statusRequestRef.current = null;
       cancelRequestRef.current = null;
+      recoveryRequestedRef.current = null;
       clearManualCheck(manualCheckRef);
       stopPolling(pollTimerRef);
       window.removeEventListener(PENDING_CART_EDIT_BLOCKED, verifyDiscoveredCheckout);
+      window.removeEventListener(PENDING_PAYMENT_STATUS_REQUESTED, requestStatusCheck);
       document.removeEventListener("visibilitychange", resumeOrPause);
       window.removeEventListener("online", resumeOrPause);
       window.removeEventListener("offline", resumeOrPause);
