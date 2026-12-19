@@ -86,7 +86,7 @@ export default function InstallPrompt() {
       <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#FFFFFF]/95 p-3.5 shadow-2xl backdrop-blur-md">
         {/* App Icon */}
         <img
-          src="/icons/icon-192.png"
+          src="/icons/icon-192.png?v=20261220"
           alt="Mumbai Collection"
           className="h-11 w-11 flex-shrink-0 rounded-xl shadow-md border border-[#E2E8F0]/80 object-cover"
         />
