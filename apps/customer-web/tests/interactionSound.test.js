@@ -96,6 +96,28 @@ test("storefront click audio is optional, bounded and independent of shopping ac
       assert.equal(contexts, 1, "order confirmation and click audio share one context");
     });
 
+    await t.test("ready audio starts inside the tap before a busy shopping action", async () => {
+      enableWithoutPreview();
+      const before = sources.length;
+      const played = audio.playInteractionSound();
+      assert.equal(sources.length, before + 1, "playback starts before yielding to the button handler");
+      assert.equal(sources.at(-1).starts, 1);
+      now += 350;
+      assert.equal(await played, true, "a slow render cannot discard a sound already started");
+    });
+
+    await t.test("explicit enable preview tolerates cold audio startup without queueing ordinary taps", async () => {
+      context.state = "suspended";
+      let finish;
+      context.resume = () => new Promise(resolve => { finish = () => { context.state = "running"; resolve(); }; });
+      const preview = audio.setSoundEffectsEnabled(true);
+      const before = sources.length;
+      now += 350;
+      finish();
+      await preview;
+      assert.equal(sources.length, before + 1, "the requested settings preview can finish warming up");
+    });
+
     await t.test("slow resume never queues old taps or plays stale feedback", async () => {
       enableWithoutPreview();
       let resume;
@@ -204,6 +226,29 @@ test("storefront click audio is optional, bounded and independent of shopping ac
       enableWithoutPreview();
       assert.equal(await audio.playInteractionSound(), false);
       window.AudioContext = Constructor;
+    });
+
+    await t.test("returning shoppers prepare enabled audio before tapping without autoplay", async () => {
+      enableWithoutPreview();
+      const freshAudio = await import("../src/utils/interactionSound.js?warmup-check");
+      context.state = "suspended";
+      let resumes = 0;
+      context.resume = async () => { resumes++; context.state = "running"; };
+      const beforeFetch = fetches, beforeDecode = decodes, beforeStart = sources.length;
+      const uninstall = freshAudio.installInteractionSounds();
+      try {
+        await flush();
+        assert.equal(fetches, beforeFetch + 1);
+        assert.equal(decodes, beforeDecode + 1);
+        assert.equal(resumes, 0, "preparation does not bypass the user gesture");
+        assert.equal(sources.length, beforeStart, "loading the page is silent");
+        context.state = "running";
+        const played = freshAudio.playInteractionSound();
+        assert.equal(sources.length, beforeStart + 1, "prepared buffer is immediately usable");
+        assert.equal(await played, true);
+      } finally {
+        uninstall();
+      }
     });
   } finally {
     audio.setSoundEffectsEnabled(false);

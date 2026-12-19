@@ -6,9 +6,11 @@ const SOUND_EFFECTS_CHANGED = "mumbai-sound-effects-changed";
 const CLICK_URL = new URL("../assets/sounds/click.mp3", import.meta.url).href;
 const CLICK_COOLDOWN_MS = 120;
 const MAX_CLICK_DELAY_MS = 200;
+const MAX_PREVIEW_DELAY_MS = 1500;
 const CLICK_VOLUME = 0.18;
 let encodedClip = null;
 let decodedClip = null;
+let readyClip = null;
 let activeSource = null;
 let requestSequence = 0;
 let lastTapAt = -Infinity;
@@ -50,28 +52,18 @@ function loadDecodedClip(context) {
     decodedClip = loadEncodedClip().then(bytes => {
       if (!bytes) throw new Error("Click sound unavailable");
       return context.decodeAudioData(bytes.slice(0));
+    }).then(buffer => {
+      readyClip = buffer;
+      return buffer;
     }).catch(() => { decodedClip = null; return null; });
   }
   return decodedClip;
 }
 
-export async function playInteractionSound() {
+function startClip(context, buffer) {
   let source;
   let gain;
   try {
-    if (!getSoundEffectsEnabled() || document.hidden) return false;
-    const now = performance.now();
-    if (now - lastTapAt < CLICK_COOLDOWN_MS) return false;
-    lastTapAt = now;
-    const sequence = ++requestSequence;
-    const context = getSharedAudioContext();
-    if (!context) return false;
-    // Start resume inside the tap handler, before downloading or decoding.
-    const resume = context.state === "running" ? Promise.resolve() : context.resume();
-    const [buffer] = await Promise.all([loadDecodedClip(context), resume]);
-    if (!buffer || sequence !== requestSequence || !getSoundEffectsEnabled() || document.hidden ||
-        context.state !== "running" || performance.now() - now > MAX_CLICK_DELAY_MS) return false;
-
     try { activeSource?.stop(); } catch { /* Already stopped by the browser. */ }
     source = context.createBufferSource();
     gain = context.createGain();
@@ -94,17 +86,45 @@ export async function playInteractionSound() {
   }
 }
 
+export async function playInteractionSound({ preview = false } = {}) {
+  try {
+    if (!getSoundEffectsEnabled() || document.hidden) return false;
+    const now = performance.now();
+    if (now - lastTapAt < CLICK_COOLDOWN_MS) return false;
+    lastTapAt = now;
+    const sequence = ++requestSequence;
+    const context = getSharedAudioContext();
+    if (!context) return false;
+    // Start ready audio before React performs the button's potentially expensive action.
+    // Even awaiting an already resolved promise here drops clicks on slower phones.
+    if (readyClip && context.state === "running") return startClip(context, readyClip);
+
+    // Resume still happens inside a user gesture. Ordinary taps never queue stale feedback.
+    const resume = context.state === "running" ? Promise.resolve() : context.resume();
+    const [buffer] = await Promise.all([loadDecodedClip(context), resume]);
+    const maxDelay = preview ? MAX_PREVIEW_DELAY_MS : MAX_CLICK_DELAY_MS;
+    if (!buffer || sequence !== requestSequence || !getSoundEffectsEnabled() || document.hidden ||
+        context.state !== "running" || performance.now() - now > maxDelay) return false;
+    return startClip(context, buffer);
+  } catch {
+    return false;
+  }
+}
+
 export function setSoundEffectsEnabled(enabled) {
   safeStorage.setItem(SOUND_EFFECTS_STORAGE_KEY, Boolean(enabled));
   if (!enabled) stopClickSound();
   window.dispatchEvent(new Event(SOUND_EFFECTS_CHANGED));
-  if (enabled) void playInteractionSound();
+  // Enabling explicitly requests a preview, which may need to load the clip first.
+  if (enabled) return playInteractionSound({ preview: true });
 }
 
 export function installInteractionSounds() {
   const onPreferenceChange = () => {
-    if (getSoundEffectsEnabled()) void loadEncodedClip();
-    else stopClickSound();
+    if (getSoundEffectsEnabled()) {
+      const context = getSharedAudioContext();
+      if (context) void loadDecodedClip(context);
+    } else stopClickSound();
   };
   const onClick = event => {
     if (!event.isTrusted || event.button > 0 || !getSoundEffectsEnabled()) return;
