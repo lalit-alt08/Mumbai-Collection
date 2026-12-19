@@ -1,17 +1,7 @@
 import { safeSessionStorage } from "./safeStorage.js";
+import { getSharedAudioContext } from "./audioContext.js";
 
-let sharedAudioCtx = null;
 const playedOrderIds = new Set();
-
-const getSuccessAudioContext = () => {
-  if (typeof window === "undefined") return null;
-  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContextClass) return null;
-  if (!sharedAudioCtx) {
-    sharedAudioCtx = new AudioContextClass();
-  }
-  return sharedAudioCtx;
-};
 
 /**
  * Unlocks the shared Web Audio context inside a user gesture (e.g. clicking "Place Order")
@@ -19,7 +9,7 @@ const getSuccessAudioContext = () => {
  */
 export const unlockSuccessSound = () => {
   try {
-    const ctx = getSuccessAudioContext();
+    const ctx = getSharedAudioContext();
     if (ctx && ctx.state === "suspended") {
       ctx.resume().catch(() => {});
     }
@@ -40,7 +30,7 @@ export const playOrderSuccessSound = async (orderId) => {
     return false;
   }
 
-  const ctx = getSuccessAudioContext();
+  const ctx = getSharedAudioContext();
   if (!ctx) return false;
 
   try {

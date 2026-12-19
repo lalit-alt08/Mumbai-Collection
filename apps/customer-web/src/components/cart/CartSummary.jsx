@@ -1,4 +1,4 @@
-import { Gift, PackageX, Truck } from "lucide-react";
+import { Gift, PackageX, ShieldCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 
 function CartSummary({
@@ -71,8 +71,8 @@ function CartSummary({
           <span className="min-w-0 text-left text-[11px] font-bold leading-snug sm:text-sm">No Return or Exchange</span>
         </Link>
         <div className="cart-service-pill flex min-h-12 items-center justify-center gap-2 rounded-full border border-[#C9D2DF] bg-[#FFFFFF] px-3 py-2 text-center text-[#1E293B] shadow-sm">
-          <Truck size={20} className="shrink-0 text-[#22499F]" strokeWidth={1.9} />
-          <span className="text-xs font-bold leading-snug sm:text-sm">Local Delivery</span>
+          <ShieldCheck size={20} className="shrink-0 text-[#22499F]" strokeWidth={1.9} />
+          <span className="text-xs font-bold leading-snug sm:text-sm">Warranty</span>
         </div>
       </div>
 
