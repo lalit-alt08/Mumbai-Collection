@@ -1,9 +1,31 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Volume2, VolumeX } from "lucide-react";
-import { getSoundEffectsEnabled, setSoundEffectsEnabled, subscribeToSoundEffects } from "../../utils/interactionSound.js";
+import { getSoundEffectsEnabled, playInteractionSound, setSoundEffectsEnabled, subscribeToSoundEffects } from "../../utils/interactionSound.js";
 
 export default function SoundEffectsSetting() {
   const enabled = useSyncExternalStore(subscribeToSoundEffects, getSoundEffectsEnabled, () => false);
+  const [testResult, setTestResult] = useState("");
+  const [testing, setTesting] = useState(false);
+  const testSequence = useRef(0);
+  const testInFlight = useRef(false);
+  useEffect(() => () => { testSequence.current++; }, []);
+  useEffect(() => {
+    if (!enabled) { testSequence.current++; testInFlight.current = false; setTestResult(""); setTesting(false); }
+  }, [enabled]);
+
+  const testSound = async () => {
+    if (testInFlight.current) return;
+    testInFlight.current = true;
+    const sequence = ++testSequence.current;
+    setTesting(true);
+    const played = await playInteractionSound({ preview: true });
+    if (sequence !== testSequence.current) return;
+    setTestResult(played
+      ? "Sound started. Check media volume if it’s quiet."
+      : "Couldn’t play sound. Check your browser’s sound settings, then try again.");
+    testInFlight.current = false;
+    setTesting(false);
+  };
 
   return (
     <section className="store-theme-picker" aria-labelledby="store-sound-title">
@@ -13,7 +35,7 @@ export default function SoundEffectsSetting() {
         </div>
         <div>
           <h2 id="store-sound-title">Sound effects</h2>
-          <p>Soft button clicks</p>
+          <p role="status" className="max-w-48">{testResult || "Soft button clicks"}</p>
         </div>
       </div>
       <div className="store-theme-options">
@@ -23,10 +45,28 @@ export default function SoundEffectsSetting() {
           aria-label="Sound effects"
           aria-pressed={enabled}
           data-click-sound="off"
-          onClick={() => setSoundEffectsEnabled(!enabled)}
+          onClick={() => {
+            testSequence.current++;
+            testInFlight.current = false;
+            setTestResult("");
+            setTesting(false);
+            setSoundEffectsEnabled(!enabled);
+          }}
         >
           {enabled ? "On" : "Off"}
         </button>
+        {enabled && (
+          <button
+            type="button"
+            className="!min-h-10 min-w-11"
+            aria-label="Test sound"
+            data-click-sound="off"
+            disabled={testing}
+            onClick={testSound}
+          >
+            {testing ? "…" : "Test"}
+          </button>
+        )}
       </div>
     </section>
   );

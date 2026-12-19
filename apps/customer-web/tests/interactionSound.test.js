@@ -3,165 +3,164 @@ import assert from "node:assert/strict";
 import { Window } from "happy-dom";
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
+const deferred = () => {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+};
 
-test("storefront click audio is optional, bounded and independent of shopping actions", async t => {
+test("native click playback stays immediate, reusable and bounded on mobile", async t => {
   const window = new Window({ url: "https://store.test/" });
-  const saved = new Map();
-  let now = 1000, hidden = false, fetches = 0, decodes = 0, contexts = 0;
-  const sources = [];
-  let fetchResult = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
-  let decodeResult = async () => ({ duration: 0.366 });
-  const context = {
-    state: "running", currentTime: 0, destination: {},
-    resume: async () => { context.state = "running"; },
-    decodeAudioData: () => { decodes++; return decodeResult(); },
-    createBufferSource() {
-      const source = {
-        starts: 0, stops: 0, disconnected: false,
-        connect() {}, disconnect() { this.disconnected = true; },
-        start() { this.starts++; },
-        stop() { this.stops++; this.onended?.(); },
-      };
-      sources.push(source);
-      return source;
-    },
-    createGain: () => ({ gain: { setValueAtTime(value) { assert.equal(value, 0.18); } }, connect() {}, disconnect() {} }),
-  };
-  window.AudioContext = class { constructor() { contexts++; return context; } };
+  const saved = new Map(), players = [];
+  let now = 1000, hidden = false;
+  let playResult = () => Promise.resolve();
+  class Audio {
+    constructor() {
+      this.plays = 0; this.pauses = 0; this.loads = 0;
+      this.currentTime = 0; this.paused = true; this.error = null;
+      this.readyState = 4;
+      players.push(this);
+    }
+    load() { this.loads++; this.error = null; }
+    pause() { this.pauses++; this.paused = true; if (this.seekDropsReady) this.readyState = 1; }
+    play() { this.plays++; this.paused = false; return playResult(); }
+  }
+  window.Audio = Audio;
   Object.defineProperty(window.document, "hidden", { configurable: true, get: () => hidden });
-  for (const [key, value] of Object.entries({
-    window, document: window.document, Event: window.Event,
-    fetch: url => { fetches++; assert.match(String(url), /click\.mp3$/); return fetchResult(); },
-  })) {
+  for (const [key, value] of Object.entries({ window, document: window.document, Event: window.Event })) {
     saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   }
   t.mock.method(performance, "now", () => now);
   const audio = await import("../src/utils/interactionSound.js");
   const { default: storage } = await import("../src/utils/safeStorage.js");
-  t.beforeEach(() => {
-    audio.setSoundEffectsEnabled(false);
-    hidden = false;
-    now += 1000;
-    context.state = "running";
-    context.resume = async () => { context.state = "running"; };
-  });
   const enableWithoutPreview = () => storage.setItem(audio.SOUND_EFFECTS_STORAGE_KEY, "true");
+  t.beforeEach(async () => {
+    await audio.setSoundEffectsEnabled(false);
+    hidden = false; now += 1000;
+    playResult = () => Promise.resolve();
+    if (players[0]) { players[0].readyState = 4; players[0].seekDropsReady = false; }
+  });
   try {
-    await t.test("default off does not fetch, decode or allocate audio", async () => {
+    await t.test("default off creates no player or audio request", async () => {
       const uninstall = audio.installInteractionSounds();
       assert.equal(audio.getSoundEffectsEnabled(), false);
       assert.equal(await audio.playInteractionSound(), false);
-      await flush();
-      assert.equal(fetches, 0);
-      assert.equal(contexts, 0);
+      assert.equal(players.length, 0);
       uninstall();
     });
 
-    await t.test("network and decoder failures are harmless and retryable", async () => {
-      enableWithoutPreview();
-      fetchResult = () => { throw new Error("Offline"); };
-      assert.equal(await audio.playInteractionSound(), false);
-      now += 150;
-      fetchResult = async () => ({ ok: false });
-      assert.equal(await audio.playInteractionSound(), false);
-      now += 150;
-      fetchResult = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
-      decodeResult = async () => { throw new Error("Decode unavailable"); };
-      assert.equal(await audio.playInteractionSound(), false);
-      now += 150;
-      decodeResult = async () => ({ duration: 0.366 });
-      assert.equal(await audio.playInteractionSound(), true);
-      assert.equal(fetches, 3, "successfully downloaded bytes are reused after a decode failure");
-      assert.equal(decodes, 2);
+    await t.test("enabling previews with one reusable native player", async () => {
+      assert.equal(await audio.setSoundEffectsEnabled(true), true);
+      const player = players[0];
+      assert.equal(players.length, 1);
+      assert.match(player.src, /click\.mp3$/);
+      assert.equal(player.preload, "auto");
+      assert.equal(player.volume, 0.35);
+      assert.equal(player.loads, 1);
+      assert.equal(player.plays, 1);
     });
 
-    await t.test("enabling previews once, fast taps drop and later taps replace the previous sound", async () => {
-      const before = sources.length;
-      audio.setSoundEffectsEnabled(true);
-      await flush();
-      assert.equal(sources.length, before + 1);
-      const first = sources.at(-1);
+    await t.test("play starts within the tap, before a busy shopping action", async () => {
+      enableWithoutPreview();
+      const before = players[0].plays;
+      const played = audio.playInteractionSound();
+      assert.equal(players[0].plays, before + 1);
+      now += 350;
+      assert.equal(await played, true);
+      assert.equal(players.length, 1);
+      assert.equal(players[0].loads, 1);
+    });
+
+    await t.test("fast ordinary taps drop and the next tap rewinds the same clip", async () => {
+      enableWithoutPreview();
+      assert.equal(await audio.playInteractionSound(), true);
+      const player = players[0], before = player.plays;
       now += 50;
       assert.equal(await audio.playInteractionSound(), false);
-      assert.equal(sources.length, before + 1);
+      assert.equal(player.plays, before);
+      player.currentTime = 0.2;
       now += 70;
       assert.equal(await audio.playInteractionSound(), true);
-      assert.equal(first.stops, 1);
-      assert.equal(first.disconnected, true);
-      assert.equal(fetches, 3, "taps do not download the clip again");
-      assert.equal(decodes, 2, "taps reuse the decoded buffer");
-      const { unlockSuccessSound } = await import("../src/utils/successSound.js");
-      unlockSuccessSound();
-      assert.equal(contexts, 1, "order confirmation and click audio share one context");
+      assert.equal(player.currentTime, 0);
+      assert.equal(player.plays, before + 1);
+      assert.equal(players.length, 1);
     });
 
-    await t.test("ready audio starts inside the tap before a busy shopping action", async () => {
+    await t.test("a cancelled old play promise cannot pause the latest tap", async () => {
       enableWithoutPreview();
-      const before = sources.length;
-      const played = audio.playInteractionSound();
-      assert.equal(sources.length, before + 1, "playback starts before yielding to the button handler");
-      assert.equal(sources.at(-1).starts, 1);
-      now += 350;
-      assert.equal(await played, true, "a slow render cannot discard a sound already started");
-    });
-
-    await t.test("explicit enable preview tolerates cold audio startup without queueing ordinary taps", async () => {
-      context.state = "suspended";
-      let finish;
-      context.resume = () => new Promise(resolve => { finish = () => { context.state = "running"; resolve(); }; });
-      const preview = audio.setSoundEffectsEnabled(true);
-      const before = sources.length;
-      now += 350;
-      finish();
-      await preview;
-      assert.equal(sources.length, before + 1, "the requested settings preview can finish warming up");
-    });
-
-    await t.test("slow resume never queues old taps or plays stale feedback", async () => {
-      enableWithoutPreview();
-      let resume;
-      context.state = "suspended";
-      context.resume = () => new Promise(resolve => { resume = () => { context.state = "running"; resolve(); }; });
-      const stale = audio.playInteractionSound();
-      now += 201;
-      resume();
-      assert.equal(await stale, false);
-
-      let finish;
-      context.state = "suspended";
-      const waiting = new Promise(resolve => { finish = () => { context.state = "running"; resolve(); }; });
-      context.resume = () => waiting;
-      now += 150;
+      const first = deferred(), second = deferred();
+      playResult = () => first.promise;
       const earlier = audio.playInteractionSound();
       now += 120;
+      playResult = () => second.promise;
       const latest = audio.playInteractionSound();
-      finish();
       assert.equal(await earlier, false);
+      first.reject(new Error("AbortError"));
+      await flush();
+      assert.equal(players[0].paused, false);
+      second.resolve();
       assert.equal(await latest, true);
     });
 
-    await t.test("muting or hiding the app stops current sound and cancels pending playback", async () => {
+    await t.test("slow loads time out without playing later, while explicit previews can warm up", async child => {
+      child.mock.timers.enable({ apis: ["setTimeout"] });
+      enableWithoutPreview();
+      players[0].readyState = 0;
+      const loading = deferred();
+      playResult = () => loading.promise;
+      const stale = audio.playInteractionSound();
+      child.mock.timers.tick(201);
+      assert.equal(await stale, false);
+      assert.equal(players[0].paused, true);
+      loading.resolve();
+      await flush();
+      assert.equal(players[0].paused, true);
+      now += 1000;
+      const previewReady = deferred();
+      playResult = () => previewReady.promise;
+      const preview = audio.playInteractionSound({ preview: true });
+      child.mock.timers.tick(1000);
+      assert.equal(players[0].paused, false);
+      previewReady.resolve();
+      assert.equal(await preview, true);
+    });
+
+    await t.test("ready media seeking survives a busy handler without being stopped by the load deadline", async child => {
+      child.mock.timers.enable({ apis: ["setTimeout"] });
+      enableWithoutPreview();
+      players[0].seekDropsReady = true;
+      const seeking = deferred();
+      playResult = () => seeking.promise;
+      const playing = audio.playInteractionSound();
+      now += 350;
+      child.mock.timers.tick(350);
+      assert.equal(players[0].paused, false);
+      seeking.resolve();
+      assert.equal(await playing, true);
+    });
+
+    await t.test("mute and backgrounding stop current and pending playback", async () => {
       enableWithoutPreview();
       const uninstall = audio.installInteractionSounds();
       assert.equal(await audio.playInteractionSound(), true);
-      const source = sources.at(-1);
       hidden = true;
       document.dispatchEvent(new Event("visibilitychange"));
-      assert.equal(source.stops, 1);
+      assert.equal(players[0].paused, true);
       assert.equal(await audio.playInteractionSound(), false);
       hidden = false;
-      let finish;
-      context.state = "suspended";
-      context.resume = () => new Promise(resolve => { finish = () => { context.state = "running"; resolve(); }; });
+      const loading = deferred();
+      playResult = () => loading.promise;
       const pending = audio.playInteractionSound();
-      audio.setSoundEffectsEnabled(false);
-      finish();
+      await audio.setSoundEffectsEnabled(false);
       assert.equal(await pending, false);
+      loading.resolve();
+      await flush();
+      assert.equal(players[0].paused, true);
       uninstall();
     });
 
-    await t.test("one trusted click covers buttons, links, keyboard activation and iOS haptic forwarding", async () => {
+    await t.test("trusted controls and iOS forwarding produce one sound without changing actions", async () => {
       enableWithoutPreview();
       let click;
       const original = document.addEventListener.bind(document);
@@ -176,82 +175,63 @@ test("storefront click audio is optional, bounded and independent of shopping ac
       add.addEventListener("click", () => actions++);
       const dispatch = async (target, overrides = {}) => {
         now += 150;
-        const before = sources.length;
+        const before = players[0].plays;
         click({ target, isTrusted: true, button: 0, ...overrides });
         await flush();
-        return sources.length - before;
+        return players[0].plays - before;
       };
-      assert.equal(await dispatch(add.firstChild), 1);
-      add.click();
-      await flush();
-      assert.equal(actions, 1, "normal action still executes");
-      assert.equal(await dispatch(add, { isTrusted: false }), 0);
-      assert.equal(await dispatch(add, { button: 2 }), 0);
-      assert.equal(await dispatch(document.querySelector("a"), { detail: 0 }), 1, "keyboard activation works");
-      for (const selector of ['input[type="text"]', 'button[disabled]', 'button[aria-disabled]', '[data-click-sound="off"]']) {
-        assert.equal(await dispatch(document.querySelector(selector)), 0, selector);
-      }
-      assert.equal(await dispatch(document.querySelector(".haptic-tap-target__switch")), 1);
-      assert.equal(await dispatch(document.querySelector(".haptic-tap-target button"), { isTrusted: false }), 0);
-      uninstall();
-      spy.mock.restore();
+      try {
+        assert.equal(await dispatch(add.firstChild), 1);
+        add.click();
+        await flush();
+        assert.equal(actions, 1);
+        assert.equal(await dispatch(add, { isTrusted: false }), 0);
+        assert.equal(await dispatch(add, { button: 2 }), 0);
+        assert.equal(await dispatch(document.querySelector("a"), { detail: 0 }), 1);
+        for (const selector of ['input[type="text"]', 'button[disabled]', 'button[aria-disabled]', '[data-click-sound="off"]']) {
+          assert.equal(await dispatch(document.querySelector(selector)), 0, selector);
+        }
+        assert.equal(await dispatch(document.querySelector(".haptic-tap-target__switch")), 1);
+        assert.equal(await dispatch(document.querySelector(".haptic-tap-target button"), { isTrusted: false }), 0);
+      } finally { uninstall(); spy.mock.restore(); }
     });
 
-    await t.test("another tab muting stops sound and cleanup removes listeners", async () => {
+    await t.test("other tabs stop sound, and returning enabled users preload silently", async () => {
       enableWithoutPreview();
+      const before = players[0].plays;
       const uninstall = audio.installInteractionSounds();
+      assert.equal(players[0].plays, before);
       assert.equal(await audio.playInteractionSound(), true);
-      const source = sources.at(-1);
       storage.setItem(audio.SOUND_EFFECTS_STORAGE_KEY, "false");
       window.dispatchEvent(new window.StorageEvent("storage", { key: audio.SOUND_EFFECTS_STORAGE_KEY, newValue: "false" }));
-      assert.equal(source.stops, 1);
+      assert.equal(players[0].paused, true);
       uninstall();
-      enableWithoutPreview();
+      const pauses = players[0].pauses;
       window.dispatchEvent(new window.StorageEvent("storage", { key: audio.SOUND_EFFECTS_STORAGE_KEY }));
-      assert.equal(source.stops, 1, "uninstalled listeners no longer react");
+      assert.equal(players[0].pauses, pauses);
     });
 
-    await t.test("blocked browser audio and stop failures never throw into the UI", async () => {
+    await t.test("blocked playback, load errors and missing browser audio stay recoverable", async () => {
       enableWithoutPreview();
-      context.state = "suspended";
-      context.resume = () => Promise.reject(new Error("NotAllowedError"));
+      playResult = () => Promise.reject(new Error("NotAllowedError"));
       assert.equal(await audio.playInteractionSound(), false);
       now += 150;
-      context.state = "running";
-      assert.equal(await audio.playInteractionSound(), true);
-      sources.at(-1).stop = () => { throw new Error("Already stopped"); };
-      assert.doesNotThrow(() => audio.setSoundEffectsEnabled(false));
-      const Constructor = window.AudioContext;
-      window.AudioContext = undefined;
-      enableWithoutPreview();
+      playResult = () => { throw new Error("Media error"); };
       assert.equal(await audio.playInteractionSound(), false);
-      window.AudioContext = Constructor;
-    });
-
-    await t.test("returning shoppers prepare enabled audio before tapping without autoplay", async () => {
+      now += 150;
+      playResult = () => Promise.resolve();
+      const loads = players[0].loads;
+      players[0].error = { code: 2 };
+      assert.equal(await audio.playInteractionSound(), true);
+      assert.equal(players[0].loads, loads + 1);
+      await audio.setSoundEffectsEnabled(false);
       enableWithoutPreview();
-      const freshAudio = await import("../src/utils/interactionSound.js?warmup-check");
-      context.state = "suspended";
-      let resumes = 0;
-      context.resume = async () => { resumes++; context.state = "running"; };
-      const beforeFetch = fetches, beforeDecode = decodes, beforeStart = sources.length;
-      const uninstall = freshAudio.installInteractionSounds();
-      try {
-        await flush();
-        assert.equal(fetches, beforeFetch + 1);
-        assert.equal(decodes, beforeDecode + 1);
-        assert.equal(resumes, 0, "preparation does not bypass the user gesture");
-        assert.equal(sources.length, beforeStart, "loading the page is silent");
-        context.state = "running";
-        const played = freshAudio.playInteractionSound();
-        assert.equal(sources.length, beforeStart + 1, "prepared buffer is immediately usable");
-        assert.equal(await played, true);
-      } finally {
-        uninstall();
-      }
+      window.Audio = undefined;
+      assert.equal(await audio.playInteractionSound(), false);
+      window.Audio = Audio;
     });
   } finally {
-    audio.setSoundEffectsEnabled(false);
+    await audio.setSoundEffectsEnabled(false);
     window.happyDOM.abort();
     for (const [key, descriptor] of saved) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);

@@ -9,13 +9,12 @@ test("sound preference renders, persists and synchronizes in both storefront the
   const window = new Window({ url: "https://store.test/account" });
   const saved = new Map();
   let starts = 0;
-  const context = {
-    state: "running", currentTime: 0, destination: {},
-    decodeAudioData: async () => ({}),
-    createBufferSource: () => ({ connect() {}, disconnect() {}, start() { starts++; }, stop() { this.onended?.(); } }),
-    createGain: () => ({ gain: { setValueAtTime() {} }, connect() {}, disconnect() {} }),
+  let playResult = () => Promise.resolve();
+  window.Audio = class {
+    load() {}
+    pause() {}
+    play() { starts++; return playResult(); }
   };
-  window.AudioContext = class { constructor() { return context; } };
   Object.defineProperty(window.document, "hidden", { configurable: true, value: false });
   for (const [key, value] of Object.entries({
     window, document: window.document, navigator: window.navigator, HTMLElement: window.HTMLElement,
@@ -48,22 +47,43 @@ test("sound preference renders, persists and synchronizes in both storefront the
       assert.equal(button().textContent, "On");
       assert.equal(button().getAttribute("aria-pressed"), "true");
       assert.equal(window.localStorage.getItem(audio.SOUND_EFFECTS_STORAGE_KEY), "true");
+      await act(async () => host.querySelector('[aria-label="Test sound"]').click());
+      assert.match(host.querySelector('[role="status"]').textContent, /Sound started/);
       const beforeMute = starts;
       await act(async () => button().click());
       assert.equal(button().textContent, "Off");
       assert.equal(starts, beforeMute, "muting has no extra click preview");
     }
-    assert.equal(starts, 2, "enabling previews once in each theme");
+    assert.equal(starts, 4, "enabling and testing preview once in each theme");
 
     window.localStorage.setItem(audio.SOUND_EFFECTS_STORAGE_KEY, "true");
     await act(async () => window.dispatchEvent(new window.StorageEvent("storage", { key: audio.SOUND_EFFECTS_STORAGE_KEY, newValue: "true" })));
     assert.equal(button().textContent, "On", "other tabs update the toggle");
-    assert.equal(starts, 2, "cross-tab changes do not make a sound");
+    assert.equal(starts, 4, "cross-tab changes do not make a sound");
     await act(async () => root.unmount());
     root = createRoot(host);
     await act(async () => root.render(React.createElement(Setting)));
     assert.equal(button().textContent, "On", "saved preference survives remount");
-    assert.equal(starts, 2, "mount never previews automatically");
+    assert.equal(starts, 4, "mount never previews automatically");
+
+    playResult = () => Promise.reject(new Error("NotAllowedError"));
+    await act(async () => host.querySelector('[aria-label="Test sound"]').click());
+    assert.match(host.querySelector('[role="status"]').textContent, /Couldn’t play sound/);
+    assert.equal(host.querySelector('[aria-label="Test sound"]').disabled, false);
+
+    let finish;
+    playResult = () => new Promise(resolve => { finish = resolve; });
+    const before = starts;
+    await act(async () => {
+      host.querySelector('[aria-label="Test sound"]').click();
+      host.querySelector('[aria-label="Test sound"]').click();
+    });
+    assert.equal(starts, before + 1, "fast repeated Test taps share one request");
+    assert.equal(host.querySelector('[aria-label="Test sound"]').disabled, true);
+    await act(async () => button().click());
+    await act(async () => finish());
+    assert.equal(host.querySelector('[aria-label="Test sound"]'), null);
+    assert.equal(host.querySelector('[role="status"]').textContent, "Soft button clicks");
   } finally {
     if (root) await act(async () => root.unmount());
     uninstall?.();

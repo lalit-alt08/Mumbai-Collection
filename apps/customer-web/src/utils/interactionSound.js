@@ -1,5 +1,4 @@
 import safeStorage from "./safeStorage.js";
-import { getSharedAudioContext } from "./audioContext.js";
 
 export const SOUND_EFFECTS_STORAGE_KEY = "mumbai_sound_effects";
 const SOUND_EFFECTS_CHANGED = "mumbai-sound-effects-changed";
@@ -7,22 +6,42 @@ const CLICK_URL = new URL("../assets/sounds/click.mp3", import.meta.url).href;
 const CLICK_COOLDOWN_MS = 120;
 const MAX_CLICK_DELAY_MS = 200;
 const MAX_PREVIEW_DELAY_MS = 1500;
-const CLICK_VOLUME = 0.18;
-let encodedClip = null;
-let decodedClip = null;
-let readyClip = null;
-let activeSource = null;
-let requestSequence = 0;
+const CLICK_VOLUME = 0.35;
+let player = null;
+let pendingPlayback = null;
 let lastTapAt = -Infinity;
 
 export const getSoundEffectsEnabled = () => safeStorage.getItem(SOUND_EFFECTS_STORAGE_KEY) === "true";
 
-function stopClickSound() {
-  requestSequence += 1;
-  lastTapAt = -Infinity;
-  const source = activeSource;
-  activeSource = null;
-  try { source?.stop(); } catch { /* Audio must never interrupt the UI. */ }
+function stopClickSound(resetCooldown = true) {
+  const pending = pendingPlayback;
+  pendingPlayback = null;
+  if (pending) {
+    clearTimeout(pending.timer);
+    pending.resolve(false);
+  }
+  if (resetCooldown) lastTapAt = -Infinity;
+  try { player?.pause(); } catch { /* Audio must never interrupt shopping. */ }
+  try { if (player) player.currentTime = 0; } catch { /* Metadata may not be ready. */ }
+}
+
+function getPlayer() {
+  try {
+    if (typeof window === "undefined" || !window.Audio) return null;
+    if (!player) {
+      const audio = new window.Audio();
+      audio.preload = "auto";
+      audio.volume = CLICK_VOLUME;
+      audio.src = CLICK_URL;
+      audio.load();
+      player = audio;
+    } else if (player.error) {
+      player.load();
+    }
+    return player;
+  } catch {
+    return null;
+  }
 }
 
 export function subscribeToSoundEffects(onChange) {
@@ -37,94 +56,55 @@ export function subscribeToSoundEffects(onChange) {
   };
 }
 
-function loadEncodedClip() {
-  if (!encodedClip) {
-    encodedClip = Promise.resolve().then(() => fetch(CLICK_URL)).then(response => {
-      if (!response.ok) throw new Error("Click sound unavailable");
-      return response.arrayBuffer();
-    }).catch(() => { encodedClip = null; return null; });
-  }
-  return encodedClip;
-}
+export function playInteractionSound({ preview = false } = {}) {
+  if (!getSoundEffectsEnabled() || document.hidden) return Promise.resolve(false);
+  const now = performance.now();
+  if (!preview && now - lastTapAt < CLICK_COOLDOWN_MS) return Promise.resolve(false);
+  const audio = getPlayer();
+  if (!audio) return Promise.resolve(false);
+  const ready = audio.readyState >= 2;
+  stopClickSound();
+  lastTapAt = now;
 
-function loadDecodedClip(context) {
-  if (!decodedClip) {
-    decodedClip = loadEncodedClip().then(bytes => {
-      if (!bytes) throw new Error("Click sound unavailable");
-      return context.decodeAudioData(bytes.slice(0));
-    }).then(buffer => {
-      readyClip = buffer;
-      return buffer;
-    }).catch(() => { decodedClip = null; return null; });
-  }
-  return decodedClip;
-}
-
-function startClip(context, buffer) {
-  let source;
-  let gain;
-  try {
-    try { activeSource?.stop(); } catch { /* Already stopped by the browser. */ }
-    source = context.createBufferSource();
-    gain = context.createGain();
-    source.buffer = buffer;
-    gain.gain.setValueAtTime(CLICK_VOLUME, context.currentTime);
-    source.connect(gain);
-    gain.connect(context.destination);
-    source.onended = () => {
-      source.disconnect();
-      gain.disconnect();
-      if (activeSource === source) activeSource = null;
+  return new Promise(resolve => {
+    const pending = { resolve, timer: null };
+    pendingPlayback = pending;
+    const finish = played => {
+      // An old play() rejection must never pause a newer tap on the shared player.
+      if (pendingPlayback !== pending) return;
+      if (!played) { stopClickSound(false); return; }
+      pendingPlayback = null;
+      clearTimeout(pending.timer);
+      resolve(true);
     };
-    activeSource = source;
-    source.start();
-    return true;
-  } catch {
-    try { source?.disconnect(); gain?.disconnect(); } catch { /* Best effort. */ }
-    if (activeSource === source) activeSource = null;
-    return false;
-  }
-}
-
-export async function playInteractionSound({ preview = false } = {}) {
-  try {
-    if (!getSoundEffectsEnabled() || document.hidden) return false;
-    const now = performance.now();
-    if (now - lastTapAt < CLICK_COOLDOWN_MS) return false;
-    lastTapAt = now;
-    const sequence = ++requestSequence;
-    const context = getSharedAudioContext();
-    if (!context) return false;
-    // Start ready audio before React performs the button's potentially expensive action.
-    // Even awaiting an already resolved promise here drops clicks on slower phones.
-    if (readyClip && context.state === "running") return startClip(context, readyClip);
-
-    // Resume still happens inside a user gesture. Ordinary taps never queue stale feedback.
-    const resume = context.state === "running" ? Promise.resolve() : context.resume();
-    const [buffer] = await Promise.all([loadDecodedClip(context), resume]);
-    const maxDelay = preview ? MAX_PREVIEW_DELAY_MS : MAX_CLICK_DELAY_MS;
-    if (!buffer || sequence !== requestSequence || !getSoundEffectsEnabled() || document.hidden ||
-        context.state !== "running" || performance.now() - now > maxDelay) return false;
-    return startClip(context, buffer);
-  } catch {
-    return false;
-  }
+    // Ready media can briefly seek when replayed. Do not let a busy React action
+    // mistake its queued play notification for an audio download that stalled.
+    pending.timer = setTimeout(() => finish(false), preview || ready ? MAX_PREVIEW_DELAY_MS : MAX_CLICK_DELAY_MS);
+    try {
+      // Invoke native playback synchronously within the trusted user gesture.
+      // One cached media element also avoids AudioContext suspension/resume races.
+      const playback = audio.play();
+      Promise.resolve(playback).then(
+        () => finish(getSoundEffectsEnabled() && !document.hidden),
+        () => finish(false),
+      );
+    } catch {
+      finish(false);
+    }
+  });
 }
 
 export function setSoundEffectsEnabled(enabled) {
   safeStorage.setItem(SOUND_EFFECTS_STORAGE_KEY, Boolean(enabled));
   if (!enabled) stopClickSound();
   window.dispatchEvent(new Event(SOUND_EFFECTS_CHANGED));
-  // Enabling explicitly requests a preview, which may need to load the clip first.
-  if (enabled) return playInteractionSound({ preview: true });
+  return enabled ? playInteractionSound({ preview: true }) : Promise.resolve(false);
 }
 
 export function installInteractionSounds() {
   const onPreferenceChange = () => {
-    if (getSoundEffectsEnabled()) {
-      const context = getSharedAudioContext();
-      if (context) void loadDecodedClip(context);
-    } else stopClickSound();
+    if (getSoundEffectsEnabled()) getPlayer();
+    else stopClickSound();
   };
   const onClick = event => {
     if (!event.isTrusted || event.button > 0 || !getSoundEffectsEnabled()) return;
@@ -141,7 +121,6 @@ export function installInteractionSounds() {
   const onVisibility = () => { if (document.hidden) stopClickSound(); };
   const unsubscribe = subscribeToSoundEffects(onPreferenceChange);
   onPreferenceChange();
-  // Capture also observes controls whose React handlers stop propagation.
   document.addEventListener("click", onClick, true);
   document.addEventListener("visibilitychange", onVisibility);
   return () => {
