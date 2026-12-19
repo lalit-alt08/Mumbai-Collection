@@ -103,20 +103,20 @@ function Header({ isSearchActive, onSearchActiveChange }) {
           <div className="min-h-0 overflow-visible">
             {/* ================= CENTERED BRAND LOGO ABOVE SEARCH BAR ================= */}
             {!isSearchPage && (
-              <div className="mb-1.5 sm:mb-2 flex min-h-[40px] sm:min-h-[46px] md:min-h-[54px] items-center justify-center">
+              <div className="mb-1.5 sm:mb-2 flex min-h-[34px] sm:min-h-[40px] md:min-h-[46px] items-center justify-center">
                 <Link
                   to="/"
                   onClick={() => triggerHaptic("light")}
                   aria-label="Mumbai Collection Home"
-                  className="inline-flex max-w-[85%] sm:max-w-[82%] items-center justify-center shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#22499F]/50 rounded-lg"
+                  className="inline-flex max-w-[82%] items-center justify-center shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#22499F]/50 rounded-lg"
                 >
                   <img
-                    src={theme === "dark" ? "/logo-dark.png?v=20261219-5" : "/logo-light.png?v=20261219-5"}
+                    src={theme === "dark" ? "/logo-dark.png?v=20261219-6" : "/logo-light.png?v=20261219-6"}
                     alt="Mumbai Collection"
-                    width={theme === "dark" ? 944 : 948}
-                    height={theme === "dark" ? 96 : 159}
+                    width={952}
+                    height={160}
                     decoding="async"
-                    className="w-[235px] sm:w-[275px] md:w-[320px] max-w-full h-auto max-h-11 sm:max-h-12 md:max-h-14 object-contain select-none"
+                    className="w-[190px] sm:w-[225px] md:w-[260px] max-w-full h-auto max-h-9 sm:max-h-10 md:max-h-12 object-contain select-none"
                   />
                 </Link>
               </div>
