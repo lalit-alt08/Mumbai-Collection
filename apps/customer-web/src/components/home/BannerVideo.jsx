@@ -1,29 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { watchBannerPlayback } from "../../utils/bannerPlayback.js";
 
-const SLOW_CONNECTION = /^(slow-2g|2g|3g)$/;
-
-export default function BannerVideo({ src, active = true, reduceMotion, label, className, fallback, onEnded, onUnavailable, onAvailable }) {
+export default function BannerVideo({ src, active = true, label, className, fallback, onEnded, onUnavailable, onAvailable }) {
   const containerRef = useRef(null);
   const videoRef = useRef(null);
   const [inView, setInView] = useState(false);
   const [started, setStarted] = useState(false);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [preferImage] = useState(() => {
-    const connection = globalThis.navigator?.connection;
-    const useImageForNetwork = globalThis.__MUMBAI_BANNER_IMAGE_ONLY__ ??
-      (connection?.saveData === true || SLOW_CONNECTION.test(connection?.effectiveType));
-    const supportsMp4 = globalThis.document?.createElement("video").canPlayType?.("video/mp4");
-    return useImageForNetwork || supportsMp4 === "";
-  });
-  const canPlay = Boolean(src) && !reduceMotion && !preferImage && !failed;
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const canPlay = Boolean(src) && !failed;
 
   useEffect(() => {
     if (!active) return;
-    if (canPlay) onAvailable?.(src);
+    if (canPlay && !autoplayBlocked) onAvailable?.(src);
     else onUnavailable?.(src);
-  }, [active, canPlay, onUnavailable, onAvailable, src]);
+  }, [active, canPlay, autoplayBlocked, onUnavailable, onAvailable, src]);
 
   useEffect(() => {
     if (!canPlay) {
@@ -65,7 +57,8 @@ export default function BannerVideo({ src, active = true, reduceMotion, label, c
     return watchBannerPlayback(video, {
       isInView: () => active && inView,
       hasPlayed: ready,
-      onPlaying: () => setReady(true),
+      onPlaying: () => { setReady(true); setAutoplayBlocked(false); },
+      onAutoplayBlocked: () => { setReady(false); setAutoplayBlocked(true); },
       onFallback: () => setFailed(true),
     });
   }, [canPlay, active, inView, started, ready]);

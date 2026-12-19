@@ -1,10 +1,11 @@
-const STARTUP_TIMEOUT_MS = 6000;
+const STARTUP_TIMEOUT_MS = 30000;
 const STALL_TIMEOUT_MS = 10000;
 
-export function watchBannerPlayback(video, { isInView, hasPlayed, onPlaying, onFallback }, page = document, browser = window) {
+export function watchBannerPlayback(video, { isInView, hasPlayed, onPlaying, onFallback, onAutoplayBlocked }, page = document, browser = window) {
   let deadline;
   let disposed = false;
   let failed = false;
+  let autoplayBlocked = false;
   let lastPlaybackTime = video.currentTime;
 
   const canPlayNow = () => isInView() && page.visibilityState !== "hidden";
@@ -13,10 +14,24 @@ export function watchBannerPlayback(video, { isInView, hasPlayed, onPlaying, onF
     deadline = undefined;
   };
 
+  const clearGestureRetry = () => {
+    page.removeEventListener("click", retryAfterGesture, true);
+    page.removeEventListener("keydown", retryAfterGesture, true);
+  };
+
+  const retryAfterGesture = (event) => {
+    if (disposed || failed || !autoplayBlocked || event.isTrusted === false || !canPlayNow()) return;
+    if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+    autoplayBlocked = false;
+    clearGestureRetry();
+    syncPlayback();
+  };
+
   const showFallback = () => {
     if (disposed || failed) return;
     failed = true;
     clearDeadline();
+    clearGestureRetry();
     video.pause();
     video.removeAttribute("src");
     video.load();
@@ -24,13 +39,16 @@ export function watchBannerPlayback(video, { isInView, hasPlayed, onPlaying, onF
   };
 
   const handlePlaying = () => {
+    if (disposed || failed) return;
     hasPlayed = true;
+    autoplayBlocked = false;
     clearDeadline();
+    clearGestureRetry();
     onPlaying();
   };
 
   const watchForProgress = () => {
-    if (disposed || failed || !canPlayNow() || video.ended || deadline !== undefined) return;
+    if (disposed || failed || autoplayBlocked || !canPlayNow() || video.ended || deadline !== undefined) return;
     deadline = setTimeout(() => {
       deadline = undefined;
       if (canPlayNow() && !video.ended) showFallback();
@@ -46,7 +64,16 @@ export function watchBannerPlayback(video, { isInView, hasPlayed, onPlaying, onF
   };
 
   const handlePlayError = (error) => {
-    if (error?.name !== "AbortError" && canPlayNow()) showFallback();
+    if (disposed || failed || !canPlayNow() || error?.name === "AbortError") return;
+    if (error?.name === "NotAllowedError") {
+      // Battery saver or browser policy may require a real tap. Keep the video
+      // mounted and retry within that gesture instead of disabling it permanently.
+      autoplayBlocked = true;
+      clearDeadline();
+      page.addEventListener("click", retryAfterGesture, true);
+      page.addEventListener("keydown", retryAfterGesture, true);
+      onAutoplayBlocked?.();
+    } else showFallback();
   };
 
   const syncPlayback = () => {
@@ -82,6 +109,7 @@ export function watchBannerPlayback(video, { isInView, hasPlayed, onPlaying, onF
   return () => {
     disposed = true;
     clearDeadline();
+    clearGestureRetry();
     video.removeEventListener("playing", handlePlaying);
     video.removeEventListener("error", showFallback);
     video.removeEventListener("waiting", watchForProgress);

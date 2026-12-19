@@ -45,7 +45,7 @@ function HeroBanner({ data, prioritizeImage = true, borderBeam = false }) {
 
   const activeBanner = banners[activeSlideIndex];
   const activeVideoSrc = activeBanner?.media_type === "video" ? resolveMediaUrl(activeBanner.video_url) : "";
-  const waitForVideo = Boolean(activeVideoSrc && !reduceMotion && !unavailableVideos[activeVideoSrc]);
+  const waitForVideo = Boolean(activeVideoSrc && !unavailableVideos[activeVideoSrc]);
 
   useEffect(() => {
     if (!swiperInstance || swiperInstance.destroyed || !swiperInstance.autoplay) return;
@@ -129,7 +129,6 @@ function HeroBanner({ data, prioritizeImage = true, borderBeam = false }) {
               key={videoSrc}
               src={videoSrc}
               active={index === activeSlideIndex}
-              reduceMotion={reduceMotion}
               label={title}
               className={`${heroSize} relative w-full overflow-hidden rounded-[18px] sm:rounded-[22px] bg-[#F0F8E8]`}
               fallback={BannerImage}

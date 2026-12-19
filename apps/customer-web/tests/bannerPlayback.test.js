@@ -17,37 +17,39 @@ function setup(t) {
   });
   const onPlaying = t.mock.fn();
   const onFallback = t.mock.fn();
+  const onAutoplayBlocked = t.mock.fn();
   const watch = () => {
     t.after(watchBannerPlayback(video, {
       isInView: () => true,
       hasPlayed: false,
       onPlaying,
       onFallback,
+      onAutoplayBlocked,
     }, page, browser));
   };
-  return { page, browser, video, onPlaying, onFallback, watch };
+  return { page, browser, video, onPlaying, onFallback, onAutoplayBlocked, watch };
 }
 
-test("a video that starts after the old cutoff keeps playing", (t) => {
+test("a slow video can start after twenty-five seconds and keep playing", (t) => {
   const { video, onPlaying, onFallback, watch } = setup(t);
   watch();
 
-  t.mock.timers.tick(5000);
+  t.mock.timers.tick(25000);
   assert.equal(video.muted, true);
   assert.equal(onFallback.mock.callCount(), 0);
 
   video.dispatchEvent(new Event("playing"));
-  t.mock.timers.tick(5000);
+  t.mock.timers.tick(30000);
   assert.equal(onPlaying.mock.callCount(), 1);
   assert.equal(video.load.mock.callCount(), 0);
   assert.equal(onFallback.mock.callCount(), 0);
 });
 
-test("the startup budget stops a stalled request and switches to the image once", (t) => {
+test("the thirty-second startup budget stops a stalled request and switches to the image once", (t) => {
   const { video, onFallback, watch } = setup(t);
   watch();
 
-  t.mock.timers.tick(5999);
+  t.mock.timers.tick(29999);
   assert.equal(onFallback.mock.callCount(), 0);
   t.mock.timers.tick(1);
   video.dispatchEvent(new Event("error"));
@@ -57,14 +59,57 @@ test("the startup budget stops a stalled request and switches to the image once"
   assert.equal(onFallback.mock.callCount(), 1);
 });
 
-test("autoplay denial falls back immediately", async (t) => {
-  const { video, onFallback, watch } = setup(t);
+test("autoplay denial keeps the video available for a real tap instead of failing permanently", async (t) => {
+  const { video, page, onPlaying, onFallback, onAutoplayBlocked, watch } = setup(t);
   video.play.mock.mockImplementation(() => Promise.reject({ name: "NotAllowedError" }));
   watch();
   await Promise.resolve();
 
-  assert.equal(video.load.mock.callCount(), 1);
+  assert.equal(video.load.mock.callCount(), 0);
+  assert.equal(onFallback.mock.callCount(), 0);
+  assert.equal(onAutoplayBlocked.mock.callCount(), 1);
+  t.mock.timers.tick(30000);
+  assert.equal(onFallback.mock.callCount(), 0, "waiting for browser permission does not exhaust the load timer");
+
+  page.dispatchEvent(new Event("click"));
+  assert.equal(video.play.mock.callCount(), 1, "a synthetic click does not imitate permission");
+  video.play.mock.mockImplementation(function () { this.paused = false; return Promise.resolve(); });
+  const tap = new Event("click");
+  Object.defineProperty(tap, "isTrusted", { value: true });
+  page.dispatchEvent(tap);
+  assert.equal(video.play.mock.callCount(), 2);
+  video.dispatchEvent(new Event("playing"));
+  assert.equal(onPlaying.mock.callCount(), 1);
+  assert.equal(onFallback.mock.callCount(), 0);
+  page.dispatchEvent(tap);
+  assert.equal(video.play.mock.callCount(), 2, "playing videos no longer listen for retry taps");
+});
+
+test("an unavailable or invalid video still releases the carousel to its image", async (t) => {
+  const { video, onFallback, watch } = setup(t);
+  video.play.mock.mockImplementation(() => Promise.reject({ name: "NotSupportedError" }));
+  watch();
+  await Promise.resolve();
   assert.equal(onFallback.mock.callCount(), 1);
+});
+
+test("browser-denied video only retries while visible and re-arms after another denial", async (t) => {
+  const { video, page, onFallback, onAutoplayBlocked, watch } = setup(t);
+  video.play.mock.mockImplementation(() => Promise.reject({ name: "NotAllowedError" }));
+  watch();
+  await Promise.resolve();
+  const tap = new Event("click");
+  Object.defineProperty(tap, "isTrusted", { value: true });
+  page.visibilityState = "hidden";
+  page.dispatchEvent(tap);
+  assert.equal(video.play.mock.callCount(), 1);
+  page.visibilityState = "visible";
+  page.dispatchEvent(tap);
+  await Promise.resolve();
+  assert.equal(onAutoplayBlocked.mock.callCount(), 2);
+  page.dispatchEvent(tap);
+  assert.equal(video.play.mock.callCount(), 3);
+  assert.equal(onFallback.mock.callCount(), 0);
 });
 
 test("hidden tabs pause without falling back and resume on page return", (t) => {

@@ -8,7 +8,6 @@ const DEFAULT_BANNER_IMAGE = "/banners/welcome-thin-banner.webp";
 
 export default function MobileThinBanner({ banner, loading }) {
   const isMobile = useMediaQuery("(max-width: 767px)", true);
-  const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
   const [failedImage, setFailedImage] = useState(null);
 
@@ -37,7 +36,6 @@ export default function MobileThinBanner({ banner, loading }) {
     <BannerVideo
       key={videoSrc}
       src={videoSrc}
-      reduceMotion={reduceMotion}
       label={title}
       className="absolute inset-0"
       fallback={image}
