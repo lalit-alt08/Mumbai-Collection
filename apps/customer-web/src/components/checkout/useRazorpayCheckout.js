@@ -438,10 +438,7 @@ export function createRazorpayHandler({
                 activeOrderRef.current = null;
                 await refreshCart().catch(() => {});
                 if (!isSameUser()) return;
-                setError(
-                  checkRes.message ||
-                    "An item in your order went out of stock. Your payment has been refunded automatically."
-                );
+                setCheckoutOutcome(describePaymentStatus(checkRes).message);
                 return;
               }
               if (checkRes?.confirming || checkRes?.captured) {

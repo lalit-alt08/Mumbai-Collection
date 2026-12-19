@@ -156,7 +156,30 @@ const _findActiveCartIntentImpl = async (userId, fingerprint) => {
   const response = await wpClient.post('/wp-json/mumbai-auth/v1/payment-intent/get', {
     active_user_id: Number(userId), cart_fingerprint: fingerprint,
   });
+  if (!fingerprint && process.env.NODE_ENV === "production" && response.data?.account_checkout_checked !== true) {
+    throw new Error("WordPress account checkout lookup is unavailable");
+  }
   return response.data?.active_order_id || null;
+};
+
+const _prepareCustomerCartWriteImpl = async (userId) => {
+  const { data } = await wpClient.post("/wp-json/mumbai-auth/v1/payment-intent/get", {
+    active_user_id: Number(userId), prepare_cart_write: true,
+  });
+  if (data?.success !== true || data.cart_write_checked !== true) {
+    throw new Error("Could not verify cart checkout state");
+  }
+  return data.active_order_id || null;
+};
+
+const _hasNewerCheckoutImpl = async (rzpOrderId) => {
+  const { data } = await wpClient.post("/wp-json/mumbai-auth/v1/payment-intent/get", {
+    rzp_order_id: rzpOrderId, fresh: true, check_superseded: true,
+  });
+  if (data?.success !== true || typeof data.has_newer_checkout !== "boolean") {
+    throw new Error("Could not verify whether the checkout was superseded");
+  }
+  return data.has_newer_checkout;
 };
 
 const _createPaidOrderImpl = async (payload) => {
@@ -784,6 +807,8 @@ const wrapServiceExport = (name, impl) => {
 export const getOrCreateRefundOperation = wrapServiceExport("getOrCreateRefundOperation", _getOrCreateRefundOperationImpl);
 export const createPaidOrder = wrapServiceExport("createPaidOrder", _createPaidOrderImpl);
 export const findActiveCartIntent = wrapServiceExport("findActiveCartIntent", _findActiveCartIntentImpl);
+export const prepareCustomerCartWrite = wrapServiceExport("prepareCustomerCartWrite", _prepareCustomerCartWriteImpl);
+export const hasNewerCheckout = wrapServiceExport("hasNewerCheckout", _hasNewerCheckoutImpl);
 export const storePaymentIntent = wrapServiceExport("storePaymentIntent", _storePaymentIntentImpl);
 export const getPaymentIntent = wrapServiceExport("getPaymentIntent", _getPaymentIntentImpl);
 export const deletePaymentIntent = wrapServiceExport("deletePaymentIntent", _deletePaymentIntentImpl);

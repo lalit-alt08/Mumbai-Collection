@@ -180,6 +180,9 @@ test("Employee Business Permissions & Checkout/Finalizer Notification Suite", as
 
       storeHoursService.checkCheckoutStoreGuard = async () => ({ allowed: true });
       wp.get = async () => ({ data: { is_suspended: false, terms_required: false } });
+      _setWpClientForTesting({
+        post: async () => ({ data: { acquired: true, success: true, cart_write_checked: true, active_order_id: null } }),
+      });
 
       let nextUpstreamResponse = { status: 200, headers: {}, data: {} };
       const mockAxios = async () => nextUpstreamResponse;

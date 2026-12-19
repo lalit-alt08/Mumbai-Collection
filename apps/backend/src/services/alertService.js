@@ -30,6 +30,7 @@ const AUTOMATIC_REFUND_REASONS = {
   ITEM_OUT_OF_STOCK: "An item sold out during payment",
   FINALIZATION_TIMEOUT: "The order could not be confirmed before the recovery deadline",
   AMOUNT_MISMATCH: "The captured amount or currency did not match the checkout",
+  SUPERSEDED_CHECKOUT: "A cancelled checkout captured after a newer checkout was created",
 };
 
 export function getAutomaticRefundReason(errorReason) {

@@ -11979,6 +11979,7 @@ function mumbai_payment_intent_store(WP_REST_Request $request) {
     $now = gmdate('Y-m-d H:i:s');
 
     $user_id = isset($payload['user_id']) ? absint($payload['user_id']) : (isset($payload['customer_id']) ? absint($payload['customer_id']) : 0);
+    $payload['cart_revision'] = (string) get_user_meta($user_id, '_mumbai_cart_revision', true);
     $amount_paise = isset($payload['amount_paise']) ? absint($payload['amount_paise']) : (isset($payload['amount_in_paise']) ? absint($payload['amount_in_paise']) : (isset($payload['amount']) ? absint($payload['amount']) : 0));
     $cart_fingerprint = isset($payload['cart_fingerprint']) ? sanitize_text_field($payload['cart_fingerprint']) : '';
     $json_payload = wp_json_encode($payload);
@@ -12003,21 +12004,35 @@ function mumbai_payment_intent_store(WP_REST_Request $request) {
 
 function mumbai_payment_intent_get(WP_REST_Request $request) {
     global $wpdb;
+    $table = $wpdb->prefix . 'mumbai_payment_intents';
     if ($request->get_param('active_user_id')) {
+        $user_id = absint($request->get_param('active_user_id'));
+        $fingerprint = sanitize_text_field($request->get_param('cart_fingerprint') ?? '');
+        $where = $fingerprint === '' ? '' : $wpdb->prepare(' AND cart_fingerprint = %s', $fingerprint);
         $active = $wpdb->get_var($wpdb->prepare(
-            "SELECT rzp_order_id FROM {$wpdb->prefix}mumbai_payment_intents WHERE user_id = %d AND cart_fingerprint = %s AND ((status = 'created' AND created_at >= UTC_TIMESTAMP() - INTERVAL 15 MINUTE) OR status IN ('paid', 'orphan_payment', 'quarantined', 'refund_pending', 'refund_failed', 'refund_escalated', 'reconciliation_escalated', 'amount_mismatch')) ORDER BY created_at DESC LIMIT 1",
-            absint($request->get_param('active_user_id')),
-            sanitize_text_field($request->get_param('cart_fingerprint'))
-        ));
+            "SELECT rzp_order_id FROM {$table}
+             WHERE user_id = %d AND status IN ('created', 'paid', 'orphan_payment', 'quarantined',
+                 'refund_pending', 'refund_failed', 'refund_escalated', 'reconciliation_escalated', 'amount_mismatch')",
+            $user_id
+        ) . $where . " ORDER BY created_at DESC, rzp_order_id DESC LIMIT 1");
         if ($wpdb->last_error) return new WP_Error('intent_lookup_failed', 'Payment session lookup unavailable.', ['status' => 503]);
-        return rest_ensure_response(['success' => true, 'active_order_id' => $active ?: null]);
+        $prepare_write = $request->get_param('prepare_cart_write') === true;
+        // The caller holds the same account lease as checkout creation and payment finalization.
+        if ($prepare_write && !$active && !update_user_meta($user_id, '_mumbai_cart_revision', wp_generate_uuid4())) {
+            return new WP_Error('cart_revision_unavailable', 'Could not prepare the cart update.', ['status' => 503]);
+        }
+        return rest_ensure_response([
+            'success' => true,
+            'active_order_id' => $active ?: null,
+            'account_checkout_checked' => $fingerprint === '',
+            'cart_write_checked' => $prepare_write,
+        ]);
     }
     $rzp_order_id = sanitize_text_field($request->get_param('rzp_order_id'));
     if (empty($rzp_order_id)) {
         return new WP_Error('missing_params', 'rzp_order_id is required.', ['status' => 400]);
     }
 
-    $table = $wpdb->prefix . 'mumbai_payment_intents';
     $row = null;
     if ($wpdb->get_var("SHOW TABLES LIKE '{$table}'") === $table) {
         $row = $wpdb->get_row($wpdb->prepare("SELECT * FROM {$table} WHERE rzp_order_id = %s", $rzp_order_id), ARRAY_A);
@@ -12040,6 +12055,38 @@ function mumbai_payment_intent_get(WP_REST_Request $request) {
     }
 
     if ($wpdb->last_error) return new WP_Error('intent_lookup_failed', 'Could not read payment state.', ['status' => 503]);
+    if ($request->get_param('check_superseded') === true) {
+        if (!$row || !in_array($row['status'], ['cancelled', 'abandoned'], true)) {
+            return new WP_Error('checkout_state_changed', 'Could not verify the cancelled checkout.', ['status' => 409]);
+        }
+        $later = $wpdb->get_var($wpdb->prepare(
+            "SELECT rzp_order_id FROM {$table}
+             WHERE user_id = %d AND created_at > %s AND status <> 'test_archived' LIMIT 1",
+            $row['user_id'], $row['created_at']
+        ));
+        if ($wpdb->last_error) return new WP_Error('intent_lookup_failed', 'Could not check for a later checkout.', ['status' => 503]);
+        if ($later) return rest_ensure_response(['success' => true, 'has_newer_checkout' => true]);
+
+        // SQL timestamps have second precision. Compare the checkout timestamps
+        // recorded by Node when two checkouts were created in the same second.
+        $same_second = $wpdb->get_col($wpdb->prepare(
+            "SELECT checkout_payload FROM {$table} WHERE user_id = %d AND created_at = %s
+             AND rzp_order_id <> %s AND status <> 'test_archived'",
+            $row['user_id'], $row['created_at'], $rzp_order_id
+        ));
+        if ($wpdb->last_error) return new WP_Error('intent_lookup_failed', 'Could not check checkout timing.', ['status' => 503]);
+        foreach ($same_second as $json) {
+            $other = json_decode($json ?? '', true);
+            if (!is_int($intent['created_at'] ?? null) || !is_int($other['created_at'] ?? null) ||
+                $other['created_at'] === $intent['created_at']) {
+                return new WP_Error('checkout_order_uncertain', 'Could not determine checkout order.', ['status' => 503]);
+            }
+            if ($other['created_at'] > $intent['created_at']) {
+                return rest_ensure_response(['success' => true, 'has_newer_checkout' => true]);
+            }
+        }
+        return rest_ensure_response(['success' => true, 'has_newer_checkout' => false]);
+    }
     if (!$intent && !$request->get_param('fresh')) {
         $intent = get_transient('_mumbai_pay_' . $rzp_order_id);
     }
@@ -12669,16 +12716,20 @@ function mumbai_cart_clear(WP_REST_Request $request) {
     try {
         global $wpdb;
         $table = $wpdb->prefix . 'mumbai_payment_intents';
-        $checkout_created_at = $wpdb->get_var($wpdb->prepare(
-            "SELECT created_at FROM {$table} WHERE rzp_order_id = %s AND user_id = %d AND status = 'order_created'",
+        $completed_checkout = $wpdb->get_row($wpdb->prepare(
+            "SELECT created_at, checkout_payload FROM {$table} WHERE rzp_order_id = %s AND user_id = %d AND status = 'order_created'",
             $rzp_order_id, $user_id
-        ));
+        ), ARRAY_A);
         if ($wpdb->last_error) throw new \RuntimeException('Could not verify the completed checkout.');
-        if (!$checkout_created_at) return rest_ensure_response(['success' => true, 'cleared' => false]);
+        if (!$completed_checkout) return rest_ensure_response(['success' => true, 'cleared' => false]);
+        $payload = json_decode($completed_checkout['checkout_payload'] ?? '', true);
+        if (($payload['cart_revision'] ?? null) !== (string) get_user_meta($user_id, '_mumbai_cart_revision', true)) {
+            return rest_ensure_response(['success' => true, 'cleared' => false]);
+        }
 
         $other_checkout = $wpdb->get_var($wpdb->prepare(
             "SELECT rzp_order_id FROM {$table} WHERE user_id = %d AND created_at >= %s AND rzp_order_id <> %s LIMIT 1",
-            $user_id, $checkout_created_at, $rzp_order_id
+            $user_id, $completed_checkout['created_at'], $rzp_order_id
         ));
         if ($wpdb->last_error) throw new \RuntimeException('Could not check for a newer checkout.');
         if ($other_checkout) return rest_ensure_response(['success' => true, 'cleared' => false]);

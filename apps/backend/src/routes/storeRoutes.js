@@ -14,6 +14,8 @@ import { validateDeliveryAddress } from "../controllers/addressController.js";
 import { MIN_ORDER_VALUE_INR, sendCartTokenMismatch } from "../utils/paymentCheckoutUtils.js";
 import api from "../config/woocommerce.js";
 import wp from "../services/wordpress.js";
+import paymentIntentService from "../services/paymentIntentService.js";
+import { acquireCustomerCartLease } from "../services/paymentLease.js";
 
 const router = express.Router();
 
@@ -156,153 +158,178 @@ export async function proxyStoreApi(req, res) {
     }
   }
 
-  // Server-side enforcement for checkout order creation
-  let checkoutCartItems = [];
-
-  // /checkout/{id} can also process payment for an existing WooCommerce order.
-  if (isCheckoutPath && !isReadRequest) {
-    try {
-      const eligibility = await wp.get(`/wp-json/mumbai-auth/v1/internal/customer-suspension/${sessionData.userId}`, { timeout: 8000 });
-      if (typeof eligibility.data?.terms_required !== "boolean" || typeof eligibility.data?.is_suspended !== "boolean") {
-        throw new Error("Checkout eligibility unavailable");
-      }
-      if (eligibility.data.is_suspended) {
-        return res.status(403).json({ success: false, code: "CUSTOMER_SUSPENDED", message: "Your account is currently suspended and you cannot place new orders." });
-      }
-      if (eligibility.data.terms_required) {
-        return res.status(403).json({ success: false, code: "TERMS_ACCEPTANCE_REQUIRED", message: "Please accept the terms to continue checkout." });
-      }
-    } catch (error) {
-      logError(req, error, "Unable to verify checkout eligibility");
-      return res.status(503).json({ success: false, code: "CHECKOUT_ELIGIBILITY_UNAVAILABLE", message: "Unable to verify checkout eligibility. Please try again." });
-    }
-  }
-
-  if (isCheckoutRequest) {
-    if (!req.body?.payment_method || String(req.body.payment_method).toLowerCase() === "cod") {
-      return res.status(400).json({ success: false, code: "PAYMENT_METHOD_UNAVAILABLE", message: "Cash on delivery is no longer available. Please pay online." });
-    }
-    const expectedTotal = req.headers["x-mumbai-expected-total"];
-    if (expectedTotal !== undefined) {
-      if (!/^(0|[1-9][0-9]{0,11})$/.test(String(expectedTotal))) {
-        return res.status(400).json({ success: false, code: "INVALID_CHECKOUT_TOTAL", message: "Please review your cart before continuing." });
-      }
-      try {
-        const capability = await storeUpstreamAxios.get(`${WP_BASE_URL}/wp-json/mumbai-auth/v1/checkout-total-capability`, { httpAgent, httpsAgent, timeout: 4000 });
-        if (capability.data?.version !== 1) throw new Error("Checkout total validation unavailable");
-      } catch (_) {
-        return res.status(503).json({ success: false, code: "CHECKOUT_TOTAL_UNAVAILABLE", message: "Checkout is temporarily unavailable. Please try again shortly." });
-      }
-    }
-    // 1. Authoritative Store Hours Guard (Asia/Kolkata)
-    const storeGuard = await storeHoursService.checkCheckoutStoreGuard(
-      lastKnownStoreStatus,
-      (val) => { lastKnownStoreStatus = val; }
-    );
-    if (!storeGuard.allowed) {
-      return res.status(storeGuard.statusCode).json(storeGuard.payload);
-    }
-
-    if (sessionData.isSuspended) {
-      return res.status(403).json({
-        success: false,
-        code: "CUSTOMER_SUSPENDED",
-        message: "Your account is currently suspended and you cannot place new orders.",
-      });
-    }
-
-    const payloadPhone =
-      req.body?.billing_address?.phone ||
-      req.body?.shipping_address?.phone ||
-      req.body?.phone;
-    const rawDigits = typeof payloadPhone === "string" ? payloadPhone.replace(/\D/g, "") : "";
-    const cleanPhone = rawDigits.length === 12 && rawDigits.startsWith("91") ? rawDigits.slice(2) : rawDigits;
-    const isPayloadPhoneValid = /^[6-9]\d{9}$/.test(cleanPhone);
-
-    if (!sessionData.isPhoneVerified) {
-      return res.status(403).json({
-        success: false,
-        code: "PHONE_NOT_VERIFIED",
-        message: "Please enter your mobile number in your profile before placing an order.",
-      });
-    }
-
-    const deliveryAddress = req.body?.shipping_address || req.body?.billing_address;
-    const deliveryValidation = validateDeliveryAddress(deliveryAddress);
-    if (!deliveryValidation.valid) {
-      return res.status(400).json({
-        success: false,
-        code: "INVALID_DELIVERY_ADDRESS",
-        message: deliveryValidation.message,
-      });
-    }
-
-    if (req.body?.billing_address) {
-      const billingValidation = validateDeliveryAddress(req.body.billing_address);
-      if (!billingValidation.valid) {
-        return res.status(400).json({
-          success: false,
-          code: "INVALID_BILLING_ADDRESS",
-          message: billingValidation.message,
-        });
-      }
-    }
-    try {
-      const cartRes = await storeUpstreamAxios.get(`${WP_BASE_URL}/wp-json/wc/store/v1/cart`, {
-        headers: cartHeaders,
-        httpAgent,
-        httpsAgent,
-        timeout: 10000,
-      });
-
-      const cart = cartRes.data;
-      if (!cart?.items || cart.items.length === 0) {
-        return res.status(400).json({
-          success: false,
-          code: "EMPTY_CART",
-          message: "Your cart is empty.",
-        });
-      }
-      checkoutCartItems = cart.items;
-
-      const itemsSubtotal = cart.totals?.total_items
-        ? Number(cart.totals.total_items) / 100
-        : (Array.isArray(cart.items)
-            ? cart.items.reduce(
-                (sum, item) =>
-                  sum +
-                  (Number(item.totals?.line_subtotal) ||
-                    Number(item.totals?.line_total) ||
-                    0),
-                0
-              ) / 100
-            : 0);
-
-      if (itemsSubtotal < MIN_ORDER_VALUE_INR) {
-        const shortfall = Math.max(0, MIN_ORDER_VALUE_INR - itemsSubtotal);
-        return res.status(400).json({
-          success: false,
-          code: "MIN_ORDER_VALUE",
-          message: `Minimum product order value of ₹${MIN_ORDER_VALUE_INR} is required. Please add ₹${shortfall} more.`,
-        });
-      }
-    } catch (cartErr) {
-      logError(req, cartErr, "[StoreGateway] Authoritative cart validation failed before checkout");
-      return res.status(502).json({
-        success: false,
-        code: "CART_FETCH_FAILED",
-        message: "Unable to verify cart contents before checkout. Please try again.",
-      });
-    }
-  }
-
-  const forwardHeaders = { ...cartHeaders };
-  if (req.headers["content-type"]) forwardHeaders["Content-Type"] = req.headers["content-type"];
-  if (isCheckoutRequest && req.headers["x-mumbai-expected-total"]) {
-    forwardHeaders["X-Mumbai-Expected-Total"] = req.headers["x-mumbai-expected-total"];
-  }
-
+  let cartLease;
   try {
+    // Server-side enforcement for checkout order creation
+    let checkoutCartItems = [];
+
+    // /checkout/{id} can also process payment for an existing WooCommerce order.
+    if (isCheckoutPath && !isReadRequest) {
+      try {
+        const eligibility = await wp.get(`/wp-json/mumbai-auth/v1/internal/customer-suspension/${sessionData.userId}`, { timeout: 8000 });
+        if (typeof eligibility.data?.terms_required !== "boolean" || typeof eligibility.data?.is_suspended !== "boolean") {
+          throw new Error("Checkout eligibility unavailable");
+        }
+        if (eligibility.data.is_suspended) {
+          return res.status(403).json({ success: false, code: "CUSTOMER_SUSPENDED", message: "Your account is currently suspended and you cannot place new orders." });
+        }
+        if (eligibility.data.terms_required) {
+          return res.status(403).json({ success: false, code: "TERMS_ACCEPTANCE_REQUIRED", message: "Please accept the terms to continue checkout." });
+        }
+      } catch (error) {
+        logError(req, error, "Unable to verify checkout eligibility");
+        return res.status(503).json({ success: false, code: "CHECKOUT_ELIGIBILITY_UNAVAILABLE", message: "Unable to verify checkout eligibility. Please try again." });
+      }
+    }
+
+    if (isCheckoutRequest) {
+      if (!req.body?.payment_method || String(req.body.payment_method).toLowerCase() === "cod") {
+        return res.status(400).json({ success: false, code: "PAYMENT_METHOD_UNAVAILABLE", message: "Cash on delivery is no longer available. Please pay online." });
+      }
+      const expectedTotal = req.headers["x-mumbai-expected-total"];
+      if (expectedTotal !== undefined) {
+        if (!/^(0|[1-9][0-9]{0,11})$/.test(String(expectedTotal))) {
+          return res.status(400).json({ success: false, code: "INVALID_CHECKOUT_TOTAL", message: "Please review your cart before continuing." });
+        }
+        try {
+          const capability = await storeUpstreamAxios.get(`${WP_BASE_URL}/wp-json/mumbai-auth/v1/checkout-total-capability`, { httpAgent, httpsAgent, timeout: 4000 });
+          if (capability.data?.version !== 1) throw new Error("Checkout total validation unavailable");
+        } catch (_) {
+          return res.status(503).json({ success: false, code: "CHECKOUT_TOTAL_UNAVAILABLE", message: "Checkout is temporarily unavailable. Please try again shortly." });
+        }
+      }
+      // 1. Authoritative Store Hours Guard (Asia/Kolkata)
+      const storeGuard = await storeHoursService.checkCheckoutStoreGuard(
+        lastKnownStoreStatus,
+        (val) => { lastKnownStoreStatus = val; }
+      );
+      if (!storeGuard.allowed) {
+        return res.status(storeGuard.statusCode).json(storeGuard.payload);
+      }
+
+      if (sessionData.isSuspended) {
+        return res.status(403).json({
+          success: false,
+          code: "CUSTOMER_SUSPENDED",
+          message: "Your account is currently suspended and you cannot place new orders.",
+        });
+      }
+
+      const payloadPhone =
+        req.body?.billing_address?.phone ||
+        req.body?.shipping_address?.phone ||
+        req.body?.phone;
+      const rawDigits = typeof payloadPhone === "string" ? payloadPhone.replace(/\D/g, "") : "";
+      const cleanPhone = rawDigits.length === 12 && rawDigits.startsWith("91") ? rawDigits.slice(2) : rawDigits;
+      const isPayloadPhoneValid = /^[6-9]\d{9}$/.test(cleanPhone);
+
+      if (!sessionData.isPhoneVerified) {
+        return res.status(403).json({
+          success: false,
+          code: "PHONE_NOT_VERIFIED",
+          message: "Please enter your mobile number in your profile before placing an order.",
+        });
+      }
+
+      const deliveryAddress = req.body?.shipping_address || req.body?.billing_address;
+      const deliveryValidation = validateDeliveryAddress(deliveryAddress);
+      if (!deliveryValidation.valid) {
+        return res.status(400).json({
+          success: false,
+          code: "INVALID_DELIVERY_ADDRESS",
+          message: deliveryValidation.message,
+        });
+      }
+
+      if (req.body?.billing_address) {
+        const billingValidation = validateDeliveryAddress(req.body.billing_address);
+        if (!billingValidation.valid) {
+          return res.status(400).json({
+            success: false,
+            code: "INVALID_BILLING_ADDRESS",
+            message: billingValidation.message,
+          });
+        }
+      }
+    }
+
+    if ((isCartPath || isCheckoutPath) && !isReadRequest && cartHeaders.Cookie &&
+        sessionData?.valid && rolesMatchAuthContext("customer", sessionData.roles)) {
+      const customerId = sessionData.userId;
+      cartLease = await acquireCustomerCartLease(customerId);
+      if (!cartLease) {
+        return res.status(409).json({
+          success: false, code: "CART_UPDATE_IN_PROGRESS", message: "Your cart is being updated. Try again in a moment.",
+        });
+      }
+      const pendingOrderId = await paymentIntentService.prepareCustomerCartWrite(customerId);
+      if (pendingOrderId) {
+        return res.status(409).json({
+          success: false,
+          code: "PENDING_CHECKOUT",
+          razorpay_order_id: pendingOrderId,
+          customer_id: customerId,
+          message: "Check your previous payment before changing your cart.",
+        });
+      }
+    }
+
+    if (isCheckoutRequest) {
+      try {
+        const cartRes = await storeUpstreamAxios.get(`${WP_BASE_URL}/wp-json/wc/store/v1/cart`, {
+          headers: cartHeaders,
+          httpAgent,
+          httpsAgent,
+          timeout: 10000,
+        });
+
+        const cart = cartRes.data;
+        if (!cart?.items || cart.items.length === 0) {
+          return res.status(400).json({
+            success: false,
+            code: "EMPTY_CART",
+            message: "Your cart is empty.",
+          });
+        }
+        checkoutCartItems = cart.items;
+
+        const itemsSubtotal = cart.totals?.total_items
+          ? Number(cart.totals.total_items) / 100
+          : (Array.isArray(cart.items)
+              ? cart.items.reduce(
+                  (sum, item) =>
+                    sum +
+                    (Number(item.totals?.line_subtotal) ||
+                      Number(item.totals?.line_total) ||
+                      0),
+                  0
+                ) / 100
+              : 0);
+
+        if (itemsSubtotal < MIN_ORDER_VALUE_INR) {
+          const shortfall = Math.max(0, MIN_ORDER_VALUE_INR - itemsSubtotal);
+          return res.status(400).json({
+            success: false,
+            code: "MIN_ORDER_VALUE",
+            message: `Minimum product order value of ₹${MIN_ORDER_VALUE_INR} is required. Please add ₹${shortfall} more.`,
+          });
+        }
+      } catch (cartErr) {
+        logError(req, cartErr, "[StoreGateway] Authoritative cart validation failed before checkout");
+        return res.status(502).json({
+          success: false,
+          code: "CART_FETCH_FAILED",
+          message: "Unable to verify cart contents before checkout. Please try again.",
+        });
+      }
+    }
+
+    const forwardHeaders = { ...cartHeaders };
+    if (req.headers["content-type"]) forwardHeaders["Content-Type"] = req.headers["content-type"];
+    if (isCheckoutRequest && req.headers["x-mumbai-expected-total"]) {
+      forwardHeaders["X-Mumbai-Expected-Total"] = req.headers["x-mumbai-expected-total"];
+    }
+
     const requestTimeoutMs = isCheckoutRequest ? 25000 : 10000;
     const readAbortController = isReadRequest ? new AbortController() : null;
     let readTimeoutId = null;
@@ -321,6 +348,7 @@ export async function proxyStoreApi(req, res) {
 
     let response;
     try {
+      await cartLease?.refresh();
       response = await storeUpstreamAxios({
         method: req.method,
         url: targetUrl,
@@ -515,6 +543,8 @@ export async function proxyStoreApi(req, res) {
       message: "Store service is temporarily unavailable. Please try again.",
       code: "store_gateway_error",
     });
+  } finally {
+    await cartLease?.release();
   }
 }
 

@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { acquirePaymentLease } from "./paymentLease.js";
+import { acquireCustomerCartLease, acquirePaymentLease } from "./paymentLease.js";
 import api from "../config/woocommerce.js";
 import { logger } from "../utils/logger.js";
 import { serverCache } from "../utils/memoryCache.js";
@@ -25,10 +25,17 @@ import {
   paymentOwnershipFailure,
   verifiedPaymentMetadata,
   formatPaiseAsRupees,
-  deleteActiveCartIntentId,
 } from "../utils/paymentCheckoutUtils.js";
 
 const ORDER_STATUS_TERMINAL = new Set(["refunded", "cancelled", "failed", "trash"]);
+const paymentConfirming = () => ({
+  success: false,
+  status: 503,
+  confirming: true,
+  paid: true,
+  captured: true,
+  message: "Payment received · Confirming your order",
+});
 
 const hasOrderMetaFlag = (order, key, expectedValue = "yes") => {
   const meta = Array.isArray(order?.meta_data) ? order.meta_data : [];
@@ -240,7 +247,7 @@ export const finalizePaymentAndCreateOrder = async ({
   const lockAcquired = Boolean(lease);
   if (!lockAcquired) {
     // Check if concurrent thread already created and verified the order
-    const existing = await findOrderByRazorpayOrderId(rzpOrderId);
+    const existing = await findOrderByRazorpayOrderId(rzpOrderId).catch(() => null);
     if (existing) {
       const existingStatus = String(existing.status || "").toLowerCase();
       if (existingStatus === "refunded") {
@@ -461,8 +468,6 @@ export const finalizePaymentAndCreateOrder = async ({
         details: { capturedAmountPaise: capturedPaise, wcTotalPaise, wcCurrency, wcOrderId: existingOrder.id },
       });
       if (reservationId) await releaseCheckoutStock(reservationId);
-      const cId = freshIntent?.customer_id || existingCustomerId;
-      if (cId && freshIntent?.cart_fingerprint) await deleteActiveCartIntentId(cId, freshIntent.cart_fingerprint);
       return {
         success: true,
         order_id: existingOrder.id,
@@ -502,11 +507,8 @@ export const finalizePaymentAndCreateOrder = async ({
         capturedAmountPaise: capturedPaise,
       });
       if (reservationId) await releaseCheckoutStock(reservationId);
-      if (intentSynced && customerIdToClean) {
+      if (intentSynced && customerIdToClean && cartLease && await cartLease.isHeld()) {
         await paymentIntentService.clearCustomerWcCart(customerIdToClean, freshIntent.cart_snapshot, rzpOrderId);
-      }
-      if (customerIdToClean && freshIntent?.cart_fingerprint) {
-        await deleteActiveCartIntentId(customerIdToClean, freshIntent.cart_fingerprint);
       }
     }
 
@@ -525,9 +527,24 @@ export const finalizePaymentAndCreateOrder = async ({
     };
   };
 
+  let cartLease;
   try {
-    // 4. Idempotency Check (Double-checked inside lock)
-    const existingOrder = await findOrderByRazorpayOrderId(rzpOrderId);
+    let intent;
+    let existingOrder;
+    try {
+      intent = await paymentIntentService.getPaymentIntent(rzpOrderId, { fresh: true });
+      if (intent?.customer_id && expectedCustomerId && Number(intent.customer_id) !== Number(expectedCustomerId)) {
+        return paymentOwnershipFailure();
+      }
+      if (intent?.customer_id) {
+        cartLease = await acquireCustomerCartLease(intent.customer_id);
+        if (!cartLease) return paymentConfirming();
+      }
+      existingOrder = await findOrderByRazorpayOrderId(rzpOrderId);
+    } catch (err) {
+      logger.warn({ rzpOrderId, err: err.message }, "[Payment Finalize] Order or account state unavailable");
+      return paymentConfirming();
+    }
     if (existingOrder) {
       logger.info(
         { wc_order_id: existingOrder.id, rzpOrderId, source },
@@ -536,37 +553,26 @@ export const finalizePaymentAndCreateOrder = async ({
       return await settleVerifiedExistingOrder(existingOrder);
     }
 
-    // 5. Retrieve Stored Payment Intent
-    const intent = await paymentIntentService.getPaymentIntent(rzpOrderId, { fresh: true });
-    if (intent?.wc_order_id && intent.status !== "order_created") {
-      const { data: linkedOrder } = await api.get(`orders/${encodeURIComponent(intent.wc_order_id)}`);
-      const linkedGatewayId = linkedOrder?.meta_data?.find(({ key }) => key === "_razorpay_order_id")?.value;
+    // A durable WooCommerce link prevents a second order or a refund while that order is unavailable.
+    if (intent?.wc_order_id) {
+      let linkedOrder;
+      try {
+        ({ data: linkedOrder } = await api.get(`orders/${encodeURIComponent(intent.wc_order_id)}`));
+      } catch (err) {
+        logger.warn({ rzpOrderId, wcOrderId: intent.wc_order_id, err: err.message }, "[Payment Finalize] Linked order lookup unavailable");
+        return paymentConfirming();
+      }
+      const linkedGatewayId = Array.isArray(linkedOrder?.meta_data)
+        ? linkedOrder.meta_data.find((entry) => entry?.key === "_razorpay_order_id")?.value
+        : null;
       if (Number(linkedOrder?.id) === Number(intent.wc_order_id) &&
           Number(linkedOrder?.customer_id) === Number(intent.customer_id) &&
           linkedGatewayId === rzpOrderId) {
         return await settleVerifiedExistingOrder(linkedOrder);
       }
-      return { success: false, status: 503, confirming: true, message: "Payment received · Confirming your order" };
+      return paymentConfirming();
     }
-    if (intent && intent.status === "order_created" && intent.wc_order_id) {
-      logger.info(
-        { wc_order_id: intent.wc_order_id, rzpOrderId, source },
-        "[Payment Finalize] Intent already in order_created state — returning idempotent success"
-      );
-      await ensureOrderCreatedNotification({
-        orderId: Number(intent.wc_order_id),
-        total: intent.amount_in_paise ? formatPaiseAsRupees(intent.amount_in_paise) : null,
-        status: "processing",
-      });
-      return {
-        success: true,
-        order_id: Number(intent.wc_order_id),
-        order_number: intent.wc_order_id,
-        orderStatus: "processing",
-        message: "Payment already verified.",
-        _idempotent: true,
-      };
-    }
+    if (intent?.status === "order_created") return paymentConfirming();
     if (!intent) {
       // Legacy order check: if notes contain a wc_order_id created before this deployment
       const legacyOrderId = rzpPayment.notes?.wc_order_id;
@@ -691,7 +697,19 @@ export const finalizePaymentAndCreateOrder = async ({
       };
     }
 
-    if (intent.status !== "paid" || !intent.first_paid_at) {
+    let superseded = false;
+    if (["cancelled", "abandoned"].includes(intent.status)) {
+      try {
+        if (!cartLease) return paymentConfirming();
+        superseded = await paymentIntentService.hasNewerCheckout(rzpOrderId);
+      } catch (err) {
+        logger.warn({ rzpOrderId, err: err.message }, "[Payment Finalize] Could not verify cancelled checkout history");
+        return paymentConfirming();
+      }
+    }
+
+    if (!superseded && (intent.status !== "paid" || !intent.first_paid_at)) {
+      await cartLease?.refresh();
       const tracked = await updatePaymentIntentStatus({
         rzpOrderId,
         fromStatus: intent.status,
@@ -739,13 +757,13 @@ export const finalizePaymentAndCreateOrder = async ({
     let stockValid = true;
     const retryExpired = Boolean(intent.first_paid_at) &&
       Date.now() - Date.parse(String(intent.first_paid_at).replace(" ", "T") + "Z") >= 15 * 60 * 1000;
-    if (retryExpired || paymentMismatch) stockValid = false;
+    if (retryExpired || paymentMismatch || superseded) stockValid = false;
 
     // Reacquire/renew the durable hold before finalization. A captured payment
     // without a valid hold must never be finalized as a successful order.
     const reservationId = intent.stock_reservation_id || intent.checkout_payload?.stock_reservation_id || crypto.randomUUID();
     try {
-      if (!retryExpired && !paymentMismatch) await reserveCheckoutStock({ reservationId, lineItems });
+      if (stockValid) await reserveCheckoutStock({ reservationId, lineItems });
     } catch (reservationErr) {
       if (reservationErr.response?.status === 409) {
         stockValid = false;
@@ -768,18 +786,21 @@ export const finalizePaymentAndCreateOrder = async ({
     }
 
     if (!stockValid) {
-      const refundReason = paymentMismatch ? "AMOUNT_MISMATCH" : retryExpired ? "FINALIZATION_TIMEOUT" : "ITEM_OUT_OF_STOCK";
+      const refundReason = superseded ? "SUPERSEDED_CHECKOUT" : paymentMismatch ? "AMOUNT_MISMATCH" : retryExpired ? "FINALIZATION_TIMEOUT" : "ITEM_OUT_OF_STOCK";
       logger.error(
         { rzpOrderId, rzpPaymentId, refundReason },
         "[Payment Finalize] Checkout cannot be fulfilled. Initiating refund."
       );
 
       // Transition to refund_pending FIRST via compare-and-set
+      await lease.refresh();
+      await cartLease?.refresh();
       const refundTracked = await updatePaymentIntentStatus({
         rzpOrderId,
         fromStatus: intent.status,
         toStatus: "refund_pending",
         rzpPaymentId,
+        capturedAmountPaise: rzpPayment.amount,
         errorReason: refundReason,
       });
 
@@ -920,6 +941,7 @@ export const finalizePaymentAndCreateOrder = async ({
     let createdOrder;
     try {
       await lease.refresh();
+      await cartLease?.refresh();
       const orderResponse = await paymentIntentService.createPaidOrder(wcOrderPayload);
       createdOrder = orderResponse.data;
     } catch (orderErr) {
@@ -1049,10 +1071,6 @@ export const finalizePaymentAndCreateOrder = async ({
 
       await releaseCheckoutStock(reservationId);
 
-      if (intent?.customer_id && intent?.cart_fingerprint) {
-        await deleteActiveCartIntentId(intent.customer_id, intent.cart_fingerprint);
-      }
-
       return {
         success: true,
         order_id: createdOrder.id,
@@ -1106,12 +1124,8 @@ export const finalizePaymentAndCreateOrder = async ({
       capturedAmountPaise: rzpPayment.amount,
     });
     await releaseCheckoutStock(reservationId);
-    if (intentMarkedCreated) {
+    if (intentMarkedCreated && cartLease && await cartLease.isHeld()) {
       await paymentIntentService.clearCustomerWcCart(intent.customer_id, intent.cart_snapshot, rzpOrderId);
-    }
-
-    if (intent?.customer_id && intent?.cart_fingerprint) {
-      await deleteActiveCartIntentId(intent.customer_id, intent.cart_fingerprint);
     }
 
     if (isAfterHours) createdOrder._suppressPush = true;
@@ -1133,6 +1147,10 @@ export const finalizePaymentAndCreateOrder = async ({
     };
   } finally {
     // 11. Guarantee Distributed Lock Release
-    await lease.release();
+    try {
+      await cartLease?.release();
+    } finally {
+      await lease.release();
+    }
   }
 };

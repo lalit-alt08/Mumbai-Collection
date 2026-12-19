@@ -27,7 +27,7 @@ import {
   fetchRazorpayOrderPayments,
 } from "../services/razorpayService.js";
 import { validateDeliveryAddress } from "./addressController.js";
-import { acquirePaymentLease } from "../services/paymentLease.js";
+import { acquireCustomerCartLease, acquirePaymentLease } from "../services/paymentLease.js";
 import {
   MIN_ORDER_VALUE_INR,
   formatPaiseAsRupees,
@@ -36,11 +36,6 @@ import {
   sendFinalizationResult,
   customerFrontendOrigin,
   reserveStockForCheckout,
-  acquireCheckoutConcurrencyLock,
-  releaseCheckoutConcurrencyLock,
-  getActiveCartIntentId,
-  setActiveCartIntentId,
-  deleteActiveCartIntentId,
   getCustomerCart,
   getExistingRazorpayOrderId,
   totalToPaise,
@@ -87,6 +82,7 @@ const finalizeSignedPayment = (req, rzpOrderId, rzpPaymentId, rzpSignature, expe
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const createOrder = async (req, res) => {
+  let cartLease;
   try {
     const userId = req.wpUserId;
 
@@ -178,6 +174,28 @@ export const createOrder = async (req, res) => {
       }
     }
 
+    let existingRzpOrderId;
+    try {
+      cartLease = await acquireCustomerCartLease(userId);
+      if (!cartLease) {
+        return res.status(409).json({
+          success: false, code: "CHECKOUT_IN_PROGRESS", message: "Your cart is being updated. Try again in a moment.",
+        });
+      }
+      existingRzpOrderId = await paymentIntentService.findActiveCartIntent(userId);
+    } catch (error) {
+      logError(req, error, "[Payment] Account checkout state unavailable");
+      return res.status(503).json({
+        success: false, code: "SERVICE_UNAVAILABLE", message: "Could not check your checkout. Try again shortly.",
+      });
+    }
+    const previousCheckout = () => res.status(409).json({
+      success: false,
+      code: "ORDER_PROCESSING",
+      razorpay_order_id: existingRzpOrderId,
+      message: "Check your previous payment before continuing.",
+    });
+
     let cart;
     try {
       cart = await getCustomerCart(
@@ -199,6 +217,7 @@ export const createOrder = async (req, res) => {
     }
 
     if (!cart?.items || cart.items.length === 0) {
+      if (existingRzpOrderId) return previousCheckout();
       return res.status(400).json({
         success: false,
         message: "Your cart is empty.",
@@ -286,240 +305,209 @@ export const createOrder = async (req, res) => {
 
     const cartFingerprint = computeCartFingerprint(cart);
 
-    // Acquire shared distributed mutex across servers (Redis / DB)
-    let lockHandle;
-    try {
-      lockHandle = await acquireCheckoutConcurrencyLock(userId, cartFingerprint, 3000);
-    } catch (lockErr) {
-      if (lockErr?.code === "LOCK_STORAGE_UNAVAILABLE") {
-        return res.status(503).json({
-          success: false,
-          code: "SERVICE_UNAVAILABLE",
-          message: "Checkout locking is temporarily unavailable. Please try again shortly.",
-        });
-      }
-      throw lockErr;
-    }
-    if (!lockHandle.acquired) {
-      return res.status(409).json({
-        success: false,
-        code: "CHECKOUT_IN_PROGRESS",
-        message: "A checkout request is already being processed for this cart. Please wait a moment.",
-      });
-    }
-
-    try {
-      // 7a. Reuse existing active unpaid payment intent across servers
-      const existingRzpOrderId = await getActiveCartIntentId(userId, cartFingerprint);
-      if (existingRzpOrderId) {
-        const existingIntent = await paymentIntentService.getPaymentIntent(existingRzpOrderId, { fresh: true });
-        if (existingIntent && !["created", "cancelled", "abandoned", "refunded"].includes(existingIntent.status)) {
+    // Only the original cart and delivery details may reuse an open checkout.
+    if (existingRzpOrderId) {
+      const existingIntent = await paymentIntentService.getPaymentIntent(existingRzpOrderId, { fresh: true });
+      if (
+        existingIntent &&
+        existingIntent.status === "created" &&
+        Number(existingIntent.customer_id) === Number(userId) &&
+        existingIntent.cart_fingerprint === cartFingerprint &&
+        existingIntent.amount_in_paise === amountInPaise &&
+        existingIntent.stock_reservation_id &&
+        Date.now() - (existingIntent.created_at || 0) < 15 * 60 * 1000
+      ) {
+        const originalCheckout = existingIntent.checkout_payload || {};
+        const requestedBilling = {
+          ...billingValidation.normalized,
+          email: billing_address.email || req.wpUserEmail || originalCheckout.billing?.email || "",
+        };
+        if (!isDeepStrictEqual(originalCheckout.billing, requestedBilling) ||
+            !isDeepStrictEqual(originalCheckout.shipping, shippingValidation.normalized)) {
           return res.status(409).json({
             success: false,
             code: "ORDER_PROCESSING",
             razorpay_order_id: existingRzpOrderId,
-            message: "A previous payment for this cart is still being resolved. Please check its status before paying again.",
+            message: "Resolve your previous checkout before changing the delivery address.",
           });
         }
-        if (
-          existingIntent &&
-          existingIntent.status === "created" &&
-          Number(existingIntent.customer_id) === Number(userId) &&
-          existingIntent.cart_fingerprint === cartFingerprint &&
-          existingIntent.amount_in_paise === amountInPaise &&
-          existingIntent.stock_reservation_id &&
-          Date.now() - (existingIntent.created_at || 0) < 15 * 60 * 1000
-        ) {
-          const originalCheckout = existingIntent.checkout_payload || {};
-          const requestedBilling = {
-            ...billingValidation.normalized,
-            email: billing_address.email || req.wpUserEmail || originalCheckout.billing?.email || "",
-          };
-          if (!isDeepStrictEqual(originalCheckout.billing, requestedBilling) ||
-              !isDeepStrictEqual(originalCheckout.shipping, shippingValidation.normalized)) {
-            return res.status(409).json({
-              success: false,
-              code: "ORDER_PROCESSING",
-              razorpay_order_id: existingRzpOrderId,
-              message: "Resolve your previous checkout before changing the delivery address.",
-            });
-          }
-          const reservationFailure = await reserveStockForCheckout(
-            existingIntent.stock_reservation_id, lineItems, { reusingIntent: true }
-          );
-          if (reservationFailure) {
-            const { status, ...payload } = reservationFailure;
-            return res.status(status).json({ success: false, ...payload });
-          }
-          logger.info(
-            { customer_id: userId, razorpay_order_id: existingRzpOrderId, cart_fingerprint: cartFingerprint },
-            "[Payment] Reusing existing active unpaid payment intent for identical user & cart"
-          );
-          return res.status(200).json({
-            success: true,
-            order_id: null,
-            razorpay_order_id: existingRzpOrderId,
-            amount: existingIntent.amount_in_paise,
-            currency: existingIntent.currency || "INR",
-            key_id: getPublicKeyId(),
-            reused: true,
-            ...checkoutScheduleFields(originalCheckout),
-          });
-        }
-      }
-
-      // ── 7b. Check live stock for cart lines (Batched Pre-Payment Guard) ────────
-      const cartItemIds = [...new Set((cart.items || []).map((item) => Number(item.id)).filter(Boolean))];
-      let productsMap = new Map();
-      if (cartItemIds.length > 0) {
-        try {
-          const batchRes = await api.get("products", {
-            include: cartItemIds.join(","),
-            per_page: Math.min(100, cartItemIds.length),
-            _fields: "id,name,manage_stock,stock_quantity,stock_status,backorders_allowed",
-          });
-          const list = Array.isArray(batchRes?.data) ? batchRes.data : (batchRes?.data ? [batchRes.data] : []);
-          for (const p of list) {
-            if (p && p.id) productsMap.set(Number(p.id), p);
-          }
-        } catch (batchErr) {
-          logger.warn({ err: batchErr.message }, "[Payment] Notice: Batched pre-checkout stock check upstream error");
-        }
-      }
-
-      const stockShortages = [];
-      const stockShortageDetails = [];
-      for (const item of cart.items || []) {
-        const prod = productsMap.get(Number(item.id));
-        if (prod && typeof prod.manage_stock !== "undefined") {
-          const isShort =
-            (prod.manage_stock && typeof prod.stock_quantity === "number" && prod.stock_quantity < item.quantity && !prod.backorders_allowed) ||
-            (prod.stock_status === "outofstock" && !prod.backorders_allowed);
-          if (isShort) {
-            const name = item.name || prod.name || `Product #${item.id}`;
-            stockShortages.push(name);
-            stockShortageDetails.push({
-              id: item.id,
-              key: item.key,
-              name,
-              requested: item.quantity,
-              available:
-                prod.manage_stock && typeof prod.stock_quantity === "number"
-                  ? Math.max(0, prod.stock_quantity)
-                  : 0,
-            });
-          }
-        }
-      }
-
-      if (stockShortages.length > 0) {
-        logger.warn(
-          { customer_id: userId, stockShortages },
-          "[Payment] Order creation blocked: Item(s) out of stock in cart"
+        const reservationFailure = await reserveStockForCheckout(
+          existingIntent.stock_reservation_id, lineItems, { reusingIntent: true }
         );
-        return res.status(422).json({
-          success: false,
-          code: "ITEM_OUT_OF_STOCK",
-          message: `The following item(s) are out of stock or have insufficient quantity: ${stockShortages.join(", ")}. Please update your cart.`,
-          out_of_stock_items: stockShortages,
-          out_of_stock_details: stockShortageDetails,
+        if (reservationFailure) {
+          const { status, ...payload } = reservationFailure;
+          return res.status(status).json({ success: false, ...payload });
+        }
+        logger.info(
+          { customer_id: userId, razorpay_order_id: existingRzpOrderId, cart_fingerprint: cartFingerprint },
+          "[Payment] Reusing existing active unpaid payment intent for identical user & cart"
+        );
+        return res.status(200).json({
+          success: true,
+          order_id: null,
+          razorpay_order_id: existingRzpOrderId,
+          amount: existingIntent.amount_in_paise,
+          currency: existingIntent.currency || "INR",
+          key_id: getPublicKeyId(),
+          reused: true,
+          ...checkoutScheduleFields(originalCheckout),
         });
       }
-
-      // Reserve stock atomically in WordPress before allowing payment to start.
-      const stockReservationId = crypto.randomUUID();
-      const reservationFailure = await reserveStockForCheckout(stockReservationId, lineItems);
-      if (reservationFailure) {
-        const { status, ...payload } = reservationFailure;
-        return res.status(status).json({ success: false, ...payload });
-      }
-
-      // ── 8. Create Razorpay Order ONLY (No WooCommerce order created yet) ───
-      const receipt = `rcpt_${userId}_${Date.now()}`;
-      let rzpOrder;
-      try {
-        rzpOrder = await createRazorpayOrder({
-          amountInPaise,
-          currency: "INR",
-          receipt,
-          notes: {
-            customer_id: String(userId),
-            cart_fingerprint: cartFingerprint,
-          },
-        });
-      } catch (rzpErr) {
-        await releaseCheckoutStock(stockReservationId);
-        logError(req, rzpErr, "[Payment] Razorpay order creation failed");
-        return res.status(502).json({
-          success: false,
-          message: "Unable to initialize payment gateway. Please try again.",
-        });
-      }
-
-      // ── 9. Store Payment Intent for Post-Payment Finalization ───────────────
-      const paymentIntent = {
-        rzp_order_id: rzpOrder.id,
-        customer_id: Number(userId),
-        customer_email: req.wpUserEmail || billing_address.email || "",
-        amount_in_paise: amountInPaise,
-        currency: "INR",
-        status: "created",
-        stock_reservation_id: stockReservationId,
-        cart_fingerprint: cartFingerprint,
-        cart_snapshot: cart.items.map(({ key, quantity }) => ({ key, quantity })),
-        created_at: Date.now(),
-        expires_at: Date.now() + 3600 * 1000,
-        checkout_payload: {
-          stock_reservation_id: stockReservationId,
-          customer_id: Number(userId),
-          billing: {
-            ...billingValidation.normalized,
-            email: billing_address.email || req.wpUserEmail || "",
-          },
-          shipping: {
-            ...shippingValidation.normalized,
-          },
-          line_items: lineItems,
-          coupon_lines: couponLines,
-          shipping_lines: shippingLines,
-          ...checkoutScheduleFields(storeGuard),
-        },
-      };
-
-      const storedDurable = await paymentIntentService.storePaymentIntent(rzpOrder.id, paymentIntent);
-      if (!storedDurable && process.env.NODE_ENV === "production") {
-        await releaseCheckoutStock(stockReservationId);
-        logError(req, new Error("Failed to persist payment intent to database"), "[Payment] Payment session persistence failure");
-        return res.status(503).json({
-          success: false,
-          message: "Unable to initialize payment session. Please try again in a moment.",
-        });
-      }
-      await setActiveCartIntentId(userId, cartFingerprint, rzpOrder.id, 15 * 60);
-
-      logger.info(
-        { customer_id: userId, razorpay_order_id: rzpOrder.id, amount: amountInPaise },
-        "[Payment] Razorpay order created and payment intent stored — 0 WooCommerce orders created before payment"
-      );
-
-      return res.status(200).json({
-        success: true,
-        order_id: null, // Explicitly null: WooCommerce order will be created upon verified payment capture
-        razorpay_order_id: rzpOrder.id,
-        amount: amountInPaise,
-        currency: "INR",
-        key_id: getPublicKeyId(),
-        ...checkoutScheduleFields(storeGuard),
-      });
-    } finally {
-      await releaseCheckoutConcurrencyLock(lockHandle);
+      return previousCheckout();
     }
+
+    // ── 7b. Check live stock for cart lines (Batched Pre-Payment Guard) ────────
+    const cartItemIds = [...new Set((cart.items || []).map((item) => Number(item.id)).filter(Boolean))];
+    let productsMap = new Map();
+    if (cartItemIds.length > 0) {
+      try {
+        const batchRes = await api.get("products", {
+          include: cartItemIds.join(","),
+          per_page: Math.min(100, cartItemIds.length),
+          _fields: "id,name,manage_stock,stock_quantity,stock_status,backorders_allowed",
+        });
+        const list = Array.isArray(batchRes?.data) ? batchRes.data : (batchRes?.data ? [batchRes.data] : []);
+        for (const p of list) {
+          if (p && p.id) productsMap.set(Number(p.id), p);
+        }
+      } catch (batchErr) {
+        logger.warn({ err: batchErr.message }, "[Payment] Notice: Batched pre-checkout stock check upstream error");
+      }
+    }
+
+    const stockShortages = [];
+    const stockShortageDetails = [];
+    for (const item of cart.items || []) {
+      const prod = productsMap.get(Number(item.id));
+      if (prod && typeof prod.manage_stock !== "undefined") {
+        const isShort =
+          (prod.manage_stock && typeof prod.stock_quantity === "number" && prod.stock_quantity < item.quantity && !prod.backorders_allowed) ||
+          (prod.stock_status === "outofstock" && !prod.backorders_allowed);
+        if (isShort) {
+          const name = item.name || prod.name || `Product #${item.id}`;
+          stockShortages.push(name);
+          stockShortageDetails.push({
+            id: item.id,
+            key: item.key,
+            name,
+            requested: item.quantity,
+            available:
+              prod.manage_stock && typeof prod.stock_quantity === "number"
+                ? Math.max(0, prod.stock_quantity)
+                : 0,
+          });
+        }
+      }
+    }
+
+    if (stockShortages.length > 0) {
+      logger.warn(
+        { customer_id: userId, stockShortages },
+        "[Payment] Order creation blocked: Item(s) out of stock in cart"
+      );
+      return res.status(422).json({
+        success: false,
+        code: "ITEM_OUT_OF_STOCK",
+        message: `The following item(s) are out of stock or have insufficient quantity: ${stockShortages.join(", ")}. Please update your cart.`,
+        out_of_stock_items: stockShortages,
+        out_of_stock_details: stockShortageDetails,
+      });
+    }
+
+    // Reserve stock atomically in WordPress before allowing payment to start.
+    const stockReservationId = crypto.randomUUID();
+    const reservationFailure = await reserveStockForCheckout(stockReservationId, lineItems);
+    if (reservationFailure) {
+      const { status, ...payload } = reservationFailure;
+      return res.status(status).json({ success: false, ...payload });
+    }
+
+    // ── 8. Create Razorpay Order ONLY (No WooCommerce order created yet) ───
+    const receipt = `rcpt_${userId}_${Date.now()}`;
+    let rzpOrder;
+    try {
+      await cartLease.refresh();
+      rzpOrder = await createRazorpayOrder({
+        amountInPaise,
+        currency: "INR",
+        receipt,
+        notes: {
+          customer_id: String(userId),
+          cart_fingerprint: cartFingerprint,
+        },
+      });
+    } catch (rzpErr) {
+      await releaseCheckoutStock(stockReservationId);
+      logError(req, rzpErr, "[Payment] Razorpay order creation failed");
+      return res.status(502).json({
+        success: false,
+        message: "Unable to initialize payment gateway. Please try again.",
+      });
+    }
+
+    // ── 9. Store Payment Intent for Post-Payment Finalization ───────────────
+    const paymentIntent = {
+      rzp_order_id: rzpOrder.id,
+      customer_id: Number(userId),
+      customer_email: req.wpUserEmail || billing_address.email || "",
+      amount_in_paise: amountInPaise,
+      currency: "INR",
+      status: "created",
+      stock_reservation_id: stockReservationId,
+      cart_fingerprint: cartFingerprint,
+      cart_snapshot: cart.items.map(({ key, quantity }) => ({ key, quantity })),
+      created_at: Date.now(),
+      expires_at: Date.now() + 3600 * 1000,
+      checkout_payload: {
+        stock_reservation_id: stockReservationId,
+        customer_id: Number(userId),
+        billing: {
+          ...billingValidation.normalized,
+          email: billing_address.email || req.wpUserEmail || "",
+        },
+        shipping: {
+          ...shippingValidation.normalized,
+        },
+        line_items: lineItems,
+        coupon_lines: couponLines,
+        shipping_lines: shippingLines,
+        ...checkoutScheduleFields(storeGuard),
+      },
+    };
+
+    await cartLease.refresh();
+    const storedDurable = await paymentIntentService.storePaymentIntent(rzpOrder.id, paymentIntent);
+    if (!storedDurable && process.env.NODE_ENV === "production") {
+      await releaseCheckoutStock(stockReservationId);
+      logError(req, new Error("Failed to persist payment intent to database"), "[Payment] Payment session persistence failure");
+      return res.status(503).json({
+        success: false,
+        message: "Unable to initialize payment session. Please try again in a moment.",
+      });
+    }
+
+    logger.info(
+      { customer_id: userId, razorpay_order_id: rzpOrder.id, amount: amountInPaise },
+      "[Payment] Razorpay order created and payment intent stored — 0 WooCommerce orders created before payment"
+    );
+
+    return res.status(200).json({
+      success: true,
+      order_id: null, // Explicitly null: WooCommerce order will be created upon verified payment capture
+      razorpay_order_id: rzpOrder.id,
+      amount: amountInPaise,
+      currency: "INR",
+      key_id: getPublicKeyId(),
+      ...checkoutScheduleFields(storeGuard),
+    });
   } catch (error) {
     logError(req, error, "[Payment] Unhandled error during createOrder");
     return res.status(500).json({
       success: false,
       message: "An unexpected error occurred while initializing payment. Please try again.",
     });
+  } finally {
+    await cartLease?.release();
   }
 };
 
@@ -942,10 +930,6 @@ const cancelUnpaidCheckout = async (req, razorpay_order_id, userId) => {
       }
     } else {
       stockReleased = true;
-    }
-
-    if (intent.customer_id && intent.cart_fingerprint) {
-      await deleteActiveCartIntentId(intent.customer_id, intent.cart_fingerprint);
     }
 
     return statusResult({

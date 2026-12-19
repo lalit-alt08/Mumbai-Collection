@@ -119,6 +119,15 @@ test("Payment Auth, Verify, and Recovery Security Suite (Through Real Express Ro
     };
 
     api.get = async (path) => {
+      if (path === "orders/7001" && createdOrderPayloads.length) {
+        const payload = createdOrderPayloads[0];
+        return {
+          data: {
+            id: 7001, number: "7001", status: "processing", total: "750.00",
+            customer_id: payload.customer_id, meta_data: payload.meta_data,
+          },
+        };
+      }
       return { data: [] };
     };
 

@@ -35,6 +35,8 @@ test("Deferred Razorpay/WooCommerce Order Creation & Forensic Audit Fixes", asyn
   const originalAxiosGet = axios.get;
   const originalAxiosPost = axios.post;
   const originalGetStoreStatus = storeHoursService.getStoreStatus;
+  const originalAcquireLock = paymentIntentService.acquireLock;
+  const originalReleaseLock = paymentIntentService.releaseLock;
 
   t.beforeEach(() => {
     stockReservationRequest = null;
@@ -95,6 +97,8 @@ test("Deferred Razorpay/WooCommerce Order Creation & Forensic Audit Fixes", asyn
     axios.get = originalAxiosGet;
     axios.post = originalAxiosPost;
     storeHoursService.getStoreStatus = originalGetStoreStatus;
+    paymentIntentService.acquireLock = originalAcquireLock;
+    paymentIntentService.releaseLock = originalReleaseLock;
     _setWpClientForTesting(null);
     serverCache.clear();
   });
@@ -301,21 +305,20 @@ test("Deferred Razorpay/WooCommerce Order Creation & Forensic Audit Fixes", asyn
     await paymentIntentService.storePaymentIntent(rzpOrderId, intent);
 
     // Mock paymentIntentService lock to work in-process with polling
-    let activeLockWorker = null;
+    const locks = new Map();
     paymentIntentService.acquireLock = async (id, workerId, maxWaitMs = 2000) => {
       const start = Date.now();
       while (Date.now() - start < maxWaitMs) {
-        if (!activeLockWorker) {
-          activeLockWorker = workerId;
+        if (!locks.has(id) || locks.get(id) === workerId) {
+          locks.set(id, workerId);
           return true;
         }
-        if (activeLockWorker === workerId) return true;
         await new Promise((resolve) => setTimeout(resolve, 25));
       }
       return false;
     };
-    paymentIntentService.releaseLock = async () => {
-      activeLockWorker = null;
+    paymentIntentService.releaseLock = async (id, workerId) => {
+      if (locks.get(id) === workerId) locks.delete(id);
       return true;
     };
 

@@ -63,7 +63,9 @@ test("Server-Side Duplicate Intent Guard & Concurrent Double-Click Prevention", 
     _setWpClientForTesting({
       post: async (path, body) => {
         if (path.endsWith("/payment-intent/lock")) {
-          if (locks.has(body.rzp_order_id)) return { data: { acquired: false } };
+          if (locks.has(body.rzp_order_id) && locks.get(body.rzp_order_id) !== body.worker_id) {
+            return { data: { acquired: false } };
+          }
           locks.set(body.rzp_order_id, body.worker_id);
           return { data: { acquired: true } };
         }
@@ -77,7 +79,7 @@ test("Server-Side Duplicate Intent Guard & Concurrent Double-Click Prevention", 
         }
         if (path.endsWith("/payment-intent/get")) {
           const active = [...intents.entries()].find(([, value]) =>
-            value.customer_id === body.active_user_id && value.cart_fingerprint === body.cart_fingerprint && value.status === "created"
+            value.customer_id === body.active_user_id && value.status === "created"
           );
           return { data: { intent: intents.get(body.rzp_order_id) || null, active_order_id: active?.[0] || null } };
         }
@@ -212,7 +214,7 @@ test("Server-Side Duplicate Intent Guard & Concurrent Double-Click Prevention", 
     assert.equal(razorpayOrdersCreated, 1, "Must NOT create a second Razorpay order");
   });
 
-  await t.test("2. Changing cart items causes a new intent to be created (fingerprint invalidation)", async () => {
+  await t.test("2. A different cart on another device cannot create a second open checkout", async () => {
     // Cart with item 10
     setupMockCustomerCart([{ id: 10, quantity: 2, totals: { line_subtotal: 100000, line_total: 100000 } }]);
 
@@ -244,9 +246,10 @@ test("Server-Side Duplicate Intent Guard & Concurrent Double-Click Prevention", 
       body: JSON.stringify(payload),
     });
     const data2 = await res2.json();
-    assert.equal(res2.status, 200);
-    assert.notEqual(data2.razorpay_order_id, data1.razorpay_order_id, "New cart must receive new Razorpay order ID");
-    assert.equal(razorpayOrdersCreated, 2, "Second order must be created for altered cart");
+    assert.equal(res2.status, 409);
+    assert.equal(data2.code, "ORDER_PROCESSING");
+    assert.equal(data2.razorpay_order_id, data1.razorpay_order_id);
+    assert.equal(razorpayOrdersCreated, 1);
   });
 
   await t.test("3. Concurrent clicks in 2 simulated browsers result in EXACTLY 1 Razorpay order created and identical order IDs returned", async () => {

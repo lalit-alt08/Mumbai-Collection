@@ -1,6 +1,7 @@
 import axios from "axios";
 import API_URL from "../config/api.js";
 import safeStorage from "../utils/safeStorage.js";
+import { getPendingPayment, setPendingPayment } from "../utils/checkoutIdempotency.js";
 import {
   shouldRetryReadRequest,
   getReadRetryDelayMs,
@@ -250,6 +251,14 @@ storeClient.interceptors.response.use(
     // Auto-recover strictly from exact, known pre-mutation Store API nonce errors (401/403)
     const statusCode = error.response?.status;
     const errorCode = error.response?.data?.code;
+    if (statusCode === 409 && errorCode === "PENDING_CHECKOUT") {
+      const { customer_id, razorpay_order_id } = error.response.data;
+      if (Number.isSafeInteger(Number(customer_id)) && Number(customer_id) > 0 &&
+          typeof razorpay_order_id === "string" && /^order_[a-zA-Z0-9]+$/.test(razorpay_order_id) &&
+          getPendingPayment(customer_id)?.razorpay_order_id !== razorpay_order_id) {
+        setPendingPayment({ razorpay_order_id, timestamp: Date.now() }, customer_id);
+      }
+    }
     const isNonceError =
       (statusCode === 401 || statusCode === 403) &&
       (errorCode === "woocommerce_rest_invalid_nonce" ||

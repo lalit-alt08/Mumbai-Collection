@@ -25,6 +25,7 @@ test('Payment lifecycle recovery regressions (mock gateways; no money or HTTP se
     service.releaseLock=async (key,owner) => { if (locks.get(key)===owner) locks.delete(key); return true; };
     service.getPaymentIntent=async () => ({ ...intent });
     service.findWcOrderByRazorpayOrderId=async () => order;
+    service.hasNewerCheckout=async () => false;
     service.reserveCheckoutStock=async () => ({ success:true });
     service.releaseCheckoutStock=async () => { released++; return true; };
     service.clearCustomerWcCart=async () => true;
@@ -98,6 +99,14 @@ test('Payment lifecycle recovery regressions (mock gateways; no money or HTTP se
     assert.equal(result.status, 503);
     assert.equal(creations, 0);
     assert.equal(refunds, 0);
+    api.get = async () => { throw Object.assign(new Error("WooCommerce unavailable"), { response: { status: 503 } }); };
+    const res = response();
+    await checkPaymentStatus({ body: { razorpay_order_id: intent.rzp_order_id }, user: { id: 7 } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.confirming, true);
+    assert.equal(res.body.paid, true);
+    assert.equal(creations, 0);
+    assert.equal(refunds, 0);
   });
   await t.test("reconciliation records a full refund before order creation when the webhook was missed", async () => {
     gateway.orders.fetchPayments = async () => ({ items: [{ id: "pay_lifecycle", status: "refunded" }] });
@@ -150,6 +159,32 @@ test('Payment lifecycle recovery regressions (mock gateways; no money or HTTP se
     intent.status='cancelled';
     await runPaymentReconciliation({ olderThanMinutes:0 });
     assert.equal(creations,1); assert.equal(intent.status,'order_created');
+  });
+  await t.test("a late capture on a superseded checkout is refunded once without creating an order", async () => {
+    intent.status = "cancelled";
+    service.hasNewerCheckout = async (id) => {
+      assert.equal(id, intent.rzp_order_id);
+      assert.equal(locks.has("cart:7"), true);
+      return true;
+    };
+    service.reserveCheckoutStock = async () => assert.fail("A superseded checkout must not reserve stock");
+    service.clearCustomerWcCart = async () => assert.fail("A superseded checkout must not clear the cart");
+    const result = await finalize();
+    assert.equal(result.code, "SUPERSEDED_CHECKOUT");
+    assert.equal(intent.status, "refund_pending");
+    assert.equal(creations, 0);
+    assert.equal(refunds, 1);
+    await finalize();
+    assert.equal(refunds, 1);
+  });
+  await t.test("uncertain supersession keeps a cancelled capture recoverable", async () => {
+    intent.status = "cancelled";
+    service.hasNewerCheckout = async () => { throw new Error("Checkout history unavailable"); };
+    const result = await finalize();
+    assert.equal(result.confirming, true);
+    assert.equal(intent.status, "cancelled");
+    assert.equal(creations, 0);
+    assert.equal(refunds, 0);
   });
   await t.test('a retry deadline does not reset when updated_at changes',async () => {
     intent.status='paid'; intent.rzp_payment_id='pay_lifecycle';
@@ -249,7 +284,9 @@ test('Payment lifecycle recovery regressions (mock gateways; no money or HTTP se
   });
   await t.test('uncertain WooCommerce lookup never permits a duplicate creation',async () => {
     service.findWcOrderByRazorpayOrderId=async () => { throw new Error('lookup unavailable'); };
-    await assert.rejects(finalize(),/lookup unavailable/);
+    const result = await finalize();
+    assert.equal(result.confirming, true);
+    assert.equal(result.status, 503);
     assert.equal(creations,0); assert.equal(locks.size,0);
   });
   await t.test('finalization bypasses stale process memory for payment state',async () => {

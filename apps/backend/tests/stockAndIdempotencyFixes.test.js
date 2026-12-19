@@ -70,7 +70,7 @@ test("Stock Validation & Idempotency Loop Regression Test Suite", async (t) => {
     const durable = new Map();
     _setWpClientForTesting({ post: async (path, body) => {
       if (path.endsWith('/payment-intent/get')) {
-        const active = [...durable.entries()].find(([, value]) => value.customer_id === body.active_user_id && value.cart_fingerprint === body.cart_fingerprint && value.status === 'created');
+        const active = [...durable.entries()].find(([, value]) => value.customer_id === body.active_user_id && value.status === 'created');
         return { data: { success: true, intent: durable.get(body.rzp_order_id) || null, active_order_id: active?.[0] || null } };
       }
       if (path.endsWith('/payment-intent/store')) durable.set(body.rzp_order_id, { ...body.payload });
@@ -267,8 +267,7 @@ test("Stock Validation & Idempotency Loop Regression Test Suite", async (t) => {
     assert.equal(createdCount, 1, "Must NOT create a duplicate Razorpay order");
   });
 
-  // 4d. changed cart produces a new order
-  await t.test("4d. changed cart produces a new order", async () => {
+  await t.test("4d. a changed cart cannot bypass an unresolved checkout", async () => {
     let createdCount = 0;
     _setRazorpayInstanceForTesting({
       orders: {
@@ -312,8 +311,9 @@ test("Stock Validation & Idempotency Loop Regression Test Suite", async (t) => {
       body: addresses,
     });
 
-    assert.equal(res2.statusCode, 200);
-    assert.equal(res2.body.razorpay_order_id, "order_rzp_cart_2", "Changed cart key must generate new order");
-    assert.equal(createdCount, 2);
+    assert.equal(res2.statusCode, 409);
+    assert.equal(res2.body.code, "ORDER_PROCESSING");
+    assert.equal(res2.body.razorpay_order_id, "order_rzp_cart_1");
+    assert.equal(createdCount, 1);
   });
 });

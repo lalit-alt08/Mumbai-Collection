@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import axios from "axios";
 import { _setStoreUpstreamAxiosForTesting, proxyStoreApi } from "../src/routes/storeRoutes.js";
+import paymentIntentService from "../src/services/paymentIntentService.js";
 
 const cookie = (name) => `wordpress_logged_in_test=${name}|9999999999|mock-session|mock-hmac`;
 // Header-only fixture. The WooCommerce stub represents upstream signature validation.
@@ -81,4 +82,42 @@ test("Store API forwards only cart credentials compatible with the validated cus
   });
   assert.equal(signedOutWrite.statusCode, 403);
   assert.equal(upstreamHeaders, undefined);
+
+  let pendingOrder = "orderOtherDevice";
+  let checkoutBusy = false;
+  let owner = null;
+  t.mock.method(paymentIntentService, "acquireLock", async (key, nextOwner) => {
+    assert.equal(key, "cart:4321");
+    if (checkoutBusy) return false;
+    owner = nextOwner;
+    return true;
+  });
+  t.mock.method(paymentIntentService, "releaseLock", async (key, releasedOwner) => {
+    assert.equal(key, "cart:4321");
+    assert.equal(owner, releasedOwner);
+    owner = null;
+  });
+  t.mock.method(paymentIntentService, "prepareCustomerCartWrite", async (id) => {
+    assert.equal(id, 4321);
+    assert.ok(owner);
+    return pendingOrder;
+  });
+  const write = () => call({
+    method: "POST", path: "/cart/add-item", cookies: customerCookies,
+    headers: { "cart-token": matchingToken },
+  });
+  const blocked = await write();
+  assert.equal(blocked.statusCode, 409);
+  assert.equal(blocked.body.code, "PENDING_CHECKOUT");
+  assert.equal(blocked.body.razorpay_order_id, pendingOrder);
+  assert.equal(upstreamHeaders, undefined);
+  assert.equal(owner, null);
+
+  pendingOrder = null;
+  checkoutBusy = true;
+  assert.equal((await write()).body.code, "CART_UPDATE_IN_PROGRESS");
+  assert.equal(upstreamHeaders, undefined);
+  checkoutBusy = false;
+  assert.equal((await write()).statusCode, 200);
+  assert.equal(owner, null);
 });

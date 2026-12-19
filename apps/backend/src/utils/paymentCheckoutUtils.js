@@ -2,9 +2,6 @@ import crypto from "crypto";
 import axios from "axios";
 import { httpAgent, httpsAgent } from "../config/httpAgent.js";
 import { logger, sanitizeError } from "./logger.js";
-import { serverCache } from "./memoryCache.js";
-import { getRedisClient, isRedisActive } from "../config/redis.js";
-import { acquirePaymentLease } from "../services/paymentLease.js";
 import paymentIntentService, {
   findWcOrderByRazorpayOrderId,
   reserveCheckoutStock,
@@ -73,64 +70,6 @@ export const reserveStockForCheckout = async (reservationId, lineItems, { reusin
       code: "INVENTORY_UNAVAILABLE",
       message: "We could not confirm inventory. Please try again shortly.",
     };
-  }
-};
-
-/**
- * Acquires a distributed checkout concurrency lock across servers.
- * Uses Redis distributed mutex (SET NX PX) if Redis is active.
- * If Redis is not active, uses shared database lock (wp_mumbai_locks via acquireLock).
- * Prevents dual checkout creation across multiple server processes.
- */
-export const acquireCheckoutConcurrencyLock = async (userId, cartFingerprint, timeoutMs = 3000) => {
-  const lease = await acquirePaymentLease("checkout:" + userId + ":" + cartFingerprint, "checkout", timeoutMs);
-  return { acquired: Boolean(lease), lease };
-};
-
-export const releaseCheckoutConcurrencyLock = async (handle) => handle?.lease?.release();
-
-/**
- * Retrieves the active checkout order ID across servers.
- * Checks Redis first, then serverCache.
- */
-export const getActiveCartIntentId = async (userId, cartFingerprint) => {
-  const cacheKey = `active_cart_intent:${userId}:${cartFingerprint}`;
-  const redis = getRedisClient();
-  if (redis && isRedisActive()) {
-    try {
-      const rzpOrderId = await redis.get(cacheKey);
-      if (rzpOrderId) return rzpOrderId;
-    } catch (_) {}
-  }
-  return await paymentIntentService.findActiveCartIntent(userId, cartFingerprint);
-};
-
-/**
- * Sets the active checkout order ID across shared servers.
- */
-export const setActiveCartIntentId = async (userId, cartFingerprint, rzpOrderId, ttlSeconds = 900) => {
-  const cacheKey = `active_cart_intent:${userId}:${cartFingerprint}`;
-  serverCache.set(cacheKey, rzpOrderId, ttlSeconds * 1000);
-  const redis = getRedisClient();
-  if (redis && isRedisActive()) {
-    try {
-      await redis.set(cacheKey, rzpOrderId, "EX", ttlSeconds);
-    } catch (_) {}
-  }
-};
-
-/**
- * Deletes the active checkout order ID across servers.
- */
-export const deleteActiveCartIntentId = async (userId, cartFingerprint) => {
-  if (!userId || !cartFingerprint) return;
-  const cacheKey = `active_cart_intent:${userId}:${cartFingerprint}`;
-  serverCache.delete(cacheKey);
-  const redis = getRedisClient();
-  if (redis && isRedisActive()) {
-    try {
-      await redis.del(cacheKey);
-    } catch (_) {}
   }
 };
 

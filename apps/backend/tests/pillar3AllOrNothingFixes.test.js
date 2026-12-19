@@ -126,6 +126,9 @@ test("Pillar 3 & All-or-Nothing Payment Hardening Verification Suite", async (t)
   };
 
   await t.test("1. createOrder rejects non-INR currency with 422 and reuse branch no longer throws ReferenceError", async () => {
+    paymentIntentService.acquireLock = async () => true;
+    paymentIntentService.releaseLock = async () => true;
+    paymentIntentService.findActiveCartIntent = async () => null;
     wp.get = async (url) => {
       if (String(url).includes("/customer-suspension/")) return { data: { is_suspended: false, terms_required: false } };
       return { data: {} };
@@ -177,8 +180,6 @@ test("Pillar 3 & All-or-Nothing Payment Hardening Verification Suite", async (t)
       }],
     ]);
     let storedPayload = null;
-    paymentIntentService.acquireLock = async () => true;
-    paymentIntentService.releaseLock = async () => true;
     paymentIntentService.findActiveCartIntent = async () => "order_reuse_1";
     paymentIntentService.getPaymentIntent = async (id) => intents.get(id) || null;
     paymentIntentService.reserveCheckoutStock = async () => ({ success: true });
@@ -409,7 +410,7 @@ test("Pillar 3 & All-or-Nothing Payment Hardening Verification Suite", async (t)
     webhookUpdates.length = 0;
     _setAnomalyHandlerForTesting(async (a) => { alerts.push(a); return { success: true }; });
     let orphanAttempts = 0;
-    paymentIntentService.acquireLock = async (id) => id === "cron_reconciler_worker" || id === "order_cap_replay_1";
+    paymentIntentService.acquireLock = async (id) => id.startsWith("cart:") || id === "cron_reconciler_worker" || id === "order_cap_replay_1";
     paymentIntentService.releaseLock = async () => true;
     paymentIntentService.findWcOrderByRazorpayOrderId = async () => null;
     paymentIntentService.getPaymentIntent = async () => null; // missing intent -> 404 on finalize -> triggers capture retry/escalation!

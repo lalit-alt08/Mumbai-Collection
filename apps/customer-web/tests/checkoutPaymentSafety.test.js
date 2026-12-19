@@ -672,6 +672,7 @@ test("Razorpay checkout blocks order-success on on-hold/_flagged and preserves R
       const restore = setupMockAdapter(handler);
       let persistentPending = false;
       let lastError = "";
+      let lastOutcome = "";
       let navigatedTo = null;
       try {
         const startPayment = createRazorpayHandler({
@@ -688,6 +689,7 @@ test("Razorpay checkout blocks order-success on on-hold/_flagged and preserves R
           setLoading: () => {},
           setPaymentStep: () => {},
           setError: (msg) => { lastError = msg; },
+          setCheckoutOutcome: (msg) => { lastOutcome = msg; },
           setIsPersistentPending: (val) => { persistentPending = val; },
           refreshCart: async () => {},
           navigate: (to) => { navigatedTo = to; },
@@ -698,7 +700,7 @@ test("Razorpay checkout blocks order-success on on-hold/_flagged and preserves R
           razorpay_payment_id: `pay_${rzpOrderId}`,
           razorpay_signature: `sig_${rzpOrderId}`,
         });
-        return { pending: getPendingPayment(userId), persistentPending, lastError, navigatedTo };
+        return { pending: getPendingPayment(userId), persistentPending, lastError, lastOutcome, navigatedTo };
       } finally {
         clearPendingPayment(userId);
         restore();
@@ -753,6 +755,21 @@ test("Razorpay checkout blocks order-success on on-hold/_flagged and preserves R
     assert.equal(confirmingRes.navigatedTo, null);
     assert.equal(confirmingRes.persistentPending, true);
     assert.match(confirmingRes.lastError, /Payment received · Confirming your order/);
+    for (const [userId, fields, expected] of [
+      [42004, { cancelled: true }, /^This payment attempt has ended/],
+      [42005, { refunded: true }, /^Your full refund has been processed/],
+    ]) {
+      const id = `order_fallback_${userId}`;
+      const terminal = await runScenario(userId, id, async (config) => {
+        if (config.url?.includes("/create-order")) return { data: { razorpay_order_id: id, key_id: "rzp_test", amount: 59900, currency: "INR" } };
+        if (config.url?.includes("/verify")) return { status: 503, data: { confirming: true } };
+        if (config.url?.includes("/check-status")) return { data: { success: false, terminal: true, ...fields } };
+        throw new Error(`Unexpected request ${config.url}`);
+      });
+      assert.match(terminal.lastOutcome, expected);
+      assert.equal(terminal.lastError, "");
+      assert.equal(terminal.pending, null);
+    }
   } finally {
     globalThis.window = originalWindow;
     globalThis.setTimeout = originalTimeout;

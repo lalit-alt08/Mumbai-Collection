@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import paymentIntentService from './paymentIntentService.js';
 
+export function acquireCustomerCartLease(userId) {
+  return acquirePaymentLease(`cart:${Number(userId)}`, "cart", 3000);
+}
+
 // Renew the shared database lease while upstream calls are in progress.
 export async function acquirePaymentLease(key, prefix = 'payment', waitMs = 4000) {
   const owner = `${prefix}_${randomUUID()}`;
