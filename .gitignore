@@ -10,6 +10,11 @@ build/
 .vite-temp/
 **/.vite-temp/
 
+# Legacy deployment archives (build from source instead)
+/admin_dist.zip
+/customer_dist.zip
+/employee_dist.zip
+
 # Environment and secrets
 .env
 .env.*
